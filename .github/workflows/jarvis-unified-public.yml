@@ -9,7 +9,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -79,4 +79,63 @@ jobs:
             Jarvis-Unified-ARM64-review.apk
             unified.sha256
             combined-manifest.txt
+          retention-days: 7
+      - name: Build actual unified API33 emulator test package
+        run: |
+          set -euo pipefail
+          NDK="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          export CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
+          test -x "$CC"
+          mkdir -p app/src/main/jniLibs/x86_64
+          (cd native; CGO_ENABLED=1 GOOS=android GOARCH=amd64 go build -buildmode=pie -trimpath -o ../app/src/main/jniLibs/x86_64/libamin_tunnel.so .)
+          (cd unified-shell; gradle --no-daemon -PjarvisUnifiedEmulatorTest=true :app:assembleDebug :app:assembleDebugAndroidTest)
+          APK=unified-shell/app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.amin.v15.jarvisreview.unified.emulatortest'"
+          unzip -l "$APK" | grep -F 'lib/x86_64/libxul.so'
+          unzip -p "$APK" lib/x86_64/libamin_tunnel.so | cmp - app/src/main/jniLibs/x86_64/libamin_tunnel.so
+      - name: Run unified Android 13 acceptance on disposable emulator
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install 'platform-tools' 'emulator' 'system-images;android-33;google_apis;x86_64'
+          export ANDROID_USER_HOME="$RUNNER_TEMP/unified-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | "$(dirname "$SDKMANAGER")/avdmanager" create avd --force -n unified_api33 --package 'system-images;android-33;google_apis;x86_64' -p "$ANDROID_AVD_HOME/unified_api33.avd"
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          export PATH="$ANDROID_HOME/platform-tools:$PATH"
+          "$ANDROID_HOME/emulator/emulator" -avd unified_api33 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -partition-size 2048 -gpu swiftshader_indirect -cores 2 -memory 3072 > unified-emulator.log 2>&1 &
+          EMU=$!
+          trap 'adb emu kill || true; kill "$EMU" 2>/dev/null || true; tail -n 60 unified-emulator.log || true' EXIT
+          adb start-server
+          for i in $(seq 1 180); do
+            kill -0 "$EMU"
+            if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device
+; then break; fi
+            sleep 2
+          done
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell input keyevent 82
+          adb install -g unified-shell/app/build/outputs/apk/debug/app-debug.apk
+          adb install unified-shell/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -r com.amin.v15.jarvisreview.unified.emulatortest.test/com.amin.v15.tunnelreview.UnifiedInstrumentation | tee unified-runtime.txt
+          grep -F UNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_NONCE_RECEIPT=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_REVOKE=PASS unified-runtime.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' unified-runtime.txt
+          ! grep -F UNIFIED_ANDROID_FAILED unified-runtime.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jarvis-unified-runtime-evidence
+          path: |
+            unified-runtime.txt
+            unified-emulator.log
           retention-days: 7

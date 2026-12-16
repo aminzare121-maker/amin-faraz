@@ -354,7 +354,7 @@ public final class BrowserActivity extends Activity {
   acceptInternalPairing(getIntent());acceptSelfTest(getIntent());
   session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
  }
- private boolean isUnified(){return getPackageName().equals("com.amin.v15.jarvisreview.unified");}
+ private boolean isUnified(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest");}
  private void acceptInternalPairing(Intent incoming){
   if(incoming==null)return;
   String address=incoming.getStringExtra("jarvis.internal.pair_address");
