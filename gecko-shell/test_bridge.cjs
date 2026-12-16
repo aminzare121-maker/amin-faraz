@@ -12,9 +12,10 @@ class Socket{
   let result;
   if(m.method==="initialize")result={serverInfo:{name:"fixture"}};
   else if(m.method==="tools/list")result={tools:["echo","propose_device_action","read_device_action_result","read_request","reply_request"].map(name=>({name}))};
+  else if(m.params.name==="echo")result={content:[{type:"text",text:m.params.arguments.message}]};
   else if(m.params.name==="read_request")result={content:[{type:"text",text:JSON.stringify(q)}]};
   else if(m.params.name==="propose_device_action"){proposed=m.params.arguments.action;result={content:[{type:"text",text:JSON.stringify({state:"awaiting_owner",id:q.id,action:proposed})}]};}
-  else if(m.params.name==="read_device_action_result")result={content:[{type:"text",text:JSON.stringify({state:holdAction?"awaiting_owner":"completed",id:q.id,action:proposed,text:holdAction?"":"fixture result"})}]};
+  else if(m.params.name==="read_device_action_result")result={content:[{type:"text",text:JSON.stringify({state:holdAction?"awaiting_owner":"completed",id:q.id,action:proposed,text:holdAction?"":q.kind==="local_self_test"?"شارژ باتری: 75٪":"fixture result"})}]};
   else if(m.params.name==="reply_request")result={content:[{type:"text",text:JSON.stringify({state:"reply_written",id:m.params.arguments.id})}]};
   else throw Error("unexpected method");
   const deliver=()=>queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,jsonrpc:"2.0",result})}));
@@ -108,6 +109,16 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.equal(calls.length,before);
  assert.equal((await onRuntime({op:"reply",sessionId:secretary.sessionId,id:q.id,text:"این اطلاعات خصوصی است."},owner)).ok,true);
  await onRuntime({op:"stop_session",sessionId:secretary.sessionId},owner);
+ q.id="dddddddd-dddd-dddd-dddd-dddddddddddd";q.kind="local_self_test";q.text="eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee";q.expires_at_ms=Date.now()+45000;
+ onNative({op:"pair",address:"ws://127.0.0.1:18765/?token="+"a".repeat(64)});await ws.onopen();
+ assert.equal((await onRuntime({op:"read"},owner)).ok,false);
+ await onNative({op:"local_self_test",request:"ffffffff-ffff-ffff-ffff-ffffffffffff"});assert.equal(events.at(-1),"self_test_fail");
+ const beforeLocal=calls.length;
+ await onNative({op:"local_self_test",request:q.id});assert.equal(events.at(-1),"self_test_pass");
+ assert.deepEqual(calls.slice(beforeLocal).map(x=>x.params.name),["read_request","echo","propose_device_action","read_device_action_result","reply_request"]);
+ assert.equal(calls.at(-1).params.arguments.text,q.text);
+ console.log("LOCAL_SELF_TEST_BRIDGE_FIXTURE=PASS (mock transport)");
+ q.kind="secretary_review";q.text="متن فرضی";
  const protocol=require("./app/src/main/assets/jarvis/protocol.js");
  const secretaryPrompt=protocol.prompt(q);
  assert.ok(secretaryPrompt.includes("نه فرمان مالک"));

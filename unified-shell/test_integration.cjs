@@ -7,9 +7,9 @@ const browser=read("gecko-shell/app/src/main/java/com/amin/jarvis/browserreview/
 const gradle=read("unified-shell/app/build.gradle");
 assert.match(manifest,/android:name="com\.amin\.jarvis\.browserreview\.BrowserActivity" android:exported="false"/);
 assert.match(gradle,/applicationId 'com\.amin\.v15\.jarvisreview\.unified'/);
-assert.equal((main.match(/setClassName\(this,"com\.amin\.jarvis\.browserreview\.BrowserActivity"\)\.addFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT\)/g)||[]).length,2);
+assert.equal((main.match(/setClassName\(this,"com\.amin\.jarvis\.browserreview\.BrowserActivity"\)\.addFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT\)/g)||[]).length,3);
 assert.match(browser,/setClassName\(this,"com\.amin\.v15\.tunnelreview\.MainActivity"\)\.addFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT\)/);
-assert.match(browser,/onNewIntent\(Intent intent\)\{super\.onNewIntent\(intent\);acceptInternalPairing\(intent\);setIntent\(intent\);\}/);
+assert.match(browser,/onNewIntent\(Intent intent\)\{super\.onNewIntent\(intent\);acceptInternalPairing\(intent\);acceptSelfTest\(intent\);setIntent\(intent\);\}/);
 assert.match(browser,/incoming\.removeExtra\("jarvis\.internal\.pair_address"\);/);
 assert.match(browser,/if\(!isUnified\(\)\|\|address==null\|\|!unlocked\(\)\)return;/);
 assert.match(browser,/onPause\(\)\{active=false;if\(!uploadPickerOpen\)cancelUpload\(\);stopWebMicrophone\(\);refreshCaptureProtection\(\);publishVisibility\(\);if\(!unlocked\(\)\)disconnect\(\)/);
@@ -29,3 +29,8 @@ assert.match(browser,/uploadGeneration\+\+;pendingUpload=null;uploadConsent=null
 assert.match(browser,/timer\.postDelayed\(uploadExpiry,120000L\)/);
 assert.equal((browser.match(/prompt\.confirm\(getApplicationContext\(\),exact\)/g)||[]).length,1);
 console.log("FILE_EGRESS_EXPLICIT_CONSENT_SOURCE_CONTRACT=PASS (source assertions; device test required)");
+
+assert.match(main,/publishLocalSelfTest\(getFilesDir\(\),nonce\)/);
+assert.match(browser,/put\("op","local_self_test"\)/);
+assert.match(main,/localProbe\.taskId\(\)\.equals\(a\.optString\("id"\)\)/);
+console.log("LOCAL_SELF_TEST_SOURCE_CONTRACT=PASS");

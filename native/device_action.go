@@ -24,6 +24,7 @@ type DeviceActionResult struct{
  State string `json:"state"`
  Text string `json:"text,omitempty"`
 }
+func actionKindAllowed(kind,action string)bool{return kind=="task"||(kind=="local_self_test"&&action=="battery")}
 func allowedAction(a string)bool{return a=="status"||a=="battery"||a=="storage"||a=="connection"||a=="open_wifi_settings"||a=="open_jarvis_settings"||a=="diagnose"||a=="open_chatgpt"||a=="open_github"||a=="store_chatgpt"||a=="store_github"}
 func actionResult(v DeviceActionResult)(*mcp.CallToolResult,DeviceActionResult,error){
  b,e:=json.Marshal(v);if e!=nil{return nil,DeviceActionResult{},e}
@@ -43,7 +44,7 @@ func proposeActionTool(ctx context.Context,_ *mcp.CallToolRequest,a ActionArgs)(
  queueMu.Lock();defer queueMu.Unlock()
  now:=time.Now().UnixMilli()
  q,e:=loadRequest(now)
- if ctx.Err()!=nil||e!=nil||q.ID!=a.ID||q.Kind!="task"||hasReply(q.ID)||!allowedAction(a.Action){return nil,DeviceActionResult{},errors.New("only an active owner task and an explicitly allowed action")}
+ if ctx.Err()!=nil||e!=nil||q.ID!=a.ID||!actionKindAllowed(q.Kind,a.Action)||hasReply(q.ID)||!allowedAction(a.Action){return nil,DeviceActionResult{},errors.New("only an active owner task and an explicitly allowed action")}
  var prev ActionProposal
  if readLimited(actionPath,&prev)==nil&&prev.ID==q.ID{
   if prev.Action!=a.Action{return nil,DeviceActionResult{},errors.New("one action per task")}
@@ -56,7 +57,7 @@ func proposeActionTool(ctx context.Context,_ *mcp.CallToolRequest,a ActionArgs)(
  proposal:=ActionProposal{ID:q.ID,Action:a.Action,Expires:expiry,BootIssued:boot,BootExpires:bootExpiry}
  e=atomicSlot(actionPath,proposal,func()bool{
   current,e:=loadRequest(time.Now().UnixMilli())
-  return e==nil&&current.ID==q.ID&&current.Kind=="task"&&!hasReply(q.ID)&&ctx.Err()==nil
+  return e==nil&&current.ID==q.ID&&actionKindAllowed(current.Kind,a.Action)&&!hasReply(q.ID)&&ctx.Err()==nil
  })
  if e!=nil{return nil,DeviceActionResult{},e}
  return actionResult(DeviceActionResult{ID:q.ID,Action:a.Action,State:"awaiting_owner"})
@@ -64,9 +65,9 @@ func proposeActionTool(ctx context.Context,_ *mcp.CallToolRequest,a ActionArgs)(
 func readActionTool(ctx context.Context,_ *mcp.CallToolRequest,a struct{ID string `json:"id"`})(*mcp.CallToolResult,DeviceActionResult,error){
  queueMu.Lock();defer queueMu.Unlock()
  q,e:=loadRequest(time.Now().UnixMilli())
- if ctx.Err()!=nil||e!=nil||q.ID!=a.ID||q.Kind!="task"{return nil,DeviceActionResult{},errors.New("task not current")}
+ if ctx.Err()!=nil||e!=nil||q.ID!=a.ID||(q.Kind!="task"&&q.Kind!="local_self_test"){return nil,DeviceActionResult{},errors.New("task not current")}
  var p ActionProposal
- if readLimited(actionPath,&p)!=nil||p.ID!=q.ID||!allowedAction(p.Action){return actionResult(DeviceActionResult{ID:q.ID,State:"not_proposed"})}
+ if readLimited(actionPath,&p)!=nil||p.ID!=q.ID||!allowedAction(p.Action)||!actionKindAllowed(q.Kind,p.Action){return actionResult(DeviceActionResult{ID:q.ID,State:"not_proposed"})}
  var r DeviceActionResult
  if readLimited(actionResultPath,&r)==nil&&r.ID==p.ID&&r.Action==p.Action&&utf8.ValidString(r.Text)&&len(r.Text)<=2048&&(r.State=="completed"||r.State=="declined"||r.State=="failed"){
   return actionResult(r)

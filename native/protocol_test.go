@@ -85,4 +85,14 @@ func TestMCPProtocolRoundTrip(t *testing.T) {
  state("read_device_action_result",map[string]any{"id":id2},"awaiting_owner")
  write(actionResultPath,DeviceActionResult{ID:id2,Action:"connection",State:"completed",Text:"synthetic connection diagnostics"})
  if state("read_device_action_result",map[string]any{"id":id2},"completed")["text"]!="synthetic connection diagnostics"{t.Fatal("connection result mismatch")}
+ id3:="dddddddd-dddd-dddd-dddd-dddddddddddd"
+ nonce:="eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee"
+ q3:=testRequest(t,id3,nonce);q3.Kind="local_self_test";q3.Expires=time.Now().UnixMilli()+45000;q3.BootExpires=q3.BootIssued+45000
+ write(requestPath,q3)
+ call("propose_device_action",map[string]any{"id":id3,"action":"storage"},true)
+ call("reply_request",map[string]any{"id":id3,"text":nonce},true)
+ state("propose_device_action",map[string]any{"id":id3,"action":"battery"},"awaiting_owner")
+ write(actionResultPath,DeviceActionResult{ID:id3,Action:"battery",State:"completed",Text:"شارژ باتری: 75٪"})
+ call("reply_request",map[string]any{"id":id3,"text":"wrong"},true)
+ state("reply_request",map[string]any{"id":id3,"text":nonce},"reply_written")
 }

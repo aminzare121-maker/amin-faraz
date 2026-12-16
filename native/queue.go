@@ -49,7 +49,8 @@ func loadRequest(now int64)(Request,error){
  var q Request
  boot,err:=bootMillis()
  if err!=nil{return q,errors.New("suspend-aware clock unavailable")}
- if readLimited(requestPath,&q)!=nil||!idPattern.MatchString(q.ID)||(q.Kind!="task"&&q.Kind!="secretary_review")||!utf8.ValidString(q.Text)||len(q.Text)==0||len(q.Text)>2048||q.Expires<=now||q.Expires>now+300000||!validBootWindow(q.BootIssued,q.BootExpires,boot,300000){return Request{},errors.New("no valid current request")}
+ if readLimited(requestPath,&q)!=nil||!idPattern.MatchString(q.ID)||(q.Kind!="task"&&q.Kind!="secretary_review"&&q.Kind!="local_self_test")||!utf8.ValidString(q.Text)||len(q.Text)==0||len(q.Text)>2048||q.Expires<=now||q.Expires>now+300000||!validBootWindow(q.BootIssued,q.BootExpires,boot,300000){return Request{},errors.New("no valid current request")}
+ if q.Kind=="local_self_test"&&(!idPattern.MatchString(q.Text)||q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid local self-test")}
  if q.Kind=="secretary_review"&&(q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid secretary review deadline")}
  return q,nil
 }
@@ -70,6 +71,7 @@ func replyRequestTool(ctx context.Context,_ *mcp.CallToolRequest,r Reply)(*mcp.C
  q,e:=loadRequest(time.Now().UnixMilli())
  if e!=nil||q.ID!=r.ID||!utf8.ValidString(r.Text)||len(r.Text)==0||len(r.Text)>4096{return nil,QueueStatus{},errors.New("request ID expired, missing, or invalid text")}
  if hasReply(q.ID){return resultText(QueueStatus{State:"already_answered",ID:q.ID})}
+ if q.Kind=="local_self_test"{var a DeviceActionResult;if r.Text!=q.Text||readLimited(actionResultPath,&a)!=nil||a.ID!=q.ID||a.Action!="battery"||a.State!="completed"||a.Text==""{return nil,QueueStatus{},errors.New("self-test requires exact nonce and completed device action")}}
  b,e:=json.Marshal(r);if e!=nil{return nil,QueueStatus{},e}
  f,e:=os.CreateTemp(".","jarvis-reply-*.tmp");if e!=nil{return nil,QueueStatus{},e};defer os.Remove(f.Name())
  if _,e=f.Write(b);e!=nil{f.Close();return nil,QueueStatus{},e}

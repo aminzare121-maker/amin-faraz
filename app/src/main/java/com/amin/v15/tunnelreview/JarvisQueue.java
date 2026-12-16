@@ -38,6 +38,10 @@ final class JarvisQueue {
  static synchronized String publishSecretaryReview(File dir)throws Exception{
   return publishKind(dir,"متن فرضی تماس‌گیرنده: برای هماهنگی مراجعه تماس گرفتم. لطفاً بگویید چه اطلاعاتی لازم است.","secretary_review",60000L);
  }
+ static synchronized String publishLocalSelfTest(File dir,String nonce)throws Exception{
+  if(!nonce.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw new IOException("invalid nonce");
+  return publishKind(dir,nonce,"local_self_test",60000L);
+ }
  private static String publishKind(File dir,String message,String kind,long ttl)throws Exception{
   byte[] bytes=message.getBytes(StandardCharsets.UTF_8);
   if(bytes.length==0||bytes.length>2048)throw new IOException("invalid text");

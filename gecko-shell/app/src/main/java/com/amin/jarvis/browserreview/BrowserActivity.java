@@ -23,7 +23,8 @@ public final class BrowserActivity extends Activity {
  private LinearLayout controls;
  private boolean captureSafePage;
  private String pageUrl="";
- private String controlsRequest="";
+ private String controlsRequest="",selfTestId="";
+ private TextView selfTestStatus;
  private final Runnable controlsTimeout=()->{if(!controlsRequest.isEmpty()){controlsRequest="";status.setText("ابزارها پاسخ ندادند؛ اتصال محلی و باز بودن همین گفتگو را بررسی کنید.");setControlsVisible(true);}};
  private static String conversationPath(String url){try{java.net.URI u=new java.net.URI(url);String p=u.getRawPath();return "https".equalsIgnoreCase(u.getScheme())&&"chatgpt.com".equalsIgnoreCase(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&p.matches("/(?:g/[A-Za-z0-9_-]+/)?c/[A-Za-z0-9_-]+/?")?p:null;}catch(Exception e){return null;}}
  private static final int PICK_UPLOAD=73, MIC_PERMISSION=75;
@@ -167,6 +168,9 @@ public final class BrowserActivity extends Activity {
    Button assistant=new Button(this);assistant.setText("بازگشت به دستیار جارویس");assistant.setTag("jarvis-return-assistant");root.addView(assistant);
    assistant.setOnClickListener(v->{if(active&&unlocked())startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));});
   }
+  if(isUnified()){
+   selfTestStatus=new TextView(this);selfTestStatus.setVisibility(android.view.View.GONE);root.addView(selfTestStatus);
+  }
   controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
   menu.setTag("jarvis-settings-menu");
   menu.setOnClickListener(v->setControlsVisible(controls.getVisibility()!=android.view.View.VISIBLE));
@@ -271,6 +275,7 @@ public final class BrowserActivity extends Activity {
         if(port!=from||!active||!(msg instanceof JSONObject))return;
         String s=((JSONObject)msg).optString("state");
         if("ready".equals(s)){status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");setControlsVisible(false);}
+        else if(("self_test_pass".equals(s)||"self_test_fail".equals(s))&&!selfTestId.isEmpty()&&selfTestId.equals(((JSONObject)msg).optString("request"))){if(selfTestStatus!=null)selfTestStatus.setText("self_test_pass".equals(s)?"آزمون داخلی: رفت‌وبرگشت پل و باتری انجام شد؛ برای رسید به دستیار برگردید.":"آزمون داخلی ناموفق؛ اتصال یا نتیجه باتری تأیید نشد.");selfTestId="";}
         else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("ابزارهای همین گفتگو باز شدند.");setControlsVisible(false);}
         else if("select_chat".equals(s)){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("اتصال ابزارها تأیید نشد؛ ابتدا اتصال محلی را برقرار کنید و گفتگوی مشخص را باز کنید.");setControlsVisible(true);}
         else if("disconnected".equals(s))status.setText("پل قطع است.");
@@ -293,7 +298,7 @@ public final class BrowserActivity extends Activity {
   home.setOnClickListener(v->session.loadUri("https://chatgpt.com/"));
   back.setOnClickListener(v->session.goBack());
   setControlsVisible(false);
-  acceptInternalPairing(getIntent());
+  acceptInternalPairing(getIntent());acceptSelfTest(getIntent());
   session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
  }
  private boolean isUnified(){return getPackageName().equals("com.amin.v15.jarvisreview.unified");}
@@ -307,10 +312,23 @@ public final class BrowserActivity extends Activity {
    status.setText("نشانی نشست جدید از دستیار دریافت شد؛ برای اتصال، دکمه اتصال محلی را بزنید.");
   }
  }
- @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);acceptInternalPairing(intent);setIntent(intent);}
+ private void acceptSelfTest(Intent intent){
+  if(intent==null)return;String id=intent.getStringExtra("jarvis.internal.self_test_id");intent.removeExtra("jarvis.internal.self_test_id");
+  if(!isUnified()||!unlocked()||id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))return;
+  selfTestId=id;
+  if(selfTestStatus!=null){selfTestStatus.setVisibility(android.view.View.VISIBLE);selfTestStatus.setText("آزمون داخلی در حال بررسی پل محلی؛ هیچ اطلاعاتی به صفحه وب ارسال نمی‌شود.");}
+  if(active)timer.postDelayed(this::runSelfTest,400L);
+ }
+ private void runSelfTest(){
+  if(selfTestId.isEmpty()||!active||!unlocked())return;
+  if(port==null){if(selfTestStatus!=null)selfTestStatus.setText("آزمون ناموفق: درگاه افزونه آماده نیست.");selfTestId="";return;}
+  try{port.postMessage(new JSONObject().put("op","local_self_test").put("request",selfTestId));}
+  catch(Exception e){if(selfTestStatus!=null)selfTestStatus.setText("آزمون ناموفق: درگاه افزونه پاسخ نداد.");selfTestId="";}
+ }
+ @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);acceptInternalPairing(intent);acceptSelfTest(intent);setIntent(intent);}
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
  private void disconnect(){controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
- @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();showUploadConsent();}
+ @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();showUploadConsent();if(!selfTestId.isEmpty())timer.postDelayed(this::runSelfTest,400L);}
  @Override protected void onPause(){active=false;if(!uploadPickerOpen)cancelUpload();stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
  @Override protected void onDestroy(){cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
 }

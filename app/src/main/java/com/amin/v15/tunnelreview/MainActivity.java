@@ -33,7 +33,8 @@ public final class MainActivity extends Activity {
  private final OwnerAuthGate ownerGate=new OwnerAuthGate();
  private final OwnerSession ownerSession=new OwnerSession();
  private TextView sessionStatus,subscriptionStatus,actionStatus,probeStatus;
- private RoundTripProbe.Challenge probe;
+ private RoundTripProbe.Challenge probe,localProbe;
+ private TextView localProbeStatus;
  private Button approveAction,declineAction;
  private boolean voiceOrigin=false,settingVoiceText=false,receiverRegistered=false;
  private static final int PICK_LOCAL_FILE=74;
@@ -68,6 +69,9 @@ public final class MainActivity extends Activity {
   Button testConnection=new Button(this);testConnection.setText("آزمون رفت‌وبرگشت واقعی اتصال");l.addView(testConnection);
   testConnection.setOnClickListener(v->runOrdinary("آزمون اتصال با کد تصادفی؛ بدون ارسال اطلاعات خصوصی",false,this::startProbe));
   probeStatus=new TextView(this);probeStatus.setText("آزمون رفت‌وبرگشت هنوز انجام نشده است.");l.addView(probeStatus);
+  Button internalTest=new Button(this);internalTest.setText("آزمون داخلی واقعی گوشی و پل مرورگر (بدون اینترنت)");l.addView(internalTest);
+  internalTest.setOnClickListener(v->runOrdinary("آزمون داخلی با کد تصادفی و خواندن باتری؛ بدون ارسال به اینترنت",false,this::startLocalSelfTest));
+  localProbeStatus=new TextView(this);localProbeStatus.setText("آزمون داخلی هنوز اجرا نشده است.");l.addView(localProbeStatus);
   Button testSecretary=new Button(this);testSecretary.setText("آزمون اتصال منشی به ChatGPT — متن فرضی");l.addView(testSecretary);
   testSecretary.setOnClickListener(v->runOrdinary("آزمون منشی با متن فرضی؛ بدون تماس و داده شخصی",false,this::startSecretaryProbe));
   sessionStatus=new TextView(this);l.addView(sessionStatus);
@@ -252,6 +256,33 @@ public final class MainActivity extends Activity {
    refreshQueue();
   }catch(Exception e){voiceStatus.setText("ثبت آزمون منشی انجام نشد؛ صف قبلی یا وضعیت تونل را بررسی کن.");}
  }
+ private void startLocalSelfTest(){
+  if(!foreground||!deviceUnlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!TunnelService.hasLocalPeer()){
+   localProbeStatus.setText("آزمون متوقف: ابتدا پل محلی را شروع و مرورگر را متصل کنید. این پیام به معنی خرابی اینترنت یا حساب نیست.");return;
+  }
+  Intent browser=new Intent().setClassName(this,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+  if(browser.resolveActivity(getPackageManager())==null){localProbeStatus.setText("مرورگر داخلی در این بسته موجود نیست.");return;}
+  try{
+   String nonce=RoundTripProbe.nonce();String id=JarvisQueue.publishLocalSelfTest(getFilesDir(),nonce);
+   org.json.JSONObject q=JarvisQueue.current(getFilesDir());
+   if(q==null||!id.equals(q.optString("id")))throw new IllegalStateException();
+   localProbe=new RoundTripProbe.Challenge(id,nonce,q.optLong("expires_at_ms"));
+   localProbeStatus.setText("آزمون آغاز شد؛ در انتظار اجرای واقعی باتری و بازگشت شناسه.");
+   startActivity(browser.putExtra("jarvis.internal.self_test_id",id));
+  }catch(Exception e){localProbeStatus.setText("آزمون آغاز نشد؛ درخواست دیگری ممکن است در صف باشد.");}
+ }
+ private void updateLocalSelfTest(){
+  if(localProbeStatus==null||localProbe==null)return;
+  org.json.JSONObject q=JarvisQueue.current(getFilesDir()),r=JarvisQueue.reply(getFilesDir(),q);
+  var state=RoundTripProbe.evaluate(localProbe,TunnelService.hasLocalPeer(),System.currentTimeMillis(),q==null?null:q.optString("id"),r==null?null:r.optString("id"),r==null?null:r.optString("text"));
+  if(state==RoundTripProbe.State.MATCHED){
+   org.json.JSONObject a=JarvisQueue.read(new java.io.File(getFilesDir(),DeviceActionBridge.RESULT));
+   boolean exact=a!=null&&localProbe.taskId().equals(a.optString("id"))&&"battery".equals(a.optString("action"))&&"completed".equals(a.optString("state"))&&a.optString("text").matches("شارژ باتری: (?:100|[1-9]?[0-9])٪");
+   localProbeStatus.setText(exact?"آزمون داخلی موفق: مرورگر، پل MCP، خواندن باتری و برگشت کد همین درخواست. "+a.optString("text")+" | "+localProbe.taskId()+"\nاین نتیجه آزمون ChatGPT واقعی نیست.":"آزمون مردود: رسید معتبر باتری وجود ندارد.");
+   localProbe=null;
+  }else if(state==RoundTripProbe.State.WAITING)localProbeStatus.setText("آزمون داخلی: منتظر نتیجه همین درخواست.");
+  else if(state!=RoundTripProbe.State.NONE){localProbeStatus.setText("آزمون داخلی ناموفق یا منقضی؛ نتیجه کامل تأیید نشد.");localProbe=null;}
+ }
  private void startProbe(){
   if(!foreground||!deviceUnlocked()||!TunnelService.isReady()){voiceStatus.setText("تونل باید فعال باشد؛ آزمون انجام نشد.");return;}
   if(probe!=null&&JarvisQueue.current(getFilesDir())!=null&&JarvisQueue.reply(getFilesDir(),JarvisQueue.current(getFilesDir()))==null){voiceStatus.setText("درخواست قبلی هنوز منتظر پاسخ است.");return;}
@@ -278,7 +309,7 @@ public final class MainActivity extends Activity {
   }
  }
  private void refreshQueue(){
-  updateProbe();
+  updateProbe();updateLocalSelfTest();
   if(!TunnelService.isReady()){queueStatus.setText("تونل آماده نیست؛ هیچ درخواست متنی در دسترس نیست.");return;}
   org.json.JSONObject q=JarvisQueue.current(getFilesDir());
   if(q==null){queueStatus.setText("صف خالی یا منقضی؛ تونل آماده گزارش شده است.");return;}

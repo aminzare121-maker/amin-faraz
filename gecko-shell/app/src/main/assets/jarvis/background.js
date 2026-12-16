@@ -52,6 +52,37 @@ function pair(address,durationMs=600000){
  };
 }
 let nativeAttempts=0;
+async function localSelfTest(request){
+ const validId=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
+ const report=state=>{try{native.postMessage({state,request});}catch(e){}};
+ if(!validId(request)||!ready||!nativeVisible||busy||performance.now()>=pairDeadline){report("self_test_fail");return;}
+ const connection=ws;
+ const live=()=>ws===connection&&ready&&nativeVisible&&performance.now()<pairDeadline;
+ busy=true;
+ try{
+  const q=await call("read_request",{});
+  if(!live()||q.kind!=="local_self_test"||q.id!==request||q.state!=="pending"||!validId(q.text)||q.expires_at_ms<=Date.now())throw Error("invalid self test");
+  const e=await rpc("tools/call",{name:"echo",arguments:{message:q.text}});
+  if(!live()||e.isError||e.content?.length!==1||e.content[0].text!==q.text)throw Error("echo mismatch");
+  const p=await call("propose_device_action",{id:q.id,action:"battery"});
+  if(!live()||p.id!==q.id||p.action!=="battery"||!["awaiting_owner","already_proposed"].includes(p.state))throw Error("proposal");
+  for(let i=0;i<20;i++){
+   if(!live()||q.expires_at_ms<=Date.now())throw Error("expired");
+   const r=await call("read_device_action_result",{id:q.id});
+   if(!live()||r.id!==q.id||r.action!=="battery")throw Error("wrong result");
+   if(r.state==="completed"){
+    if(typeof r.text!=="string"||!/^شارژ باتری: (?:100|[1-9]?[0-9])٪$/.test(r.text))throw Error("invalid battery result");
+    const ack=await call("reply_request",{id:q.id,text:q.text});
+    if(!live()||ack.id!==q.id||ack.state!=="reply_written")throw Error("wrong reply");
+    report("self_test_pass");return;
+   }
+   if(r.state!=="awaiting_owner")throw Error("not completed");
+   await new Promise(resolve=>setTimeout(resolve,300));
+  }
+  throw Error("result timeout");
+ }catch(e){report("self_test_fail");}
+ finally{if(ws===connection)busy=false;}
+}
 function connectNative(){
  if(native||nativeAttempts>=12)return;
  nativeAttempts++;
@@ -62,6 +93,7 @@ function connectNative(){
    if(native!==p)return;
    if(m?.op==="visibility"){nativeVisible=m.visible===true;if(!nativeVisible)controlsRequest=null;return;}
    if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
+   else if(m?.op==="local_self_test"){return localSelfTest(m.request);}
    else if(m?.op==="show_controls"&&nativeVisible){
     if(!ready||performance.now()>=pairDeadline||typeof m.path!=="string"||validPath("https://chatgpt.com"+m.path)!==m.path||typeof m.request!=="string"||!/^[a-f0-9-]{36}$/.test(m.request)){notice("select_chat");return;}
     controlsRequest={path:m.path,id:m.request,deadline:performance.now()+8000};

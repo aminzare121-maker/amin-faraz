@@ -29,7 +29,9 @@ final class DeviceActionBridge {
  }
  static Proposal current(File dir){
   JSONObject q=JarvisQueue.current(dir),p=JarvisQueue.read(new File(dir,PROPOSAL));
-  if(q==null||!"task".equals(q.optString("kind"))||p==null||JarvisQueue.reply(dir,q)!=null)return null;
+  if(q==null||p==null||JarvisQueue.reply(dir,q)!=null)return null;
+  String kind=q.optString("kind");
+  if(!"task".equals(kind)&&!("local_self_test".equals(kind)&&"battery".equals(p.optString("action"))))return null;
   String id=p.optString("id"),a=p.optString("action");
   long now=System.currentTimeMillis(),expiry=p.optLong("expires_at_ms");
   long boot=android.os.SystemClock.elapsedRealtime();
