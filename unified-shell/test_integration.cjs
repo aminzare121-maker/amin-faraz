@@ -34,3 +34,14 @@ assert.match(main,/publishLocalSelfTest\(getFilesDir\(\),nonce\)/);
 assert.match(browser,/put\("op","local_self_test"\)/);
 assert.match(main,/localProbe\.taskId\(\)\.equals\(a\.optString\("id"\)\)/);
 console.log("LOCAL_SELF_TEST_SOURCE_CONTRACT=PASS");
+
+const diagImage=read("app/src/main/java/com/amin/v15/tunnelreview/DiagnosticImageActivity.java");
+const diagProvider=read("app/src/main/java/com/amin/v15/tunnelreview/DiagnosticImageProvider.java");
+assert.match(diagImage,/card\.draw\(new Canvas\(image\)\)/);
+assert.doesNotMatch(diagImage,/MediaProjection|takeScreenshot|AccessibilityService|PixelCopy/);
+assert.match(diagImage,/setPositiveButton\("اجازه تحویل همین تصویر"/);
+assert.match(diagImage,/if\(!allowed\(\)\|\|png!=exact\)return/);
+assert.match(diagProvider,/exact=image\.clone\(\);revoke\(\)/);
+assert.match(diagProvider,/getPackageUid\("com.openai.chatgpt",0\)/);
+assert.match(manifest,/android:name="\.DiagnosticImageProvider"[^>]+android:exported="false" android:grantUriPermissions="true"/);
+console.log("DIAGNOSTIC_IMAGE_SCOPE_SOURCE_CONTRACT=PASS (not device runtime)");

@@ -12,6 +12,8 @@
  <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
  <activity android:name="com.amin.jarvis.browserreview.BrowserActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
  <activity android:name=".FileShareActivity" android:exported="false"/>
+ <activity android:name=".DiagnosticImageActivity" android:exported="false"/>
+ <provider android:name=".DiagnosticImageProvider" android:authorities="${applicationId}.diagnosticimage" android:exported="false" android:grantUriPermissions="true"/>
  <activity android:name=".FolderReviewActivity" android:exported="false"/>
  <activity android:name=".AppManagerActivity" android:exported="false"/>
  <activity android:name=".CapabilityGuideActivity" android:exported="false"/>
