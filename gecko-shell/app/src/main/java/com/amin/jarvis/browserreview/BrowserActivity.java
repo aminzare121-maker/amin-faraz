@@ -20,6 +20,24 @@ public final class BrowserActivity extends Activity {
  private TextView status;
  private EditText pairing;
  private boolean active;
+ private LinearLayout controls;
+ private boolean captureSafePage;
+ static boolean captureAllowedUrl(String url){
+  try{
+   java.net.URI u=new java.net.URI(url);
+   String p=u.getRawPath();
+   return "https".equalsIgnoreCase(u.getScheme())&&"chatgpt.com".equalsIgnoreCase(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&u.getRawQuery()==null&&u.getRawFragment()==null&&(p.equals("/")||p.isEmpty()||p.matches("/(?:g/[A-Za-z0-9_-]+/)?c/[A-Za-z0-9_-]+/?"));
+  }catch(Exception e){return false;}
+ }
+ private void refreshCaptureProtection(){
+  if(active&&captureSafePage&&controls!=null&&controls.getVisibility()==android.view.View.GONE&&unlocked())getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+ }
+ private void setControlsVisible(boolean show){
+  if(show)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  controls.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);
+  refreshCaptureProtection();
+ }
  private long pairedUntil;
  private final Handler timer=new Handler(Looper.getMainLooper());
  private final Runnable expirePair=this::disconnect;
@@ -36,8 +54,9 @@ public final class BrowserActivity extends Activity {
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(1);setContentView(root);
   Button menu=new Button(this);menu.setText("تنظیمات جارویس");menu.setMinHeight(0);menu.setMinimumHeight(0);
   root.addView(menu);
-  LinearLayout controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
-  menu.setOnClickListener(v->controls.setVisibility(controls.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+  controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
+  menu.setTag("jarvis-settings-menu");
+  menu.setOnClickListener(v->setControlsVisible(controls.getVisibility()!=android.view.View.VISIBLE));
   status=new TextView(this);status.setTag("jarvis-bridge-status");status.setText("مرورگر اختصاصی آزمایشی؛ ورود با حساب خودتان در صفحه رسمی. هیچ رمز حسابی را در پنل جارویس وارد نکنید.");controls.addView(status);
   pairing=new EditText(this);pairing.setTag("jarvis-pairing");pairing.setSingleLine(true);pairing.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);pairing.setHint("نشانی خصوصی پل از جارویس");pairing.setSaveEnabled(false);controls.addView(pairing);
   Button pair=new Button(this);pair.setTag("jarvis-pair");pair.setText("اتصال محلی");controls.addView(pair);
@@ -48,7 +67,7 @@ public final class BrowserActivity extends Activity {
   Button tools=new Button(this);tools.setText("ابزارهای گفتگوی جارویس");controls.addView(tools);
   tools.setOnClickListener(v->{
    if(!active||!unlocked()||port==null){status.setText("ابتدا اتصال محلی را برقرار کنید.");return;}
-   try{port.postMessage(new JSONObject().put("op","show_controls"));controls.setVisibility(android.view.View.GONE);}
+   try{port.postMessage(new JSONObject().put("op","show_controls"));setControlsVisible(false);}
    catch(Exception e){status.setText("باز کردن ابزارها ناموفق بود.");}
   });
   GeckoView view=new GeckoView(this);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
@@ -58,9 +77,13 @@ public final class BrowserActivity extends Activity {
   session.setNavigationDelegate(new GeckoSession.NavigationDelegate(){
    @Override public void onCanGoBack(GeckoSession source,boolean canGoBack){back.setEnabled(canGoBack);}
    @Override public void onLocationChange(GeckoSession source,String url,java.util.List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture){
+    captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();
     android.net.Uri u=url==null?null:android.net.Uri.parse(url);
     origin.setText(u!=null&&u.getHost()!=null?u.getScheme()+"://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort()):"نشانی وب تأیید نشده");
    }
+  });
+  session.setProgressDelegate(new GeckoSession.ProgressDelegate(){
+   @Override public void onPageStart(GeckoSession source,String url){captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();}
   });
   session.setPromptDelegate(new GeckoSession.PromptDelegate(){
    @Override public GeckoResult<GeckoSession.PromptDelegate.PromptResponse> onButtonPrompt(GeckoSession source,GeckoSession.PromptDelegate.ButtonPrompt prompt){
@@ -88,8 +111,8 @@ public final class BrowserActivity extends Activity {
        @Override public void onPortMessage(Object msg,WebExtension.Port from){
         if(port!=from||!active||!(msg instanceof JSONObject))return;
         String s=((JSONObject)msg).optString("state");
-        if("ready".equals(s)){status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");controls.setVisibility(android.view.View.GONE);}
-        else if("select_chat".equals(s)){status.setText("ابتدا یک گفتگوی مشخص ChatGPT را باز کنید.");controls.setVisibility(android.view.View.VISIBLE);}
+        if("ready".equals(s)){status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");setControlsVisible(false);}
+        else if("select_chat".equals(s)){status.setText("ابتدا یک گفتگوی مشخص ChatGPT را باز کنید.");setControlsVisible(true);}
         else if("disconnected".equals(s))status.setText("پل قطع است.");
         else if("error".equals(s))status.setText("خطای پل محلی.");
        }
@@ -113,7 +136,7 @@ public final class BrowserActivity extends Activity {
  }
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
  private void disconnect(){pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
- @Override protected void onResume(){super.onResume();active=true;if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();}
- @Override protected void onPause(){active=false;publishVisibility();if(!unlocked())disconnect();super.onPause();}
+ @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();}
+ @Override protected void onPause(){active=false;refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
  @Override protected void onDestroy(){disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
 }

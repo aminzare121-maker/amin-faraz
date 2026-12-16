@@ -31,6 +31,8 @@ public final class BrowserInstrumentation extends Instrumentation {
    a=startActivitySync(new Intent(c,BrowserActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    expect(a,"افزونه داخلی آماده است",30000);
    final Activity target=a;
+   if(!BrowserActivity.captureAllowedUrl("https://chatgpt.com/c/fixture")||!BrowserActivity.captureAllowedUrl("https://chatgpt.com/")||BrowserActivity.captureAllowedUrl("https://chatgpt.com/auth/login")||BrowserActivity.captureAllowedUrl("https://chatgpt.com/c/test?token=secret")||BrowserActivity.captureAllowedUrl("https://chatgpt.com.evil.example/c/test")||BrowserActivity.captureAllowedUrl("http://chatgpt.com/c/test"))throw new AssertionError("capture URL policy");
+   runOnMainSync(()->{if((target.getWindow().getAttributes().flags&android.view.WindowManager.LayoutParams.FLAG_SECURE)==0)throw new AssertionError("setup must remain protected");});
    // Click the actual UI; only the synthetic token is used in this test.
    runOnMainSync(()->{
     View root=target.findViewById(android.R.id.content);
