@@ -92,6 +92,10 @@ public final class BrowserActivity extends Activity {
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(1);setContentView(root);
   Button menu=new Button(this);menu.setText("تنظیمات جارویس");menu.setMinHeight(0);menu.setMinimumHeight(0);
   menu.setTextSize(12);menu.setPadding(8,0,8,0);root.addView(menu,new LinearLayout.LayoutParams(-1,(int)(32*getResources().getDisplayMetrics().density)));
+  if(isUnified()){
+   Button assistant=new Button(this);assistant.setText("بازگشت به دستیار جارویس");assistant.setTag("jarvis-return-assistant");root.addView(assistant);
+   assistant.setOnClickListener(v->{if(active&&unlocked())startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));});
+  }
   controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
   menu.setTag("jarvis-settings-menu");
   menu.setOnClickListener(v->setControlsVisible(controls.getVisibility()!=android.view.View.VISIBLE));
@@ -185,17 +189,21 @@ public final class BrowserActivity extends Activity {
   home.setOnClickListener(v->session.loadUri("https://chatgpt.com/"));
   back.setOnClickListener(v->session.goBack());
   setControlsVisible(false);
-  // Only the unified APK's non-exported activity accepts an internal handoff.
-  if(getPackageName().equals("com.amin.v15.jarvisreview.unified")){
-   Intent incoming=getIntent();
-   String address=incoming.getStringExtra("jarvis.internal.pair_address");
-   incoming.removeExtra("jarvis.internal.pair_address");
-   if(address!=null&&address.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){
-    pairing.setText(address);setControlsVisible(true);
-   }
-  }
+  acceptInternalPairing(getIntent());
   session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
  }
+ private boolean isUnified(){return getPackageName().equals("com.amin.v15.jarvisreview.unified");}
+ private void acceptInternalPairing(Intent incoming){
+  if(incoming==null)return;
+  String address=incoming.getStringExtra("jarvis.internal.pair_address");
+  incoming.removeExtra("jarvis.internal.pair_address");
+  if(!isUnified()||address==null||!unlocked())return;
+  if(address.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){
+   disconnect();pairing.setText(address);setControlsVisible(true);
+   status.setText("نشانی نشست جدید از دستیار دریافت شد؛ برای اتصال، دکمه اتصال محلی را بزنید.");
+  }
+ }
+ @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);acceptInternalPairing(intent);setIntent(intent);}
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
  private void disconnect(){controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
  @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();}

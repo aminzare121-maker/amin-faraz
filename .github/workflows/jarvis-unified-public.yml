@@ -30,6 +30,7 @@ jobs:
           node --check gecko-shell/app/src/main/assets/jarvis/background.js
           node --check gecko-shell/app/src/main/assets/jarvis/content.js
           node gecko-shell/test_bridge.cjs
+          node unified-shell/test_integration.cjs
       - name: Build and test Android native tunnel
         working-directory: native
         run: |
