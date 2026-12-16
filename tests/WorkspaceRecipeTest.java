@@ -3,7 +3,7 @@ public final class WorkspaceRecipeTest{
  static void reject(Runnable r){try{r.run();throw new AssertionError("accepted");}catch(IllegalArgumentException expected){}}
  public static void main(String[] args){
   if(!WorkspaceRules.textName("test.txt")||WorkspaceRules.validName("../file")||WorkspaceRules.validName("a/b")||WorkspaceRules.validName("a\\b")||WorkspaceRules.validName(".hidden")||WorkspaceRules.textName("a.apk"))throw new AssertionError();
-  if(!WorkspaceRules.directChild("primary:Documents/test","primary:Documents/test/x.txt")||WorkspaceRules.directChild("primary:Documents/test","primary:Documents/test2/x.txt")||WorkspaceRules.allowedTree("primary:Android/data")||WorkspaceRules.validText("x".repeat(65537)))throw new AssertionError();
+  if(!WorkspaceRules.directChild("primary:Documents/test","primary:Documents/test/x.txt")||WorkspaceRules.directChild("primary:Documents/test","primary:Documents/test2/x.txt")||WorkspaceRules.allowedTree("primary:Android/data")||WorkspaceRules.allowedTree("primary:Documents/../Android/data")||WorkspaceRules.allowedTree("primary:Documents/")||WorkspaceRules.allowedTree("primary:Documents//sub")||WorkspaceRules.validText("x".repeat(65537)))throw new AssertionError();
   reject(()->OwnerRecipe.parse("DEVICE,DEVICE"));reject(()->OwnerRecipe.parse("SHELL"));reject(()->OwnerRecipe.parse("NETWORK,"));
   var p=OwnerRecipe.parse("NETWORK,BATTERY,STORAGE");var r=OwnerRecipe.run(p,()->true,s->{if(s==OwnerRecipe.Step.BATTERY)throw new IllegalStateException();return s.name();});
   if(r.size()!=3||!r.get(1).state().equals("failed")||!r.get(2).state().equals("completed"))throw new AssertionError();

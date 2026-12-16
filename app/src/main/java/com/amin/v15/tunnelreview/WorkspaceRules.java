@@ -10,7 +10,10 @@ final class WorkspaceRules {
  static boolean validText(String s){return s!=null&&s.indexOf(0)<0&&s.getBytes(StandardCharsets.UTF_8).length<=MAX_BYTES;}
  static boolean allowedTree(String id){
   if(id==null||!id.startsWith("primary:"))return false;
-  String tail=id.substring(8);return tail.equals("Documents")||tail.startsWith("Documents/")||tail.equals("Download")||tail.startsWith("Download/");
+  String tail=id.substring(8);String[] parts=tail.split("/",-1);
+  if(!parts[0].equals("Documents")&&!parts[0].equals("Download"))return false;
+  for(String p:parts)if(!validName(p))return false;
+  return true;
  }
  static boolean directChild(String tree,String child){
   if(!allowedTree(tree)||child==null||!child.startsWith(tree+"/"))return false;

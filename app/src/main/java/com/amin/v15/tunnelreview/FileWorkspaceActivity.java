@@ -85,6 +85,16 @@ public final class FileWorkspaceActivity extends ProtectedReviewActivity {
    selected=uri;selectedName=label;text.setText(value);name.setText("copy-"+label);status.setText("متن محلی باز شد؛ ذخیره فقط با نام جدید و تأیید جداگانه.");
   }catch(Exception e){selected=null;selectedName=null;status.setText("فایل UTF-8 معتبر یا در محدوده حجم نیست.");}
  }
+ private boolean targetExists(String target)throws IOException{
+  try(Cursor c=getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(tree,treeId),new String[]{DocumentsContract.Document.COLUMN_DISPLAY_NAME},null,null,null)){
+   if(c==null)throw new IOException();int checked=0;
+   while(c.moveToNext()){
+    if(!allowed()||++checked>2000)throw new IOException("cannot verify exact name");
+    if(target.equalsIgnoreCase(c.getString(0)))return true;
+   }
+   return false;
+  }
+ }
  private void confirm(String op){
   if(!allowed())return;
   final long ticket=generation;final String target=name.getText().toString(),value=text.getText().toString();final Uri source=selected;
@@ -93,9 +103,9 @@ public final class FileWorkspaceActivity extends ProtectedReviewActivity {
    if(!allowed()||ticket!=generation)return;
    try{
     byte[] bytes="folder".equals(op)?null:"copy".equals(op)?readBytes(source):value.getBytes(StandardCharsets.UTF_8);
-    if(!allowed())throw new IOException();
+    if(!allowed()||targetExists(target))throw new IOException("name already exists or could not verify");
     Uri created=DocumentsContract.createDocument(getContentResolver(),root(),bytes==null?DocumentsContract.Document.MIME_TYPE_DIR:"text/plain",target);
-    if(created==null||!WorkspaceRules.directChild(treeId,DocumentsContract.getDocumentId(created)))throw new IOException();
+    if(created==null||!WorkspaceRules.directChild(treeId,DocumentsContract.getDocumentId(created))||!DocumentsContract.getDocumentId(created).equals(treeId+"/"+target))throw new IOException("unexpected created name");
     if(bytes!=null){
      if(!allowed())throw new IOException();
      try(OutputStream out=getContentResolver().openOutputStream(created,"w")){if(out==null)throw new IOException();out.write(bytes);}

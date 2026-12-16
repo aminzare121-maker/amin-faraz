@@ -14,7 +14,7 @@ final class OwnerRecipe {
   return List.copyOf(result);
  }
  static List<Row> run(List<Step> steps,BooleanSupplier permit,Reader reader){
-  if(steps==null||steps.isEmpty()||steps.size()>5||new HashSet<>(steps).size()!=steps.size()||steps.contains(null))throw new IllegalArgumentException();
+  if(steps==null||steps.isEmpty()||steps.size()>5||new HashSet<>(steps).size()!=steps.size()||steps.stream().anyMatch(Objects::isNull))throw new IllegalArgumentException();
   ArrayList<Row> result=new ArrayList<>();
   for(Step s:steps){
    if(!permit.getAsBoolean()){result.add(new Row(s,"skipped",""));continue;}
