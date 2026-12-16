@@ -185,6 +185,15 @@ public final class BrowserActivity extends Activity {
   home.setOnClickListener(v->session.loadUri("https://chatgpt.com/"));
   back.setOnClickListener(v->session.goBack());
   setControlsVisible(false);
+  // Only the unified APK's non-exported activity accepts an internal handoff.
+  if(getPackageName().equals("com.amin.v15.jarvisreview.unified")){
+   Intent incoming=getIntent();
+   String address=incoming.getStringExtra("jarvis.internal.pair_address");
+   incoming.removeExtra("jarvis.internal.pair_address");
+   if(address!=null&&address.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){
+    pairing.setText(address);setControlsVisible(true);
+   }
+  }
   session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
  }
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}

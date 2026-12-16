@@ -88,6 +88,8 @@ public final class MainActivity extends Activity {
   Button route=new Button(this);route.setText("اجرای دستور جارویس");l.addView(route);route.setOnClickListener(v->route(false));
   Button submit=new Button(this);submit.setText("ارسال دستور متنی");l.addView(submit);submit.setOnClickListener(v->confirmTask());
   Button talk=new Button(this);talk.setText("باز کردن برنامه رسمی ChatGPT برای گفتگو");l.addView(talk);talk.setOnClickListener(v->runOrdinary("باز کردن ChatGPT",false,this::openChatGPT));
+  Intent builtInBrowser=new Intent().setClassName(this,"com.amin.jarvis.browserreview.BrowserActivity");
+  if(builtInBrowser.resolveActivity(getPackageManager())!=null){Button integrated=new Button(this);integrated.setText("مرورگر داخلی جارویس — گفتگو و ابزارها");l.addView(integrated);integrated.setOnClickListener(v->runOrdinary("باز کردن مرورگر داخلی جارویس",false,()->startActivity(builtInBrowser)));}
   Button optionalApi=new Button(this);optionalApi.setText("دستیار متنی مستقل API — مسیر اختیاری");l.addView(optionalApi);
   optionalApi.setOnClickListener(v->authorizeOwner("ورود به مسیر اختیاری و جداگانه API",()->openPrivateReview(ApiAssistantActivity.class,OwnerSession.TTL_MS)));
   Button secretary=new Button(this);secretary.setText("منشی تلفنی — آرشیو محلی");l.addView(secretary);
@@ -156,6 +158,13 @@ public final class MainActivity extends Activity {
       .setTitle("نشانی خصوصی اتصال افزونه")
       .setMessage("روی کپی نشانی بزنید و فقط در مرورگر مورد اعتماد جارویس روی همین گوشی جای‌گذاری کنید. نشانی را در چت نفرستید. کد با پایان نشست نامعتبر می‌شود.\n"+address)
       .setNegativeButton("بستن",null)
+      .setNeutralButton("باز کردن مرورگر داخلی",(d,w)->{
+       if(!foreground||!deviceUnlocked()||!TunnelService.active)return;
+       Intent launch=new Intent().setClassName(this,"com.amin.jarvis.browserreview.BrowserActivity");
+       if(launch.resolveActivity(getPackageManager())==null){Toast.makeText(this,"مرورگر داخلی در این بسته موجود نیست؛ از مسیر کپی نشانی استفاده کنید.",Toast.LENGTH_LONG).show();return;}
+       // The token is passed only to the non-exported activity in this APK, never via an external intent or clipboard.
+       startActivity(launch.putExtra("jarvis.internal.pair_address",address));
+      })
       .setPositiveButton("کپی نشانی",null).create();
     dialog.setOnShowListener(unused->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
      if(!foreground||!deviceUnlocked()||!TunnelService.active){Toast.makeText(this,"نشست فعال نیست؛ دوباره پل را شروع کنید.",Toast.LENGTH_SHORT).show();return;}
