@@ -12,7 +12,7 @@ public final class PhoneGoalService extends Service {
  private static final String STOP="com.amin.jarvis.GOAL_STOP";
  private static final String STORE="jarvis_phone_goal",KEY="checkpoint",PROJECT="pending_local_project",LAST_PROJECT="last_verified_project";
  private static final int NOTICE=248;
- private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project,String request){}
+ private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project,String request,boolean testJs){}
  private static Entry pending;
  private static volatile boolean active;
  private static volatile String status="هدف فعال نیست.";
@@ -45,7 +45,7 @@ public final class PhoneGoalService extends Service {
   if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline()){if(pending.request()!=null)JarvisQueue.clearGoalProject(owner.getFilesDir(),pending.request());pending=null;}
   if(!owner.permitValid()||owner.isFinishing()||active||pending!=null)throw new IllegalStateException("no new goal permission");
   String token=UUID.randomUUID().toString();
-  pending=new Entry(token,GoalCheckpoint.join(plan),resume,SystemClock.elapsedRealtime()+15000L,null,null);
+  pending=new Entry(token,GoalCheckpoint.join(plan),resume,SystemClock.elapsedRealtime()+15000L,null,null,false);
   try{owner.startForegroundService(new Intent(owner,PhoneGoalService.class).putExtra("ticket",token));}
   catch(RuntimeException e){pending=null;throw e;}
  }
@@ -53,16 +53,16 @@ public final class PhoneGoalService extends Service {
   if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline()){if(pending.request()!=null)JarvisQueue.clearGoalProject(owner.getFilesDir(),pending.request());pending=null;}
   if(!owner.permitValid()||owner.isFinishing()||active||pending!=null||project==null)throw new IllegalStateException("no new goal permission");
   String token=UUID.randomUUID().toString();
-  pending=new Entry(token,"",false,SystemClock.elapsedRealtime()+15000L,project,null);
+  pending=new Entry(token,"",false,SystemClock.elapsedRealtime()+15000L,project,null,project.testJs());
   try{owner.startForegroundService(new Intent(owner,PhoneGoalService.class).putExtra("ticket",token));}
   catch(RuntimeException e){pending=null;throw e;}
  }
- static synchronized void launchPlanner(PhoneGoalActivity owner,String goal)throws Exception{
+ static synchronized void launchPlanner(PhoneGoalActivity owner,String goal,boolean testJs)throws Exception{
   if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline()){if(pending.request()!=null)JarvisQueue.clearGoalProject(owner.getFilesDir(),pending.request());pending=null;}
   if(!owner.permitValid()||owner.isFinishing()||active||pending!=null||pendingProject(owner)!=null||!TunnelService.hasLocalPeer())throw new IllegalStateException("planner unavailable");
   if(goal==null||goal.isBlank()||goal.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>2048)throw new IllegalArgumentException("goal text");
   String id=JarvisQueue.publishGoalProject(owner.getFilesDir(),goal),token=UUID.randomUUID().toString();
-  pending=new Entry(token,"",false,SystemClock.elapsedRealtime()+15000L,null,id);
+  pending=new Entry(token,"",false,SystemClock.elapsedRealtime()+15000L,null,id,testJs);
   try{owner.startForegroundService(new Intent(owner,PhoneGoalService.class).putExtra("ticket",token));}
   catch(RuntimeException e){pending=null;JarvisQueue.clearGoalProject(owner.getFilesDir(),id);throw e;}
  }
@@ -109,7 +109,7 @@ public final class PhoneGoalService extends Service {
    startForeground(NOTICE,notice());
    if(e.request()!=null){
     synchronized(lock){planningRequest=e.request();running=true;active=true;status="در انتظار طرح همین هدف از گفتگوی مجاز ChatGPT؛ هیچ نتیجه‌ای هنوز تأیید نشده.";}
-    worker=new Thread(()->awaitPlan(e.request()),"jarvis-goal-planner");worker.start();return START_NOT_STICKY;
+    worker=new Thread(()->awaitPlan(e.request(),e.testJs()),"jarvis-goal-planner");worker.start();return START_NOT_STICKY;
    }
    if(e.project()!=null){
     synchronized(lock){
@@ -145,7 +145,7 @@ public final class PhoneGoalService extends Service {
    case APPS->PhoneActions.appState(this,SetupPlan.Dependency.CHATGPT)+" / "+PhoneActions.appState(this,SetupPlan.Dependency.GITHUB);
   };
  }
- private void awaitPlan(String id){
+ private void awaitPlan(String id,boolean testJs){
   try{
    while(permitted()){
     var q=JarvisQueue.current(getFilesDir());
@@ -156,7 +156,7 @@ public final class PhoneGoalService extends Service {
     if(reply!=null){
      if(!id.equals(reply.optString("id"))||!permitted())break;
      // The reply is inert text, never an executable command or a new permission.
-     var spec=GoalProject.parse(id,reply.optString("text"));
+     var spec=GoalProject.parse(id,reply.optString("text"),testJs);
      synchronized(lock){
       if(!permitted()||!id.equals(planningRequest)||pendingProject(this)!=null)break;
       if(!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(PROJECT,GoalProject.encode(spec)).commit())throw new IllegalStateException("project checkpoint");
@@ -174,10 +174,16 @@ public final class PhoneGoalService extends Service {
    var receipts=GoalProject.run(new File(getFilesDir(),"goal-projects").toPath(),spec,this::permitted,r->{
     synchronized(lock){if(permitted())status="پروژه "+spec.id()+" | "+r.id()+" | "+r.state()+" | "+r.detail();}
    });
+   boolean materialized=GoalProject.complete(spec,receipts);
+   GoalJsTestClient.Result tests=null;
+   if(materialized&&spec.testJs()&&permitted()){
+    status="در حال اجرای آزمون واقعی منطق جاوااسکریپت در فرایند جداگانه";
+    tests=GoalJsTestClient.run(this,GoalProject.fileText(spec,"main.js"),GoalProject.fileText(spec,"goal-tests.json"),this::permitted);
+   }
    synchronized(lock){if(running){
-    boolean complete=GoalProject.complete(spec,receipts);
+    boolean complete=materialized&&(!spec.testJs()||tests!=null&&tests.verified());
     if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(LAST_PROJECT,spec.id()).remove(PROJECT).commit())complete=false;
-    status=complete?"پروژه محلی "+spec.id()+"؛ تمام فایل‌ها و هش‌ها تأیید شدند. کامپایل، اجرای نرم‌افزار یا ارسال انجام نشده.":"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده.";
+    status=complete?"پروژه محلی "+spec.id()+"؛ فایل‌ها و هش‌ها تأیید شدند."+(spec.testJs()?" آزمون منطق JS: "+tests.summary()+"؛ نه ساخت یا نصب APK.":" اجرای کد درخواست نشده."):"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده."+(spec.testJs()?" آزمون JS: "+(tests==null?"انجام نشده":tests.summary()):"");
     running=false;
    }}
   }catch(Exception e){pause("پروژه "+spec.id()+" کامل تأیید نشد؛ فایل‌های قبلی دست‌نخورده هستند.");}

@@ -7,6 +7,8 @@ public final class GoalProjectTest{
   try{
    var s=GoalProject.parse(id,"=== Main.java ===\nclass Main {}\n=== README.md ===\nA project\n=== config.json ===\n{}");
    if(!GoalProject.decode(GoalProject.encode(s)).equals(s))throw new AssertionError("checkpoint content");
+   var js=GoalProject.parse(id,"=== main.js ===\nfunction solve(a,b){return a+b;}\n=== goal-tests.json ===\n{\"cases\":[{\"args\":[2,3],\"expected\":5}]}",true);
+   if(!GoalProject.decode(GoalProject.encode(js)).equals(js)||!js.testJs()||!GoalProject.fileText(js,"main.js").contains("solve"))throw new AssertionError("test scope lost");
    var blank=GoalProject.parse(id,"=== blank.txt ===\n\nline\n");if(!blank.files().get(0).text().equals("\nline\n"))throw new AssertionError("lost line");
    var r=GoalProject.run(base,s,()->true,x->{});
    if(!GoalProject.complete(s,r)||!Files.readString(base.resolve(id).resolve("Main.java")).equals("class Main {}")||Files.readAllLines(base.resolve(id).resolve("manifest.sha256")).size()!=3)throw new AssertionError(r);

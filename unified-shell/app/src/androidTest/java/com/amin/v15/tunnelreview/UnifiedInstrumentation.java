@@ -80,7 +80,15 @@ public final class UnifiedInstrumentation extends Instrumentation {
    });
    java.io.File projectDir=new java.io.File(c.getFilesDir(),"goal-projects/"+projectSpec.id());
    if(!new String(java.nio.file.Files.readAllBytes(new java.io.File(projectDir,"main.py").toPath()),java.nio.charset.StandardCharsets.UTF_8).equals("print(123)"))throw new AssertionError("project file mismatch");
-   out.putString("stream","\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   // Actual script evaluation under an isolated UID, no host Java access.
+   String cases="{\"cases\":[{\"args\":[2,3],\"expected\":5},{\"args\":[0,1],\"expected\":1}]}";
+   var js=GoalJsTestClient.run(c,"function solve(a,b){return a+b;}",cases,()->true);
+   if(!js.verified())throw new AssertionError("isolated JS evaluation not verified: "+js.summary());
+   var wrong=GoalJsTestClient.run(c,"function solve(a,b){return 0;}",cases,()->true);
+   if(wrong.verified()||!"failed".equals(wrong.state()))throw new AssertionError("incorrect result accepted");
+   var denied=GoalJsTestClient.run(c,"function solve(a,b){return java.lang.System.getProperty('user.home');}",cases,()->true);
+   if(denied.verified())throw new AssertionError("host Java access accepted");
+   out.putString("stream","\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}

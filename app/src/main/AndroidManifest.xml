@@ -27,6 +27,7 @@
  <activity android:name=".MerchantActivity" android:exported="false" android:excludeFromRecents="true"/>
  <activity android:name=".VoiceEnrollmentActivity" android:exported="false" android:excludeFromRecents="true"/>
  <receiver android:name=".SubscriptionNotice" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/></intent-filter></receiver>
+ <service android:name=".GoalJsTestService" android:exported="false" android:isolatedProcess="true" android:process=":goal_js_test"/>
  <service android:name=".PhoneGoalService" android:exported="false" android:foregroundServiceType="specialUse" android:stopWithTask="false"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="Owner-started bounded local phone diagnostic goal with visible stop"/></service>
  <service android:name=".TunnelService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
  </application>

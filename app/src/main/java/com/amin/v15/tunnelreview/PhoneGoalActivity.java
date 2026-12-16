@@ -9,6 +9,7 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
  private Button start,resume,project,projectResume;
  private EditText projectSpec,goalText;
  private Button planner,viewProject;
+ private CheckBox testJs;
  private boolean active;
  private final Handler h=new Handler(Looper.getMainLooper());
  private final Runnable refresh=new Runnable(){public void run(){render();if(active)h.postDelayed(this,500L);}};
@@ -22,6 +23,7 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   resume=new Button(this);resume.setText("ادامه آخرین هدف ناتمام");l.addView(resume);resume.setOnClickListener(v->launch(true));
   TextView pi=new TextView(this);pi.setText("هدف پروژه محلی: فهرست فایل‌ها و محتوای مورد تأیید مالک را وارد کنید. ساخت و بازخوانی موازی فایل‌های جدید و گزارش SHA-256؛ بدون اجرای کد یا انتقال داده.");l.addView(pi);
   projectSpec=new EditText(this);projectSpec.setSaveEnabled(false);projectSpec.setMinLines(4);projectSpec.setHint("=== README.md ===\nمتن پروژه\n=== Main.java ===\nکد مورد تأیید");l.addView(projectSpec);
+  testJs=new CheckBox(this);testJs.setText("اجرای آزمون منطق JS در فرایند جداگانه — main.js + goal-tests.json");testJs.setChecked(false);l.addView(testJs);
   project=new Button(this);project.setText("اجرای کامل پروژه محلی");l.addView(project);project.setOnClickListener(v->launchProject());
   TextView ai=new TextView(this);ai.setText("هدف آزاد کوچک: متن غیرحساس را برای طرح فایل‌ها به نشست GOAL در مرورگر داخلی بفرست. دریافت طرح معتبر، ایجاد و بررسی فایل‌ها خودکار است. ابتدا یک بار نشست GOAL پروژه را در گفتگوی مجاز مرورگر فعال کن.");l.addView(ai);
   goalText=new EditText(this);goalText.setSaveEnabled(false);goalText.setHint("مثلاً ساخت یک برنامه محاسبه‌گر ساده با توضیح");l.addView(goalText);
@@ -62,13 +64,15 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
  private void launchPlanner(){
   if(!active||!permitValid()||PhoneGoalService.active()||PhoneGoalService.pendingProject(this)!=null)return;
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);return;}
-  final String exact=goalText.getText().toString();
-  if(exact.isBlank()||exact.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>2048){status.setText("هدف متنی نامعتبر است.");return;}
+  final boolean runTests=testJs.isChecked();
+  final String input=goalText.getText().toString();
+  final String exact=runTests?input+"\nبرای آزمون محلی منطق، main.js با تابع solve و goal-tests.json با cases شامل args و expected (مقادیر ساده JSON) بساز. بدون I/O و دسترسی خارجی.":input;
+  if(input.isBlank()||exact.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>2048){status.setText("هدف متنی نامعتبر است.");return;}
   if(!TunnelService.hasLocalPeer()){status.setText("پل مرورگر داخلی متصل نیست؛ ابتدا نشست GOAL را راه‌اندازی کن.");return;}
-  new AlertDialog.Builder(this).setTitle("مجوز یک‌باره همین هدف").setMessage("متن زیر به ChatGPT در گفتگوی مجاز ارسال می‌شود:\n"+exact+"\nبدون اطلاعات بانکی یا رمز. فقط طرح فایل‌های جدید اجرا می‌شود؛ بدون اجرای کد، نصب یا خروج فایل و عکس.").setNegativeButton("لغو",null).setPositiveButton("اجرای هدف",(d,w)->{
-   if(!active||!permitValid()||!exact.equals(goalText.getText().toString()))return;
+  new AlertDialog.Builder(this).setTitle("مجوز یک‌باره همین هدف").setMessage("متن زیر به ChatGPT در گفتگوی مجاز ارسال می‌شود:\n"+exact+"\nبدون اطلاعات بانکی یا رمز. فقط ساخت فایل‌های خصوصی"+(runTests?" و آزمون منطق JS در محیط جداگانه بدون مجوز":"؛ بدون اجرای کد")+"؛ بدون نصب یا خروج فایل و عکس.").setNegativeButton("لغو",null).setPositiveButton("اجرای هدف",(d,w)->{
+   if(!active||!permitValid()||!input.equals(goalText.getText().toString())||runTests!=testJs.isChecked())return;
    try{
-    PhoneGoalService.launchPlanner(this,exact);
+    PhoneGoalService.launchPlanner(this,exact,runTests);
     startActivity(new android.content.Intent().setClassName(this,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
    }catch(Exception e){PhoneGoalService.cancel(this);status.setText("شروع یا انتقال به مرورگر تأیید نشد؛ هدف لغو شد.");}
   }).show();
@@ -83,8 +87,8 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   if(!active||!permitValid()||PhoneGoalService.active()||PhoneGoalService.pendingProject(this)!=null)return;
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);return;}
   try{
-   final var spec=GoalProject.parse(UUID.randomUUID().toString(),projectSpec.getText().toString());
-   new AlertDialog.Builder(this).setTitle("مجوز یک‌باره ساخت پروژه محلی").setMessage(spec.files().size()+" فایل جدید در فضای خصوصی جارویس؛ مشخصات پروژه تا پایان برای بازیابی در حافظه خصوصی ذخیره می‌شود. رمز یا اطلاعات بانکی وارد نکنید. بدون اجرای کد یا ارسال فایل و عکس.").setNegativeButton("لغو",null).setPositiveButton("اجرای تمام مراحل",(d,w)->{
+   final var spec=GoalProject.parse(UUID.randomUUID().toString(),projectSpec.getText().toString(),testJs.isChecked());
+   new AlertDialog.Builder(this).setTitle("مجوز یک‌باره ساخت پروژه محلی").setMessage(spec.files().size()+" فایل جدید در فضای خصوصی جارویس؛ مشخصات پروژه تا پایان برای بازیابی در حافظه خصوصی ذخیره می‌شود. رمز یا اطلاعات بانکی وارد نکنید. بدون ارسال فایل و عکس. "+(spec.testJs()?"آزمون محدود منطق JS در محیط جداگانه انجام می‌شود.":"اجرای کد انجام نمی‌شود.")+"").setNegativeButton("لغو",null).setPositiveButton("اجرای تمام مراحل",(d,w)->{
     if(!active||!permitValid())return;
     try{PhoneGoalService.launchProject(this,spec);status.setText("شروع پروژه درخواست شد؛ منتظر رسید.");}catch(RuntimeException e){status.setText("شروع تأیید نشد.");}
    }).show();

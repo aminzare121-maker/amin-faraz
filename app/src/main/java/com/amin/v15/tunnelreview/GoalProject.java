@@ -17,7 +17,8 @@ final class GoalProject {
    if(name==null||!name.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")||name.equalsIgnoreCase("manifest.sha256")||name.endsWith(".")||text==null||text.indexOf(0)>=0||text.getBytes(StandardCharsets.UTF_8).length>65536)throw new IllegalArgumentException("file specification");
   }
  }
- record Spec(String id,List<FileSpec> files){
+ record Spec(String id,List<FileSpec> files,boolean testJs){
+  Spec(String id,List<FileSpec> files){this(id,files,false);}
   Spec{
    if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")||files==null||files.isEmpty()||files.size()>12)throw new IllegalArgumentException("project");
    files=List.copyOf(files);
@@ -25,7 +26,8 @@ final class GoalProject {
    for(FileSpec f:files)if(!names.add(f.name().toLowerCase(Locale.ROOT)))throw new IllegalArgumentException("duplicate filename");
   }
  }
- static Spec parse(String id,String input){
+ static Spec parse(String id,String input){return parse(id,input,false);}
+ static Spec parse(String id,String input,boolean testJs){
   // Owner-supplied format: === filename === followed by its text; repeat.
   if(input==null||input.length()>196608)throw new IllegalArgumentException("input");
   String[] lines=input.split("\n",-1);
@@ -40,10 +42,10 @@ final class GoalProject {
    }
   }
   if(name!=null)result.add(new FileSpec(name,content.toString()));
-  return new Spec(id,result);
+  return new Spec(id,result,testJs);
  }
  static String encode(Spec spec){
-  StringBuilder out=new StringBuilder("1|").append(spec.id());
+  StringBuilder out=new StringBuilder("2|").append(spec.id()).append("|").append(spec.testJs()?"JS":"FILES");
   for(FileSpec f:spec.files())out.append('|').append(f.name()).append(':').append(Base64.getEncoder().encodeToString(f.text().getBytes(StandardCharsets.UTF_8)));
   if(out.length()>1100000)throw new IllegalArgumentException("stored spec too large");
   return out.toString();
@@ -51,16 +53,19 @@ final class GoalProject {
  static Spec decode(String encoded){
   if(encoded==null||encoded.length()>1100000)throw new IllegalArgumentException("stored spec");
   String[] fields=encoded.split("\\|",-1);
-  if(fields.length<3||fields.length>14||!fields[0].equals("1"))throw new IllegalArgumentException("stored spec");
+  boolean legacy=fields.length>=3&&fields[0].equals("1");
+  boolean current=fields.length>=4&&fields[0].equals("2")&&(fields[2].equals("JS")||fields[2].equals("FILES"));
+  if(!legacy&&!current||fields.length>(legacy?14:15))throw new IllegalArgumentException("stored spec");
   List<FileSpec> files=new ArrayList<>();
-  for(int n=2;n<fields.length;n++){
+  for(int n=legacy?2:3;n<fields.length;n++){
    int sep=fields[n].indexOf(':');if(sep<1)throw new IllegalArgumentException("stored file");
    byte[] bytes=Base64.getDecoder().decode(fields[n].substring(sep+1));
    try{files.add(new FileSpec(fields[n].substring(0,sep),StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()));}
    catch(java.nio.charset.CharacterCodingException e){throw new IllegalArgumentException("invalid UTF-8");}
   }
-  return new Spec(fields[1],files);
+  return new Spec(fields[1],files,current&&fields[2].equals("JS"));
  }
+ static String fileText(Spec spec,String name){for(FileSpec f:spec.files())if(f.name().equals(name))return f.text();return null;}
  static String digest(byte[] bytes)throws GeneralSecurityException{
   byte[] hash=MessageDigest.getInstance("SHA-256").digest(bytes);
   StringBuilder out=new StringBuilder();for(byte b:hash)out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();
