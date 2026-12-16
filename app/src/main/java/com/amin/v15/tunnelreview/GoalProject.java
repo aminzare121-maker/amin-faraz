@@ -1,0 +1,113 @@
+package com.amin.v15.tunnelreview;
+
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.security.*;
+import java.util.*;
+import java.util.function.*;
+
+/** Local project materialization from a finite owner-approved specification.
+ * No generated code is executed; only new private project directories and files.
+ * A completed materialization receipt is not a compiled or tested application.
+ */
+final class GoalProject {
+ record FileSpec(String name,String text){
+  FileSpec{
+   if(name==null||!name.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")||name.equalsIgnoreCase("manifest.sha256")||name.endsWith(".")||text==null||text.indexOf(0)>=0||text.getBytes(StandardCharsets.UTF_8).length>65536)throw new IllegalArgumentException("file specification");
+  }
+ }
+ record Spec(String id,List<FileSpec> files){
+  Spec{
+   if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")||files==null||files.isEmpty()||files.size()>12)throw new IllegalArgumentException("project");
+   files=List.copyOf(files);
+   Set<String> names=new HashSet<>();
+   for(FileSpec f:files)if(!names.add(f.name().toLowerCase(Locale.ROOT)))throw new IllegalArgumentException("duplicate filename");
+  }
+ }
+ static Spec parse(String id,String input){
+  // Owner-supplied format: === filename === followed by its text; repeat.
+  if(input==null||input.length()>196608)throw new IllegalArgumentException("input");
+  String[] lines=input.split("\n",-1);
+  List<FileSpec> result=new ArrayList<>();String name=null;StringBuilder content=new StringBuilder();
+  for(String line:lines){
+   if(line.startsWith("=== ")&&line.endsWith(" ===")&&line.length()>8){
+    if(name!=null)result.add(new FileSpec(name,content.toString()));
+    name=line.substring(4,line.length()-4);content.setLength(0);
+   }else{
+    if(name==null){if(!line.isBlank())throw new IllegalArgumentException("header required");}
+    else{if(content.length()>0)content.append('\n');content.append(line);}
+   }
+  }
+  if(name!=null)result.add(new FileSpec(name,content.toString()));
+  return new Spec(id,result);
+ }
+ static String digest(byte[] bytes)throws GeneralSecurityException{
+  byte[] hash=MessageDigest.getInstance("SHA-256").digest(bytes);
+  StringBuilder out=new StringBuilder();for(byte b:hash)out.append(String.format(Locale.ROOT,"%02x",b&255));return out.toString();
+ }
+ private static void writeNew(Path path,byte[] content,BooleanSupplier permit)throws Exception{
+  if(!permit.getAsBoolean())throw new InterruptedException();
+  if(Files.exists(path,LinkOption.NOFOLLOW_LINKS)){
+   if(!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)!=content.length||!Arrays.equals(Files.readAllBytes(path),content))throw new IOException("existing file differs");
+   return;
+  }
+  Path tmp=Files.createTempFile(path.getParent(),".goal-",".tmp");
+  try{
+   try(FileOutputStream out=new FileOutputStream(tmp.toFile())){out.write(content);out.getFD().sync();}
+   if(!permit.getAsBoolean())throw new InterruptedException();
+   // No overwrite, including concurrent or previously completed outputs.
+   Files.move(tmp,path);
+  }finally{Files.deleteIfExists(tmp);}
+ }
+ static List<GoalGraph.Receipt> run(Path base,Spec spec,BooleanSupplier permit,Consumer<GoalGraph.Receipt> progress)throws Exception{
+  Path root=base.resolve(spec.id());
+  List<GoalGraph.Node> nodes=new ArrayList<>();
+  nodes.add(new GoalGraph.Node("prepare",Set.of()));
+  Set<String> all=new LinkedHashSet<>();
+  Map<String,FileSpec> fileMap=new HashMap<>();
+  for(int n=0;n<spec.files().size();n++){
+   String create="write"+n,verify="verify"+n;
+   fileMap.put(create,spec.files().get(n));fileMap.put(verify,spec.files().get(n));
+   nodes.add(new GoalGraph.Node(create,Set.of("prepare")));
+   nodes.add(new GoalGraph.Node(verify,Set.of(create)));
+   all.add(verify);
+  }
+  nodes.add(new GoalGraph.Node("manifest",all));
+  GoalGraph graph=new GoalGraph(nodes);
+  return graph.run(Set.of(),permit,id->{
+   if(!permit.getAsBoolean())throw new InterruptedException();
+   if(id.equals("prepare")){
+    Files.createDirectories(base);
+    if(Files.isSymbolicLink(base))throw new IOException("unsafe project root");
+    if(!Files.exists(root,LinkOption.NOFOLLOW_LINKS))Files.createDirectory(root);
+    if(!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))throw new IOException("unsafe project");
+    return "private project directory verified";
+   }
+   if(!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))throw new IOException("project missing");
+   if(id.equals("manifest")){
+    StringBuilder manifest=new StringBuilder();
+    for(FileSpec f:spec.files()){
+     if(!permit.getAsBoolean())throw new InterruptedException();
+     byte[] exact=f.text().getBytes(StandardCharsets.UTF_8);Path p=root.resolve(f.name());
+     if(!Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS)||Files.size(p)!=exact.length||!Arrays.equals(Files.readAllBytes(p),exact))throw new IOException("file verification failed");
+     manifest.append(digest(exact)).append("  ").append(f.name()).append('\n');
+    }
+    byte[] data=manifest.toString().getBytes(StandardCharsets.UTF_8);Path p=root.resolve("manifest.sha256");writeNew(p,data,permit);
+    if(!Files.isRegularFile(p,LinkOption.NOFOLLOW_LINKS)||Files.size(p)!=data.length||!Arrays.equals(Files.readAllBytes(p),data))throw new IOException("manifest verification failed");
+    return "verified "+spec.files().size()+" files; manifest SHA-256 "+digest(data);
+   }
+   FileSpec f=fileMap.get(id);if(f==null)throw new IllegalArgumentException("unknown step");
+   Path target=root.resolve(f.name());byte[] bytes=f.text().getBytes(StandardCharsets.UTF_8);
+   if(id.startsWith("write"))writeNew(target,bytes,permit);
+   if(!Files.isRegularFile(target,LinkOption.NOFOLLOW_LINKS)||Files.size(target)!=bytes.length||!Arrays.equals(Files.readAllBytes(target),bytes))throw new IOException("readback mismatch");
+   return f.name()+" SHA-256 "+digest(bytes);
+  },progress);
+ }
+ static boolean complete(Spec spec,List<GoalGraph.Receipt> r){
+  if(r.size()!=2*spec.files().size()+2||r.stream().anyMatch(x->x.state()!=GoalGraph.State.VERIFIED))return false;
+  Set<String> expected=new HashSet<>(Set.of("prepare","manifest"));
+  for(int i=0;i<spec.files().size();i++){expected.add("write"+i);expected.add("verify"+i);}
+  return expected.equals(new HashSet<>(r.stream().map(GoalGraph.Receipt::id).collect(java.util.stream.Collectors.toList())));
+ }
+}

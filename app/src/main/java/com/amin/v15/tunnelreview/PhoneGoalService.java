@@ -4,6 +4,7 @@ import android.app.*;
 import android.content.*;
 import android.os.*;
 import java.util.*;
+import java.io.File;
 
 /** Local, explicitly started, visible foreground goal. No network calls, arbitrary commands,
  * external app inspection, capture, or file egress. A checkpoint never grants permission. */
@@ -11,7 +12,7 @@ public final class PhoneGoalService extends Service {
  private static final String STOP="com.amin.jarvis.GOAL_STOP";
  private static final String STORE="jarvis_phone_goal",KEY="checkpoint";
  private static final int NOTICE=248;
- private record Entry(String token,String plan,boolean resume,long deadline){}
+ private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project){}
  private static Entry pending;
  private static volatile boolean active;
  private static volatile String status="هدف فعال نیست.";
@@ -38,7 +39,15 @@ public final class PhoneGoalService extends Service {
   if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline())pending=null;
   if(!owner.permitValid()||owner.isFinishing()||active||pending!=null)throw new IllegalStateException("no new goal permission");
   String token=UUID.randomUUID().toString();
-  pending=new Entry(token,GoalCheckpoint.join(plan),resume,SystemClock.elapsedRealtime()+15000L);
+  pending=new Entry(token,GoalCheckpoint.join(plan),resume,SystemClock.elapsedRealtime()+15000L,null);
+  try{owner.startForegroundService(new Intent(owner,PhoneGoalService.class).putExtra("ticket",token));}
+  catch(RuntimeException e){pending=null;throw e;}
+ }
+ static synchronized void launchProject(PhoneGoalActivity owner,GoalProject.Spec project){
+  if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline())pending=null;
+  if(!owner.permitValid()||owner.isFinishing()||active||pending!=null||project==null)throw new IllegalStateException("no new goal permission");
+  String token=UUID.randomUUID().toString();
+  pending=new Entry(token,"",false,SystemClock.elapsedRealtime()+15000L,project);
   try{owner.startForegroundService(new Intent(owner,PhoneGoalService.class).putExtra("ticket",token));}
   catch(RuntimeException e){pending=null;throw e;}
  }
@@ -70,7 +79,7 @@ public final class PhoneGoalService extends Service {
  private Notification notice(){
   PendingIntent stop=PendingIntent.getService(this,248,new Intent(this,PhoneGoalService.class).setAction(STOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   PendingIntent open=PendingIntent.getActivity(this,249,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-  return new Notification.Builder(this,"jarvis_goal").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("GOAL V15 در حال اجرا").setContentText("فقط بررسی‌های محلی مجاز؛ توقف فوری از همین اعلان").setOngoing(true).setContentIntent(open).addAction(new Notification.Action.Builder(null,"توقف GOAL",stop).build()).build();
+  return new Notification.Builder(this,"jarvis_goal").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("GOAL V15 در حال اجرا").setContentText("فقط هدف محلی مجاز؛ توقف فوری از همین اعلان").setOngoing(true).setContentIntent(open).addAction(new Notification.Action.Builder(null,"توقف GOAL",stop).build()).build();
  }
  @Override public int onStartCommand(Intent i,int flags,int startId){
   if(i==null||STOP.equals(i.getAction())){pause("هدف متوقف شد.");stopSelf();return START_NOT_STICKY;}
@@ -79,6 +88,10 @@ public final class PhoneGoalService extends Service {
   if(e==null||!unlocked()){stopSelf();return START_NOT_STICKY;}
   try{
    startForeground(NOTICE,notice());
+   if(e.project()!=null){
+    synchronized(lock){running=true;active=true;status="پروژه محلی "+e.project().id()+" در حال اجرا؛ فقط فایل‌های جدید فضای خصوصی";}
+    worker=new Thread(()->executeProject(e.project()),"jarvis-project-goal");worker.start();return START_NOT_STICKY;
+   }
    List<OwnerRecipe.Step> plan=OwnerRecipe.parse(e.plan());
    synchronized(lock){
     GoalCheckpoint.Saved old=checkpoint(this);
@@ -103,6 +116,18 @@ public final class PhoneGoalService extends Service {
    case NETWORK->PhoneActions.connection(this);
    case APPS->PhoneActions.appState(this,SetupPlan.Dependency.CHATGPT)+" / "+PhoneActions.appState(this,SetupPlan.Dependency.GITHUB);
   };
+ }
+ private void executeProject(GoalProject.Spec spec){
+  try{
+   var receipts=GoalProject.run(new File(getFilesDir(),"goal-projects").toPath(),spec,this::permitted,r->{
+    synchronized(lock){if(permitted())status="پروژه "+spec.id()+" | "+r.id()+" | "+r.state()+" | "+r.detail();}
+   });
+   synchronized(lock){if(running){
+    status=GoalProject.complete(spec,receipts)?"پروژه محلی "+spec.id()+"؛ تمام فایل‌ها و هش‌ها تأیید شدند. کامپایل، اجرای نرم‌افزار یا ارسال انجام نشده.":"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده.";
+    running=false;
+   }}
+  }catch(Exception e){pause("پروژه "+spec.id()+" کامل تأیید نشد؛ فایل‌های قبلی دست‌نخورده هستند.");}
+  finally{h.post(this::stopSelf);}
  }
  private void execute(){
   try{

@@ -6,7 +6,8 @@ import java.util.*;
 
 public final class PhoneGoalActivity extends ProtectedReviewActivity {
  private TextView status;private EditText plan;
- private Button start,resume;
+ private Button start,resume,project;
+ private EditText projectSpec;
  private boolean active;
  private final Handler h=new Handler(Looper.getMainLooper());
  private final Runnable refresh=new Runnable(){public void run(){render();if(active)h.postDelayed(this,500L);}};
@@ -18,13 +19,16 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   status=new TextView(this);l.addView(status);
   start=new Button(this);start.setText("GOAL جدید — اجرای همه مراحل");l.addView(start);start.setOnClickListener(v->launch(false));
   resume=new Button(this);resume.setText("ادامه آخرین هدف ناتمام");l.addView(resume);resume.setOnClickListener(v->launch(true));
+  TextView pi=new TextView(this);pi.setText("هدف پروژه محلی: فهرست فایل‌ها و محتوای مورد تأیید مالک را وارد کنید. ساخت و بازخوانی موازی فایل‌های جدید و گزارش SHA-256؛ بدون اجرای کد یا انتقال داده.");l.addView(pi);
+  projectSpec=new EditText(this);projectSpec.setSaveEnabled(false);projectSpec.setMinLines(4);projectSpec.setHint("=== README.md ===\nمتن پروژه\n=== Main.java ===\nکد مورد تأیید");l.addView(projectSpec);
+  project=new Button(this);project.setText("اجرای کامل پروژه محلی");l.addView(project);project.setOnClickListener(v->launchProject());
   Button stop=new Button(this);stop.setText("توقف فوری GOAL");l.addView(stop);stop.setOnClickListener(v->{PhoneGoalService.cancel(this);render();});
  }
  private void render(){
   if(!active||!permitValid())return;
   GoalCheckpoint.Saved saved=PhoneGoalService.checkpoint(this);
   boolean running=PhoneGoalService.active();
-  start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
+  project.setEnabled(!running);start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
   StringBuilder s=new StringBuilder(PhoneGoalService.status());
   if(saved!=null){
    s.append("\nشناسه: ").append(saved.id()).append("\nرسید معتبر: ").append(saved.verified().size()).append(" / ").append(saved.plan().size());
@@ -35,6 +39,17 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
    s.append("\n").append(saved.phase()==GoalCheckpoint.Phase.COMPLETE?"تمام بررسی‌ها ثبت شده‌اند؛ نه اثبات رفع خرابی.":running?"در حال اجرا":"ناتمام؛ مجوز اجرا ذخیره نشده است.");
   }
   status.setText(s.toString());
+ }
+ private void launchProject(){
+  if(!active||!permitValid()||PhoneGoalService.active())return;
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);return;}
+  try{
+   final var spec=GoalProject.parse(UUID.randomUUID().toString(),projectSpec.getText().toString());
+   new AlertDialog.Builder(this).setTitle("مجوز یک‌باره ساخت پروژه محلی").setMessage(spec.files().size()+" فایل جدید در فضای خصوصی جارویس؛ بدون اجرای کد، حساب بانکی، ارسال فایل یا عکس.").setNegativeButton("لغو",null).setPositiveButton("اجرای تمام مراحل",(d,w)->{
+    if(!active||!permitValid())return;
+    try{PhoneGoalService.launchProject(this,spec);status.setText("شروع پروژه درخواست شد؛ منتظر رسید.");}catch(RuntimeException e){status.setText("شروع تأیید نشد.");}
+   }).show();
+  }catch(RuntimeException e){status.setText("طرح پروژه معتبر نیست.");}
  }
  private void launch(boolean continuing){
   if(!active||!permitValid()||PhoneGoalService.active())return;
