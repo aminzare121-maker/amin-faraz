@@ -39,7 +39,8 @@ final class PhoneGoal {
    return List.copyOf(done);
   }finally{pool.shutdownNow();}
  }
+ static boolean verified(Receipt r){return r!=null&&r.step()!=null&&"completed".equals(r.state())&&r.attempts()>=1&&r.attempts()<=2&&r.value()!=null&&!r.value().isBlank()&&r.value().length()<=2500;}
  static boolean complete(List<OwnerRecipe.Step> plan,List<Receipt> receipts){
-  return receipts.size()==plan.size()&&receipts.stream().allMatch(r->r.state().equals("completed"))&&new HashSet<>(receipts.stream().map(Receipt::step).collect(java.util.stream.Collectors.toList())).equals(new HashSet<>(plan));
+  return plan!=null&&!plan.isEmpty()&&receipts!=null&&receipts.size()==plan.size()&&receipts.stream().allMatch(PhoneGoal::verified)&&new HashSet<>(receipts.stream().map(Receipt::step).collect(java.util.stream.Collectors.toList())).equals(new HashSet<>(plan));
  }
 }

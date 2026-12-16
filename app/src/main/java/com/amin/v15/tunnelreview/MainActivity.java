@@ -86,7 +86,7 @@ public final class MainActivity extends Activity {
   Button grant=new Button(this);grant.setText("فعال‌سازی نشست مالک (۱۰ دقیقه)");l.addView(grant);
   grant.setOnClickListener(v->authorizeOwner("فعال‌سازی نشست نوشتاری مالک؛ حداکثر ۱۰ دقیقه",this::grantOwnerSession));
   Button revoke=new Button(this);revoke.setText("پایان مجوز مالک و لغو درخواست");l.addView(revoke);
-  revoke.setOnClickListener(v->{stopReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();JarvisQueue.clear(getFilesDir());updateSessionStatus();refreshQueue();});
+  revoke.setOnClickListener(v->{PhoneGoalService.cancel(this);stopReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();JarvisQueue.clear(getFilesDir());updateSessionStatus();refreshQueue();});
   updateSessionStatus();
   TextView voiceInfo=new TextView(this);voiceInfo.setText("پس از یک تأیید زیست‌سنجی، دستورهای نوشتاری عادی در نشست حداکثر ۱۰ دقیقه‌ای بدون تأیید تکراری ثبت می‌شوند. تا تکمیل تشخیص صدای مالک، هر فرمان گفتاری به تأیید هویت نیاز دارد. فایل و عکس فقط از بخش انتخاب و تحویل جداگانه به برنامه رسمی ChatGPT آماده می‌شوند؛ ارسال خودکار وجود ندارد. میکروفون فقط با زدن دکمه و در همین صفحه روشن می‌شود. بگویید «جارویس، بیا صحبت کنیم» یا «جارویس، پروژه رادار را بررسی کن». تشخیص گفتار فقط روی دستگاه، اگر فارسی پشتیبانی شود. صف MCP پیام جدید چت را به خودی خود شروع نمی‌کند.");l.addView(voiceInfo);
   Button enrollment=new Button(this);enrollment.setText("ثبت امن صدای مالک (۵ نمونه)");l.addView(enrollment);
@@ -227,7 +227,7 @@ public final class MainActivity extends Activity {
    key.setText("");try{startForegroundService(i);grantOwnerSession();}catch(Exception e){ownerSession.revoke();updateSessionStatus();voiceStatus.setText("شروع سرویس ناموفق");}
   })).setNegativeButton("لغو",null).show();
  }
- private void stopTunnel(){stopReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();updateSessionStatus();key.setText("");destroyRecognizer();JarvisQueue.clear(getFilesDir());stopService(new Intent(this,TunnelService.class));}
+ private void stopTunnel(){PhoneGoalService.cancel(this);stopReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();updateSessionStatus();key.setText("");destroyRecognizer();JarvisQueue.clear(getFilesDir());stopService(new Intent(this,TunnelService.class));}
  private void refreshAction(){
   if(actionStatus==null||approveAction==null||declineAction==null)return;
   DeviceActionBridge.Proposal p=TunnelService.isReady()&&deviceUnlocked()?DeviceActionBridge.current(getFilesDir()):null;

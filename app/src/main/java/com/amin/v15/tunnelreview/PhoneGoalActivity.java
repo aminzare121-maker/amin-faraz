@@ -3,46 +3,53 @@ import android.app.*;
 import android.os.*;
 import android.widget.*;
 import java.util.*;
-import java.util.concurrent.atomic.AtomicBoolean;
+
 public final class PhoneGoalActivity extends ProtectedReviewActivity {
- private volatile boolean active;
- private final AtomicBoolean running=new AtomicBoolean();
- private volatile Thread worker;
  private TextView status;private EditText plan;
+ private Button start,resume;
+ private boolean active;
  private final Handler h=new Handler(Looper.getMainLooper());
- private volatile long generation;
- private boolean permitted(){KeyguardManager k=getSystemService(KeyguardManager.class);return active&&running.get()&&permitValid()&&!isFinishing()&&k!=null&&!k.isDeviceLocked()&&!k.isKeyguardLocked();}
+ private final Runnable refresh=new Runnable(){public void run(){render();if(active)h.postDelayed(this,500L);}};
  @Override protected void onCreate(Bundle b){
   super.onCreate(b);if(!permitValid())return;
   ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);sc.addView(l);setContentView(sc);
-  TextView info=new TextView(this);info.setText("GOAL محلی V15: یک فرمان برای تمام بررسی‌های مجاز؛ اجرای موازی، حداکثر دو تلاش برای مرحله خواندنی، بدون ارسال فایل، عکس، فیلم یا دسترسی بانکی. این نسخه تنها مراحل تشخیصی مشخص را اجرا می‌کند، نه پروژه آزاد ChatGPT. هنگام خروج یا قفل متوقف می‌شود.");l.addView(info);
-  plan=new EditText(this);plan.setText("DEVICE,BATTERY,STORAGE,NETWORK,APPS");l.addView(plan);
-  status=new TextView(this);status.setText("آماده اجرای هدف");l.addView(status);
-  Button start=new Button(this);start.setText("GOAL اجرا — همه مراحل");l.addView(start);start.setOnClickListener(v->startGoal());
-  Button stop=new Button(this);stop.setText("توقف فوری GOAL");l.addView(stop);stop.setOnClickListener(v->stopGoal());
+  TextView info=new TextView(this);info.setText("GOAL محلی V15: یک مجوز برای همه مراحل خواندنی انتخابی، اجرای موازی و تلاش مجدد. سرویس با اعلان و دکمه توقف هنگام ترک این صفحه ادامه دارد؛ حداکثر ده دقیقه، تا قفل یا توقف مالک. رسید هر مرحله در حافظه خصوصی ذخیره می‌شود. بعد از قطع کامل فرایند یا پایان مجوز، فقط با انتخاب ادامه و مجوز معتبر مراحل باقی‌مانده اجرا می‌شوند. بدون بانک، ارسال فایل، عکس، فیلم یا فرمان آزاد ChatGPT.");l.addView(info);
+  plan=new EditText(this);plan.setSaveEnabled(false);plan.setText("DEVICE,BATTERY,STORAGE,NETWORK,APPS");l.addView(plan);
+  status=new TextView(this);l.addView(status);
+  start=new Button(this);start.setText("GOAL جدید — اجرای همه مراحل");l.addView(start);start.setOnClickListener(v->launch(false));
+  resume=new Button(this);resume.setText("ادامه آخرین هدف ناتمام");l.addView(resume);resume.setOnClickListener(v->launch(true));
+  Button stop=new Button(this);stop.setText("توقف فوری GOAL");l.addView(stop);stop.setOnClickListener(v->{PhoneGoalService.cancel(this);render();});
  }
- private void startGoal(){
-  if(!active||!permitValid()||running.get())return;
-  final List<OwnerRecipe.Step> steps;
-  try{steps=OwnerRecipe.parse(plan.getText().toString());}catch(Exception e){status.setText("مراحل نامعتبر");return;}
-  if(!running.compareAndSet(false,true))return;
-  final long ticket=++generation;
-  status.setText("هدف فعال؛ "+steps.size()+" مرحله مستقل");
-  worker=new Thread(()->{
-   try{
-    var receipts=PhoneGoal.run(steps,()->ticket==generation&&permitted(),s->switch(s){
-     case DEVICE->PhoneActions.status(this);
-     case BATTERY->{String value=PhoneActions.battery(this);if(!value.matches("شارژ باتری: (?:100|[1-9]?[0-9])٪"))throw new IllegalStateException();yield value;}
-     case STORAGE->PhoneActions.storage(this);
-     case NETWORK->PhoneActions.connection(this);
-     case APPS->PhoneActions.appState(this,SetupPlan.Dependency.CHATGPT)+" / "+PhoneActions.appState(this,SetupPlan.Dependency.GITHUB);
-    },r->h.post(()->{if(ticket==generation&&permitted())status.append("\n"+r.step()+" | "+r.state()+" | "+r.attempts()+"\n"+r.value());}));
-    h.post(()->{if(ticket!=generation)return;if(permitted())status.append(PhoneGoal.complete(steps,receipts)?"\nتمام بررسی‌های این هدف انجام شدند؛ رفع خرابی یا اتصال زنده اثبات نشده.":"\nهدف مسدود یا متوقف است؛ نتیجه کامل نیست.");running.set(false);worker=null;});
-   }catch(Exception e){h.post(()->{if(ticket==generation){running.set(false);worker=null;status.append("\nهدف کامل تأیید نشد.");}});}
-  },"jarvis-phone-goal");worker.start();
+ private void render(){
+  if(!active||!permitValid())return;
+  GoalCheckpoint.Saved saved=PhoneGoalService.checkpoint(this);
+  boolean running=PhoneGoalService.active();
+  start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
+  StringBuilder s=new StringBuilder(running?PhoneGoalService.status():"هدف فعال نیست.");
+  if(saved!=null){
+   s.append("\nشناسه: ").append(saved.id()).append("\nرسید معتبر: ").append(saved.verified().size()).append(" / ").append(saved.plan().size());
+   for(var step:saved.plan())s.append("\n").append(step).append(saved.verified().contains(step)?" | تأیید شده":" | باقی مانده");
+   s.append("\n").append(saved.phase()==GoalCheckpoint.Phase.COMPLETE?"تمام بررسی‌ها ثبت شده‌اند؛ نه اثبات رفع خرابی.":running?"در حال اجرا":"ناتمام؛ مجوز اجرا ذخیره نشده است.");
+  }
+  status.setText(s.toString());
  }
- private void stopGoal(){generation++;running.set(false);Thread t=worker;worker=null;if(t!=null)t.interrupt();if(status!=null)status.setText("هدف متوقف شد؛ عملیات جدید مجاز نیست.");}
- @Override protected void onResume(){super.onResume();active=permitValid();}
- @Override protected void onPause(){active=false;stopGoal();super.onPause();}
- @Override protected void onDestroy(){stopGoal();super.onDestroy();}
+ private void launch(boolean continuing){
+  if(!active||!permitValid()||PhoneGoalService.active())return;
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);status.setText("برای اجرای سرویس قابل توقف، مجوز اعلان اندروید لازم است.");return;}
+  try{
+   GoalCheckpoint.Saved saved=PhoneGoalService.checkpoint(this);
+   List<OwnerRecipe.Step> exact=continuing&&saved!=null?saved.plan():OwnerRecipe.parse(plan.getText().toString());
+   if(continuing&&(saved==null||saved.phase()==GoalCheckpoint.Phase.COMPLETE))throw new IllegalStateException();
+   if(!continuing&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE){
+    new AlertDialog.Builder(this).setTitle("هدف قبلی ناتمام است").setMessage("هدف جدید جایگزین رسیدهای قبلی می‌شود؛ برای حفظ آن‌ها از ادامه هدف استفاده کن.").setNegativeButton("لغو",null).setPositiveButton("شروع هدف جدید",(d,w)->startExact(exact,false)).show();
+   }else startExact(exact,continuing);
+  }catch(Exception e){status.setText("هدف معتبر نیست یا شروع نشد.");}
+ }
+ private void startExact(List<OwnerRecipe.Step> steps,boolean continuing){
+  if(!active||!permitValid())return;
+  try{PhoneGoalService.launch(this,steps,continuing);status.setText("درخواست شروع سرویس ثبت شد؛ منتظر رسید واقعی.");}catch(RuntimeException e){status.setText("سرویس شروع نشد؛ هدف تأیید نشده است.");}
+ }
+ @Override protected void onResume(){super.onResume();active=permitValid();h.post(refresh);}
+ @Override protected void onPause(){active=false;h.removeCallbacks(refresh);super.onPause();}
+ @Override protected void onDestroy(){h.removeCallbacks(refresh);super.onDestroy();}
 }
