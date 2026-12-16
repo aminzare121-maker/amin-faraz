@@ -25,3 +25,8 @@ func TestSettingsActionsAreExact(t *testing.T){
  for _,a:=range []string{"open_wifi_settings","open_jarvis_settings"}{if !allowedAction(a){t.Fatal(a)}}
  for _,a:=range []string{"open_settings","open_url","change_wifi","shell","screen_capture"}{if allowedAction(a){t.Fatal(a)}}
 }
+
+func TestExtendedExactActions(t *testing.T){
+ for _,a:=range []string{"diagnose","open_chatgpt","open_github","store_chatgpt","store_github"}{if !allowedAction(a){t.Fatal(a)}}
+ for _,a:=range []string{"install_apk","open_any_app","click","screen_capture","shell"}{if allowedAction(a){t.Fatal(a)}}
+}

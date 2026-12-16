@@ -44,6 +44,7 @@ public final class TunnelService extends Service {
    case "battery":result=PhoneActions.battery(this);break;
    case "storage":result=PhoneActions.storage(this);break;
    case "connection":result=PhoneActions.connection(this);break;
+   case "diagnose":{var report=PhoneActions.diagnose(this,()->hasLocalPeer()&&ordinaryDiagnosticsEnabled()&&!stopping&&unlocked()&&p.equals(DeviceActionBridge.current(getFilesDir())));result=report.text();if(!report.complete())completion="failed";break;}
    default:return;
   }}catch(Exception e){completion="failed";result="عملیات محلی ناموفق بود.";}
   if(!hasLocalPeer()||!ordinaryDiagnosticsEnabled()||stopping||!unlocked())return;
@@ -66,7 +67,7 @@ public final class TunnelService extends Service {
   i.removeExtra("key");i.removeExtra("id");i.removeExtra("minutes");i.removeExtra("mode");i.removeExtra("ordinary_diagnostics");
   PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,TunnelService.class).setAction("STOP"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-  Notification n=new Notification.Builder(this,"amin_tunnel").setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle("Amin MCP: نشست آزمایشی فعال").setContentText(ordinaryDiagnostics?"نشست مجاز: چهار فرمان فقط‌خواندنی؛ توقف از همین اعلان":"ارتباط تا "+minutes+" دقیقه؛ مجوز فرمان جداست").setOngoing(true).setContentIntent(open).addAction(new Notification.Action.Builder(null,"قطع تونل",stop).build()).build();
+  Notification n=new Notification.Builder(this,"amin_tunnel").setSmallIcon(android.R.drawable.stat_sys_upload).setContentTitle("Amin MCP: نشست آزمایشی فعال").setContentText(ordinaryDiagnostics?"نشست مجاز: فرمان‌های تشخیصی فقط‌خواندنی؛ توقف از همین اعلان":"ارتباط تا "+minutes+" دقیقه؛ مجوز فرمان جداست").setOngoing(true).setContentIntent(open).addAction(new Notification.Action.Builder(null,"قطع تونل",stop).build()).build();
   startForeground(23,n);state="در حال شروع؛ هنوز اتصال تأیید نشده";
   h.postDelayed(expiry,1000L);
   new Thread(()->runChild(id,key,minutes,local),"amin-tunnel").start();return START_NOT_STICKY;

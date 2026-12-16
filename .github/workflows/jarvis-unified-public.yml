@@ -31,6 +31,8 @@ jobs:
           node --check gecko-shell/app/src/main/assets/jarvis/content.js
           node gecko-shell/test_bridge.cjs
           node unified-shell/test_integration.cjs
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/DiagnosticPlan.java tests/DiagnosticPlanTest.java
+          java -cp review-out com.amin.v15.tunnelreview.DiagnosticPlanTest
       - name: Build and test Android native tunnel
         working-directory: native
         run: |

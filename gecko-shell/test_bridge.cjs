@@ -118,5 +118,7 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.equal(protocol.parse(JSON.stringify({jarvis_reply:{id:q.id,text:"پاسخ"}}),q.id).op,"reply");
  assert.equal(protocol.parse(JSON.stringify({jarvis_action:{id:q.id,action:"battery",extra:true}}),q.id),null);
  assert.equal(protocol.parse(JSON.stringify({jarvis_reply:{id:"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb",text:"پاسخ"}}),q.id),null);
+ for(const a of ["diagnose","open_chatgpt","open_github","store_chatgpt","store_github"])assert.equal(protocol.parse(JSON.stringify({jarvis_action:{id:q.id,action:a}}),q.id).op,"device_action");
+ assert.equal(protocol.parse(JSON.stringify({jarvis_action:{id:q.id,action:"install_apk"}}),q.id),null);
  console.log("GECKO_BRIDGE_FIXTURE=PASS; scoped session, foreground, allowed actions, exact reply; mock native port and WebSocket, no live account");
 })().catch(e=>{console.error(e);process.exitCode=1;});

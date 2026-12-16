@@ -24,7 +24,7 @@ type DeviceActionResult struct{
  State string `json:"state"`
  Text string `json:"text,omitempty"`
 }
-func allowedAction(a string)bool{return a=="status"||a=="battery"||a=="storage"||a=="connection"||a=="open_wifi_settings"||a=="open_jarvis_settings"}
+func allowedAction(a string)bool{return a=="status"||a=="battery"||a=="storage"||a=="connection"||a=="open_wifi_settings"||a=="open_jarvis_settings"||a=="diagnose"||a=="open_chatgpt"||a=="open_github"||a=="store_chatgpt"||a=="store_github"}
 func actionResult(v DeviceActionResult)(*mcp.CallToolResult,DeviceActionResult,error){
  b,e:=json.Marshal(v);if e!=nil{return nil,DeviceActionResult{},e}
  return &mcp.CallToolResult{Content:[]mcp.Content{&mcp.TextContent{Text:string(b)}}},v,nil

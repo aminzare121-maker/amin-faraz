@@ -9,8 +9,8 @@ import org.json.JSONObject;
 final class DeviceActionBridge {
  static final String PROPOSAL="jarvis-action.json", RESULT="jarvis-action-result.json";
  record Proposal(String id,String action,long expires){}
- static boolean readOnly(String a){return "status".equals(a)||"battery".equals(a)||"storage".equals(a)||"connection".equals(a);}
- static boolean allowed(String a){return readOnly(a)||"open_wifi_settings".equals(a)||"open_jarvis_settings".equals(a);}
+ static boolean readOnly(String a){return "status".equals(a)||"battery".equals(a)||"storage".equals(a)||"connection".equals(a)||"diagnose".equals(a);}
+ static boolean allowed(String a){return readOnly(a)||"open_wifi_settings".equals(a)||"open_jarvis_settings".equals(a)||"open_chatgpt".equals(a)||"open_github".equals(a)||"store_chatgpt".equals(a)||"store_github".equals(a);}
  static String label(String a){
   switch(a){
    case "status":return "مدل گوشی، نسخه اندروید، باتری و فضای آزاد";
@@ -19,6 +19,11 @@ final class DeviceActionBridge {
    case "connection":return "نوع اتصال اینترنت و وضعیت عمومی اعتبارسنجی اندروید و تونل؛ بدون IP یا کلید";
    case "open_wifi_settings":return "باز کردن صفحه تنظیمات وای‌فای (بدون تغییر تنظیمات)";
    case "open_jarvis_settings":return "باز کردن صفحه تنظیمات همین برنامه (بدون تغییر تنظیمات)";
+   case "diagnose":return "پنج بررسی وضعیت، باتری، حافظه، شبکه و پیش‌نیازهای نصب‌شده؛ بدون تغییر تنظیمات";
+   case "open_chatgpt":return "باز کردن برنامه رسمی ChatGPT";
+   case "open_github":return "باز کردن برنامه رسمی GitHub";
+   case "store_chatgpt":return "باز کردن صفحه رسمی نصب یا به‌روزرسانی ChatGPT؛ نصب با تأیید اندروید";
+   case "store_github":return "باز کردن صفحه رسمی نصب یا به‌روزرسانی GitHub؛ نصب با تأیید اندروید";
    default:return "نامعتبر";
   }
  }

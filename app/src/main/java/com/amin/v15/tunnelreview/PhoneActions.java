@@ -75,6 +75,32 @@ final class PhoneActions {
   boolean chat=a.getPackageManager().getLaunchIntentForPackage("com.openai.chatgpt")!=null;
   return "مسیر شبکه: "+route+"\nقابلیت اینترنت: "+(internet?"دارد":"ندارد")+"\nاعتبارسنجی عمومی Android: "+(validated?"موفق":"تأیید نشده")+detail+"\nبرنامه ChatGPT: "+(chat?"قابل باز کردن":"یافت نشد")+"\nوضعیت تونل: "+TunnelService.state+"\nاین بررسی محلی است؛ دسترسی واقعی به OpenAI و دریافت پاسخ را ثابت نمی‌کند.";
  }
+ static DiagnosticPlan.Result diagnose(Context a,java.util.function.BooleanSupplier allowed){
+  return DiagnosticPlan.run(allowed,step->switch(step){
+   case DEVICE -> "مدل: "+Build.MODEL+" / API "+Build.VERSION.SDK_INT;
+   case POWER -> {BatteryManager bm=a.getSystemService(BatteryManager.class);int n=bm==null?-1:bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);if(n<0||n>100)throw new IllegalStateException();yield "شارژ: "+n+"٪"+(n<15?"؛ کم":"");}
+   case STORAGE -> storage(a);
+   case NETWORK -> {ConnectivityManager cm=a.getSystemService(ConnectivityManager.class);Network n=cm==null?null:cm.getActiveNetwork();NetworkCapabilities c=n==null?null:cm.getNetworkCapabilities(n);yield c==null?"شبکه فعال گزارش نشد":(c.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)?"Wi-Fi":c.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)?"Mobile":"Other")+" | اینترنت اعتبارسنجی اندروید: "+(c.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)?"بله":"خیر");}
+   case REQUIRED_APPS -> appState(a,SetupPlan.Dependency.CHATGPT)+" / "+appState(a,SetupPlan.Dependency.GITHUB);
+  });
+ }
+ static String appState(Context a,SetupPlan.Dependency d){
+  try{
+   var pm=a.getPackageManager();var info=pm.getPackageInfo(d.pkg,0);
+   return d.label+": "+(pm.getLaunchIntentForPackage(d.pkg)!=null?"قابل اجرا":"غیرقابل اجرا")+" ("+info.getLongVersionCode()+")";
+  }catch(android.content.pm.PackageManager.NameNotFoundException e){return d.label+": نصب نیست";}
+ }
+ static String openOfficialApp(Activity a,SetupPlan.Dependency d,boolean store){
+  Intent i;
+  if(store){
+   i=new Intent(Intent.ACTION_VIEW,Uri.parse(d.market())).setPackage("com.android.vending");
+   try{a.startActivity(i);}catch(android.content.ActivityNotFoundException e){a.startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(d.store())).addCategory(Intent.CATEGORY_BROWSABLE));}
+   return appState(a,d)+"؛ صفحه رسمی نصب/به‌روزرسانی باز شد. تأیید اندروید و بررسی دوباره نسخه لازم است.";
+  }
+  i=a.getPackageManager().getLaunchIntentForPackage(d.pkg);
+  if(i==null)throw new android.content.ActivityNotFoundException();
+  a.startActivity(i);return appState(a,d)+"؛ درخواست باز کردن به اندروید تحویل داده شد؛ ورود به حساب یا نتیجه صفحه تأیید نشده.";
+ }
  static String openSettings(Activity a,LocalCommand.Action action){
   Intent i;
   if(action==LocalCommand.Action.WIFI_SETTINGS)i=new Intent(Settings.ACTION_WIFI_SETTINGS);

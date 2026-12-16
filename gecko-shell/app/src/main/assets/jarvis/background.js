@@ -127,7 +127,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    return {ok:true,id:q.id,text:q.text,kind,expires:q.expires_at_ms};
   }
   if(m?.op==="device_action"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.expires>Date.now()){
-   const allowed=["status","battery","storage","connection","open_wifi_settings","open_jarvis_settings"];
+   const allowed=["status","battery","storage","connection","open_wifi_settings","open_jarvis_settings","diagnose","open_chatgpt","open_github","store_chatgpt","store_github"];
    if(!allowed.includes(m.action)||task.action&&task.action!==m.action)return {ok:false};
    const current=task;
    const proposal=await call("propose_device_action",{id:current.id,action:m.action});

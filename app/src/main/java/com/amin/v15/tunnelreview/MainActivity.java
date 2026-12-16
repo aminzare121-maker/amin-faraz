@@ -84,7 +84,7 @@ public final class MainActivity extends Activity {
   utterance.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){} public void onTextChanged(CharSequence s,int start,int before,int count){if(!settingVoiceText&&s.length()==0)voiceOrigin=false;} public void afterTextChanged(Editable e){}});
   voiceStatus=new TextView(this);l.addView(voiceStatus);
   autoQueue=new CheckBox(this);autoQueue.setText("پردازش مستقیم فرمان صوتی (با احراز هویت)");autoQueue.setChecked(true);l.addView(autoQueue);
-  TextView localHelp=new TextView(this);localHelp.setText("فرمان‌های مستقل از اینترنت: جارویس، وضعیت گوشی / شارژ باتری / فضای خالی گوشی / تنظیمات وای فای را باز کن / تنظیمات جارویس را باز کن / اتصال اینترنت را بررسی کن / هش فایل را بررسی کن. نتیجه فقط روی گوشی نمایش داده می‌شود.");l.addView(localHelp);
+  TextView localHelp=new TextView(this);localHelp.setText("فرمان‌های مستقل از اینترنت: جارویس، وضعیت گوشی / شارژ باتری / فضای خالی گوشی / عیب یابی گوشی / تنظیمات وای فای را باز کن / تنظیمات جارویس را باز کن / اتصال اینترنت را بررسی کن / هش فایل را بررسی کن. نتیجه فقط روی گوشی نمایش داده می‌شود.");l.addView(localHelp);
   Button route=new Button(this);route.setText("اجرای دستور جارویس");l.addView(route);route.setOnClickListener(v->route(false));
   Button submit=new Button(this);submit.setText("ارسال دستور متنی");l.addView(submit);submit.setOnClickListener(v->confirmTask());
   Button talk=new Button(this);talk.setText("باز کردن برنامه رسمی ChatGPT برای گفتگو");l.addView(talk);talk.setOnClickListener(v->runOrdinary("باز کردن ChatGPT",false,this::openChatGPT));
@@ -228,9 +228,14 @@ public final class MainActivity extends Activity {
      case "connection":result=PhoneActions.connection(this);break;
      case "open_wifi_settings":result=PhoneActions.openSettings(this,LocalCommand.Action.WIFI_SETTINGS);break;
      case "open_jarvis_settings":result=PhoneActions.openSettings(this,LocalCommand.Action.APP_SETTINGS);break;
+     case "open_chatgpt":result=PhoneActions.openOfficialApp(this,SetupPlan.Dependency.CHATGPT,false);break;
+     case "open_github":result=PhoneActions.openOfficialApp(this,SetupPlan.Dependency.GITHUB,false);break;
+     case "store_chatgpt":result=PhoneActions.openOfficialApp(this,SetupPlan.Dependency.CHATGPT,true);break;
+     case "store_github":result=PhoneActions.openOfficialApp(this,SetupPlan.Dependency.GITHUB,true);break;
+     case "diagnose":{var report=PhoneActions.diagnose(this,()->foreground&&deviceUnlocked()&&TunnelService.isReady()&&p.equals(DeviceActionBridge.current(getFilesDir())));result=report.text();if(!report.complete())state="failed";break;}
      default:return;
     }
-    state="completed";
+    if(!"failed".equals(state))state="completed";
    }catch(Exception e){state="failed";result="عملیات محلی ناموفق بود.";}
   }
   try{
@@ -293,12 +298,12 @@ public final class MainActivity extends Activity {
   // result. Other local/private operations keep their original gates.
   LocalCommand.Action local=LocalCommand.parse(d.text());
   if(local==LocalCommand.Action.STATUS||local==LocalCommand.Action.BATTERY||
-     local==LocalCommand.Action.STORAGE||local==LocalCommand.Action.CONNECTION||local==LocalCommand.Action.WIFI_SETTINGS||local==LocalCommand.Action.APP_SETTINGS){
+     local==LocalCommand.Action.STORAGE||local==LocalCommand.Action.CONNECTION||local==LocalCommand.Action.WIFI_SETTINGS||local==LocalCommand.Action.APP_SETTINGS||local==LocalCommand.Action.DIAGNOSE||local==LocalCommand.Action.OPEN_CHATGPT||local==LocalCommand.Action.OPEN_GITHUB||local==LocalCommand.Action.STORE_CHATGPT||local==LocalCommand.Action.STORE_GITHUB){
    if(!TunnelService.isReady()||!TunnelService.hasLocalPeer()){
     voiceStatus.setText("مرورگر هنوز به پل محلی متصل نیست؛ برای اجرای مستقل از دکمه اجرای دستور جارویس استفاده کنید.");return;
    }
    final String exact=d.text();
-   boolean readOnly=local!=LocalCommand.Action.WIFI_SETTINGS&&local!=LocalCommand.Action.APP_SETTINGS;
+   boolean readOnly=local==LocalCommand.Action.STATUS||local==LocalCommand.Action.BATTERY||local==LocalCommand.Action.STORAGE||local==LocalCommand.Action.CONNECTION||local==LocalCommand.Action.DIAGNOSE;
    if(readOnly&&!voiceOrigin&&foreground&&deviceUnlocked()&&TunnelService.ordinaryDiagnosticsEnabled()){publish(exact);return;}
    runOrdinary("ارسال درخواست مشخص به گفتگوی مجاز",voiceOrigin,()->publish(exact));return;
   }
@@ -378,6 +383,11 @@ public final class MainActivity extends Activity {
     case STORAGE:voiceStatus.setText(PhoneActions.storage(this));break;
     case CONNECTION:voiceStatus.setText(PhoneActions.connection(this));break;
     case WIFI_SETTINGS:case APP_SETTINGS:voiceStatus.setText(PhoneActions.openSettings(this,action));break;
+    case DIAGNOSE:voiceStatus.setText(PhoneActions.diagnose(this,()->foreground&&deviceUnlocked()).text());break;
+    case OPEN_CHATGPT:case OPEN_GITHUB:case STORE_CHATGPT:case STORE_GITHUB:
+     final SetupPlan.Dependency dependency=(action==LocalCommand.Action.OPEN_CHATGPT||action==LocalCommand.Action.STORE_CHATGPT)?SetupPlan.Dependency.CHATGPT:SetupPlan.Dependency.GITHUB;
+     final boolean store=action==LocalCommand.Action.STORE_CHATGPT||action==LocalCommand.Action.STORE_GITHUB;
+     new AlertDialog.Builder(this).setTitle(store?"باز کردن صفحه رسمی نصب/به‌روزرسانی؟":"باز کردن برنامه رسمی؟").setMessage(dependency.label+"؛ هیچ نصب یا ورود خودکار تأیید نمی‌شود.").setNegativeButton("لغو",null).setPositiveButton("باز کردن",(d,w)->{if(foreground&&deviceUnlocked())try{voiceStatus.setText(PhoneActions.openOfficialApp(this,dependency,store));}catch(RuntimeException e){voiceStatus.setText("باز کردن صفحه ناموفق بود.");}}).show();break;
     case PICK_FILE:
      if(filePickerPending){voiceStatus.setText("انتخاب فایل در انتظار است.");return;}
      long now=SystemClock.elapsedRealtime();
