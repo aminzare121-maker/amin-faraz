@@ -30,6 +30,9 @@ import android.widget.*;
 public final class MainActivity extends Activity {
  private EditText id,key,utterance; private TextView status,voiceStatus,queueStatus; private CheckBox autoQueue,longTunnel;
  private SpeechRecognizer recognizer;
+ private SecretarySpeech replySpeech;
+ private TextView replySpeechStatus;
+ private String speakingReplyId;
  private final OwnerAuthGate ownerGate=new OwnerAuthGate();
  private final OwnerSession ownerSession=new OwnerSession();
  private TextView sessionStatus,subscriptionStatus,actionStatus,probeStatus;
@@ -43,7 +46,7 @@ public final class MainActivity extends Activity {
  private android.net.Uri pendingDigest;
  private volatile boolean resumed=false;
  private void cancelLocalRead(){localReadGate.cancel();filePickerPending=false;pendingDigest=null;}
- private final BroadcastReceiver screenLock=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();destroyRecognizer();JarvisQueue.clear(getFilesDir());updateSessionStatus();}}};
+ private final BroadcastReceiver screenLock=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){stopReplySpeech();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();destroyRecognizer();JarvisQueue.clear(getFilesDir());updateSessionStatus();}}};
  private CancellationSignal authSignal;
  private boolean foreground=false;
  private Runnable authTimeout;
@@ -82,7 +85,7 @@ public final class MainActivity extends Activity {
   Button grant=new Button(this);grant.setText("فعال‌سازی نشست مالک (۱۰ دقیقه)");l.addView(grant);
   grant.setOnClickListener(v->authorizeOwner("فعال‌سازی نشست نوشتاری مالک؛ حداکثر ۱۰ دقیقه",this::grantOwnerSession));
   Button revoke=new Button(this);revoke.setText("پایان مجوز مالک و لغو درخواست");l.addView(revoke);
-  revoke.setOnClickListener(v->{TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();JarvisQueue.clear(getFilesDir());updateSessionStatus();refreshQueue();});
+  revoke.setOnClickListener(v->{stopReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();JarvisQueue.clear(getFilesDir());updateSessionStatus();refreshQueue();});
   updateSessionStatus();
   TextView voiceInfo=new TextView(this);voiceInfo.setText("پس از یک تأیید زیست‌سنجی، دستورهای نوشتاری عادی در نشست حداکثر ۱۰ دقیقه‌ای بدون تأیید تکراری ثبت می‌شوند. تا تکمیل تشخیص صدای مالک، هر فرمان گفتاری به تأیید هویت نیاز دارد. فایل و عکس فقط از بخش انتخاب و تحویل جداگانه به برنامه رسمی ChatGPT آماده می‌شوند؛ ارسال خودکار وجود ندارد. میکروفون فقط با زدن دکمه و در همین صفحه روشن می‌شود. بگویید «جارویس، بیا صحبت کنیم» یا «جارویس، پروژه رادار را بررسی کن». تشخیص گفتار فقط روی دستگاه، اگر فارسی پشتیبانی شود. صف MCP پیام جدید چت را به خودی خود شروع نمی‌کند.");l.addView(voiceInfo);
   Button enrollment=new Button(this);enrollment.setText("ثبت امن صدای مالک (۵ نمونه)");l.addView(enrollment);
@@ -112,11 +115,15 @@ public final class MainActivity extends Activity {
   Button notificationPermission=new Button(this);notificationPermission.setText("اجازه اعلان پایان اشتراک");l.addView(notificationPermission);
   notificationPermission.setOnClickListener(v->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},15);else{SubscriptionNotice.check(this);updateSubscriptionStatus();}});
   queueStatus=new TextView(this);queueStatus.setTextIsSelectable(true);l.addView(queueStatus);
+  replySpeechStatus=new TextView(this);replySpeechStatus.setText("پخش پاسخ صوتی محلی؛ فقط پاسخ انتخابی مالک.");l.addView(replySpeechStatus);
+  Button prepareSpeech=new Button(this);prepareSpeech.setText("آماده‌سازی صدای فارسی پاسخ دستیار");l.addView(prepareSpeech);prepareSpeech.setOnClickListener(v->{if(resumed&&deviceUnlocked()&&replySpeech==null){replySpeech=new SecretarySpeech(this,t->{if(resumed&&replySpeechStatus!=null)replySpeechStatus.setText(t);});}});
+  Button speakReply=new Button(this);speakReply.setText("خواندن صوتی پاسخ همین درخواست");l.addView(speakReply);speakReply.setOnClickListener(v->confirmSpeakReply());
+  Button stopReply=new Button(this);stopReply.setText("توقف پخش پاسخ");l.addView(stopReply);stopReply.setOnClickListener(v->stopReplySpeech());
   actionStatus=new TextView(this);l.addView(actionStatus);
   approveAction=new Button(this);approveAction.setText("تأیید اجرای فرمان مشخص و ارسال همین نتیجه");l.addView(approveAction);approveAction.setOnClickListener(v->reviewDeviceAction(true));
   declineAction=new Button(this);declineAction.setText("رد درخواست اجرای گوشی");l.addView(declineAction);declineAction.setOnClickListener(v->reviewDeviceAction(false));
   refreshAction();
-  Button clear=new Button(this);clear.setText("لغو درخواست متنی و پاک کردن پاسخ");l.addView(clear);clear.setOnClickListener(v->{cancelOwnerAuth();JarvisQueue.clear(getFilesDir());refreshQueue();});
+  Button clear=new Button(this);clear.setText("لغو درخواست متنی و پاک کردن پاسخ");l.addView(clear);clear.setOnClickListener(v->{stopReplySpeech();cancelOwnerAuth();JarvisQueue.clear(getFilesDir());refreshQueue();});
   IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);if(Build.VERSION.SDK_INT>=33)registerReceiver(screenLock,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenLock,filter);receiverRegistered=true;
  }
  private void updateSubscriptionStatus(){
@@ -219,7 +226,7 @@ public final class MainActivity extends Activity {
    key.setText("");try{startForegroundService(i);grantOwnerSession();}catch(Exception e){ownerSession.revoke();updateSessionStatus();voiceStatus.setText("شروع سرویس ناموفق");}
   })).setNegativeButton("لغو",null).show();
  }
- private void stopTunnel(){TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();updateSessionStatus();key.setText("");destroyRecognizer();JarvisQueue.clear(getFilesDir());stopService(new Intent(this,TunnelService.class));}
+ private void stopTunnel(){stopReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();updateSessionStatus();key.setText("");destroyRecognizer();JarvisQueue.clear(getFilesDir());stopService(new Intent(this,TunnelService.class));}
  private void refreshAction(){
   if(actionStatus==null||approveAction==null||declineAction==null)return;
   DeviceActionBridge.Proposal p=TunnelService.isReady()&&deviceUnlocked()?DeviceActionBridge.current(getFilesDir()):null;
@@ -324,7 +331,25 @@ public final class MainActivity extends Activity {
    case INVALID:probeStatus.setText("آزمون منقضی یا لغو شد؛ اتصال فعلی تأیید نشده است.");break;
   }
  }
+ private void stopReplySpeech(){speakingReplyId=null;if(replySpeech!=null)replySpeech.stop();}
+ private void closeReplySpeech(){stopReplySpeech();if(replySpeech!=null){replySpeech.close();replySpeech=null;}}
+ private void confirmSpeakReply(){
+  if(!resumed||!deviceUnlocked()||!TunnelService.isReady()||replySpeech==null)return;
+  org.json.JSONObject q=JarvisQueue.current(getFilesDir()),r=JarvisQueue.reply(getFilesDir(),q);
+  if(q==null||r==null||!AssistantReplySpeech.valid(q.optString("id"),q.optString("kind"),r.optString("id"),r.optString("text"))){replySpeechStatus.setText("پاسخ معتبر و جاری برای پخش وجود ندارد.");return;}
+  final String id=q.optString("id"),kind=q.optString("kind"),exact=r.optString("text");
+  new AlertDialog.Builder(this).setTitle("پاسخ همین گفتگو از بلندگوی گوشی خوانده شود؟").setMessage("پاسخ به موتور گفتار فارسی آفلاین گوشی داده می‌شود. مطمئن شوید افراد اطراف اجازه شنیدن آن را دارند. هیچ فرمانی از محتوای پاسخ اجرا نمی‌شود.").setNegativeButton("لغو",null).setPositiveButton("پخش همین پاسخ",(d,w)->{
+   if(!resumed||!deviceUnlocked()||replySpeech==null||!TunnelService.isReady())return;
+   var current=JarvisQueue.current(getFilesDir());var reply=JarvisQueue.reply(getFilesDir(),current);
+   if(current==null||reply==null||!id.equals(current.optString("id"))||!exact.equals(reply.optString("text"))||!AssistantReplySpeech.valid(id,current.optString("kind"),reply.optString("id"),exact))return;
+   destroyRecognizer();speakingReplyId=id;replySpeech.approvedReply(id,kind,reply.optString("id"),exact);
+  }).show();
+ }
  private void refreshQueue(){
+  if(speakingReplyId!=null){
+   var current=JarvisQueue.current(getFilesDir());
+   if(!resumed||!deviceUnlocked()||!TunnelService.isReady()||current==null||!speakingReplyId.equals(current.optString("id")))stopReplySpeech();
+  }
   updateProbe();updateLocalSelfTest();
   if(!TunnelService.isReady()){queueStatus.setText("تونل آماده نیست؛ هیچ درخواست متنی در دسترس نیست.");return;}
   org.json.JSONObject q=JarvisQueue.current(getFilesDir());
@@ -376,7 +401,7 @@ public final class MainActivity extends Activity {
   }
  }
  private void listen(){
-  cancelOwnerAuth();
+  stopReplySpeech();cancelOwnerAuth();
   if(!resumed||!deviceUnlocked())return;
   if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){voiceStatus.setText("تشخیص گفتار محلی در این گوشی در دسترس نیست؛ از ورودی متن استفاده کنید. ضبط ابری انجام نمی‌شود.");return;}
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},2);return;}
@@ -566,7 +591,7 @@ public final class MainActivity extends Activity {
  }
  @Override protected void onStart(){super.onStart();foreground=true;}
  @Override protected void onStop(){foreground=false;resumed=false;if(!filePickerPending&&pendingDigest==null)cancelLocalRead();cancelOwnerAuth();super.onStop();}
- @Override protected void onDestroy(){TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();JarvisQueue.clear(getFilesDir());cancelOwnerAuth();destroyRecognizer();if(receiverRegistered){unregisterReceiver(screenLock);receiverRegistered=false;}super.onDestroy();}
+ @Override protected void onDestroy(){closeReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();JarvisQueue.clear(getFilesDir());cancelOwnerAuth();destroyRecognizer();if(receiverRegistered){unregisterReceiver(screenLock);receiverRegistered=false;}super.onDestroy();}
  @Override protected void onResume(){super.onResume();resumed=true;updateSessionStatus();consumeDigest();SubscriptionNotice.check(this);updateSubscriptionStatus();h.post(refresh);}
  @Override protected void onPostResume(){
   super.onPostResume();
@@ -579,5 +604,5 @@ public final class MainActivity extends Activity {
    }).setNegativeButton("بعداً",null).show();
   }
  }
- @Override protected void onPause(){resumed=false;if(!filePickerPending)cancelLocalRead();h.removeCallbacks(refresh);destroyRecognizer();super.onPause();}
+ @Override protected void onPause(){resumed=false;closeReplySpeech();if(!filePickerPending)cancelLocalRead();h.removeCallbacks(refresh);destroyRecognizer();super.onPause();}
 }

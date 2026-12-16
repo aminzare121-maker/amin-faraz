@@ -28,6 +28,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
   try{
    Context c=getTargetContext();
    if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");
+   c.getSharedPreferences("jarvis_setup_entry",Context.MODE_PRIVATE).edit().putBoolean("offered",true).commit();
    main=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    final Activity owner=main;
    String token="a".repeat(64);

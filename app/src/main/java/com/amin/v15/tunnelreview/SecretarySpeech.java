@@ -43,6 +43,7 @@ final class SecretarySpeech implements AutoCloseable {
   }catch(RuntimeException e){ready=false;status.accept("بررسی صدای محلی ناموفق بود.");}
  }
  void preview(boolean closing){play(SecretaryScript.preview(closing));}
+ void approvedReply(String id,String kind,String replyId,String text){if(AssistantReplySpeech.valid(id,kind,replyId,text))play(text);else status.accept("پاسخ معتبر برای پخش وجود ندارد.");}
  void rehearsal(String phrase){
   if(!java.util.Set.of(SecretaryScript.GREETING+" "+SecretaryScript.CONSENT,SecretaryScript.QUESTION,SecretaryScript.CLOSING,SecretaryScript.DECLINED).contains(phrase))return;
   play(phrase);
