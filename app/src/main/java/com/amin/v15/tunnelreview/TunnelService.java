@@ -37,7 +37,7 @@ public final class TunnelService extends Service {
  private void runOrdinaryDiagnostics(){
   if(!localMode||!hasLocalPeer()||!ordinaryDiagnosticsEnabled()||stopping||!unlocked())return;
   DeviceActionBridge.Proposal p=DeviceActionBridge.current(getFilesDir());
-  if(p==null)return;
+  if(p==null||!DeviceActionBridge.readOnly(p.action()))return;
   String result,completion="completed";
   try{switch(p.action()){
    case "status":result=PhoneActions.status(this);break;

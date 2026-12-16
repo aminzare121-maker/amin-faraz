@@ -74,6 +74,14 @@ function connectNative(){
  }catch(e){native=null;retry();}
 }
 connectNative();
+async function readActionResult(current,connection){
+ const result=await call("read_device_action_result",{id:current.id});
+ if(ws!==connection||!ready||!nativeVisible||task!==current||current.expires<=Date.now()||result.id!==current.id||result.action!==current.action)return {ok:false};
+ if(result.state==="expired")return {ok:true,id:current.id,action:current.action,state:"failed",text:"مهلت تأیید فرمان پایان یافت؛ اجرا تأیید نشد."};
+ if(result.state==="awaiting_owner")return {ok:true,id:current.id,action:current.action,state:"awaiting_owner",text:""};
+ if(!["completed","declined","failed"].includes(result.state)||typeof result.text!=="string"||new TextEncoder().encode(result.text).length>2048)return {ok:false};
+ return {ok:true,id:current.id,action:current.action,state:result.state,text:result.text};
+}
 browser.runtime.onMessage.addListener(async(m,sender)=>{
  const path=validPath(sender.url);
  if(!path||sender.frameId!==0)return {ok:false};
@@ -119,24 +127,17 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    return {ok:true,id:q.id,text:q.text,kind,expires:q.expires_at_ms};
   }
   if(m?.op==="device_action"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.expires>Date.now()){
-   const allowed=["status","battery","storage","connection"];
+   const allowed=["status","battery","storage","connection","open_wifi_settings","open_jarvis_settings"];
    if(!allowed.includes(m.action)||task.action&&task.action!==m.action)return {ok:false};
    const current=task;
    const proposal=await call("propose_device_action",{id:current.id,action:m.action});
-   if(ws!==connection||!nativeVisible||task!==current||proposal.id!==current.id||proposal.action!==m.action||!["awaiting_owner","already_proposed"].includes(proposal.state))return {ok:false};
+   if(ws!==connection||task!==current||proposal.id!==current.id||proposal.action!==m.action||!["awaiting_owner","already_proposed"].includes(proposal.state))return {ok:false};
    current.action=m.action;
-   for(let i=0;i<16;i++){
-    if(ws!==connection||!ready||!nativeVisible||task!==current||current.expires<=Date.now())return {ok:false};
-    const result=await call("read_device_action_result",{id:current.id});
-    if(ws!==connection||!nativeVisible||task!==current||result.id!==current.id||result.action!==m.action)return {ok:false};
-    if(["completed","declined","failed"].includes(result.state)){
-     if(typeof result.text!=="string"||new TextEncoder().encode(result.text).length>2048)return {ok:false};
-     return {ok:true,id:current.id,action:m.action,state:result.state,text:result.text};
-    }
-    if(result.state!=="awaiting_owner")return {ok:false};
-    await new Promise(resolve=>setTimeout(resolve,300));
-   }
-   return {ok:true,id:current.id,action:m.action,state:"awaiting_owner",text:""};
+   if(!nativeVisible)return {ok:false};
+   return await readActionResult(current,connection);
+  }
+  if(m?.op==="device_action_result"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.action===m.action&&task.expires>Date.now()){
+   return await readActionResult(task,connection);
   }
   if(m?.op==="reply"&&task&&task.path===path&&task.id===m.id&&task.expires>Date.now()&&typeof m.text==="string"&&m.text.trim()&&new TextEncoder().encode(m.text).length<=4096){
    const current=task,r=await call("reply_request",{id:current.id,text:m.text});

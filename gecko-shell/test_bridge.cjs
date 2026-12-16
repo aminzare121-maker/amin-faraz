@@ -1,6 +1,6 @@
 // Isolated native-messaging and WebSocket API fixture, not a physical phone.
 const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict"),path=require("node:path");
-let onNative,onRuntime,ws,events=[],calls=[],proposed=null,holdRead=false,releaseRead=null;
+let onNative,onRuntime,ws,events=[],calls=[],proposed=null,holdAction=false,holdRead=false,releaseRead=null;
 const native={postMessage:m=>events.push(m.state),onMessage:{addListener:f=>{onNative=f;}},onDisconnect:{addListener(){} }};
 const q={state:"pending",id:"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",text:"درخواست آزمایشی",expires_at_ms:Date.now()+60000};
 class Socket{
@@ -14,7 +14,7 @@ class Socket{
   else if(m.method==="tools/list")result={tools:["echo","propose_device_action","read_device_action_result","read_request","reply_request"].map(name=>({name}))};
   else if(m.params.name==="read_request")result={content:[{type:"text",text:JSON.stringify(q)}]};
   else if(m.params.name==="propose_device_action"){proposed=m.params.arguments.action;result={content:[{type:"text",text:JSON.stringify({state:"awaiting_owner",id:q.id,action:proposed})}]};}
-  else if(m.params.name==="read_device_action_result")result={content:[{type:"text",text:JSON.stringify({state:"completed",id:q.id,action:proposed,text:"fixture result"})}]};
+  else if(m.params.name==="read_device_action_result")result={content:[{type:"text",text:JSON.stringify({state:holdAction?"awaiting_owner":"completed",id:q.id,action:proposed,text:holdAction?"":"fixture result"})}]};
   else if(m.params.name==="reply_request")result={content:[{type:"text",text:JSON.stringify({state:"reply_written",id:m.params.arguments.id})}]};
   else throw Error("unexpected method");
   const deliver=()=>queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,jsonrpc:"2.0",result})}));
@@ -66,7 +66,16 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.equal((await onRuntime(action,{...owner,url:"https://chatgpt.com/c/fixture-two"})).ok,false);
  onNative({op:"visibility",visible:false});assert.equal((await onRuntime(action,owner)).ok,false);
  onNative({op:"visibility",visible:true});
- const result=await onRuntime(action,owner);assert.equal(result.ok,true);assert.equal(result.text,"fixture result");
+ holdAction=true;
+ const waiting=await onRuntime(action,owner);assert.equal(waiting.ok,true);assert.equal(waiting.state,"awaiting_owner");
+ const resultRequest={op:"device_action_result",sessionId,id:req.id,action:"battery"};
+ assert.equal((await onRuntime({...resultRequest,action:"storage"},owner)).ok,false);
+ assert.equal((await onRuntime(resultRequest,{...owner,url:"https://chatgpt.com/c/fixture-two"})).ok,false);
+ onNative({op:"visibility",visible:false});assert.equal((await onRuntime(resultRequest,owner)).ok,false);
+ onNative({op:"visibility",visible:true});
+ holdAction=false;
+ const result=await onRuntime(resultRequest,owner);assert.equal(result.ok,true);assert.equal(result.text,"fixture result");
+ assert.equal(calls.filter(x=>x.params?.name==="propose_device_action").length,1);
  assert.equal((await onRuntime({...action,action:"storage"},owner)).ok,false);
  const reply={op:"reply",sessionId,id:req.id,text:"پاسخ آزمایشی"};
  assert.equal((await onRuntime(reply,{url:"https://chatgpt.com/c/fixture-two",frameId:0})).ok,false);

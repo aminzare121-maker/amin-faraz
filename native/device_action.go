@@ -24,7 +24,7 @@ type DeviceActionResult struct{
  State string `json:"state"`
  Text string `json:"text,omitempty"`
 }
-func allowedAction(a string)bool{return a=="status"||a=="battery"||a=="storage"||a=="connection"}
+func allowedAction(a string)bool{return a=="status"||a=="battery"||a=="storage"||a=="connection"||a=="open_wifi_settings"||a=="open_jarvis_settings"}
 func actionResult(v DeviceActionResult)(*mcp.CallToolResult,DeviceActionResult,error){
  b,e:=json.Marshal(v);if e!=nil{return nil,DeviceActionResult{},e}
  return &mcp.CallToolResult{Content:[]mcp.Content{&mcp.TextContent{Text:string(b)}}},v,nil
@@ -43,7 +43,7 @@ func proposeActionTool(ctx context.Context,_ *mcp.CallToolRequest,a ActionArgs)(
  queueMu.Lock();defer queueMu.Unlock()
  now:=time.Now().UnixMilli()
  q,e:=loadRequest(now)
- if ctx.Err()!=nil||e!=nil||q.ID!=a.ID||q.Kind!="task"||hasReply(q.ID)||!allowedAction(a.Action){return nil,DeviceActionResult{},errors.New("only an active owner task and allowed read-only action")}
+ if ctx.Err()!=nil||e!=nil||q.ID!=a.ID||q.Kind!="task"||hasReply(q.ID)||!allowedAction(a.Action){return nil,DeviceActionResult{},errors.New("only an active owner task and an explicitly allowed action")}
  var prev ActionProposal
  if readLimited(actionPath,&prev)==nil&&prev.ID==q.ID{
   if prev.Action!=a.Action{return nil,DeviceActionResult{},errors.New("one action per task")}

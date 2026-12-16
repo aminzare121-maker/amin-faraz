@@ -20,3 +20,8 @@ func TestDeviceAction(t *testing.T){
  os.Remove(requestPath)
  if _,_,e=readActionTool(ctx,nil,struct{ID string `json:"id"`}{id});e==nil{t.Fatal("revocation")}
 }
+
+func TestSettingsActionsAreExact(t *testing.T){
+ for _,a:=range []string{"open_wifi_settings","open_jarvis_settings"}{if !allowedAction(a){t.Fatal(a)}}
+ for _,a:=range []string{"open_settings","open_url","change_wifi","shell","screen_capture"}{if allowedAction(a){t.Fatal(a)}}
+}

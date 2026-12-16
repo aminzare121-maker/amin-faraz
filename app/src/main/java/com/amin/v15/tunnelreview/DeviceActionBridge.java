@@ -9,13 +9,16 @@ import org.json.JSONObject;
 final class DeviceActionBridge {
  static final String PROPOSAL="jarvis-action.json", RESULT="jarvis-action-result.json";
  record Proposal(String id,String action,long expires){}
- static boolean allowed(String a){return "status".equals(a)||"battery".equals(a)||"storage".equals(a)||"connection".equals(a);}
+ static boolean readOnly(String a){return "status".equals(a)||"battery".equals(a)||"storage".equals(a)||"connection".equals(a);}
+ static boolean allowed(String a){return readOnly(a)||"open_wifi_settings".equals(a)||"open_jarvis_settings".equals(a);}
  static String label(String a){
   switch(a){
    case "status":return "مدل گوشی، نسخه اندروید، باتری و فضای آزاد";
    case "battery":return "درصد شارژ باتری";
    case "storage":return "فضای خالی پارتیشن داده";
    case "connection":return "نوع اتصال اینترنت و وضعیت عمومی اعتبارسنجی اندروید و تونل؛ بدون IP یا کلید";
+   case "open_wifi_settings":return "باز کردن صفحه تنظیمات وای‌فای (بدون تغییر تنظیمات)";
+   case "open_jarvis_settings":return "باز کردن صفحه تنظیمات همین برنامه (بدون تغییر تنظیمات)";
    default:return "نامعتبر";
   }
  }

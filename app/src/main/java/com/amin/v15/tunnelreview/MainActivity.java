@@ -203,7 +203,7 @@ public final class MainActivity extends Activity {
  private void refreshAction(){
   if(actionStatus==null||approveAction==null||declineAction==null)return;
   DeviceActionBridge.Proposal p=TunnelService.isReady()&&deviceUnlocked()?DeviceActionBridge.current(getFilesDir()):null;
-  actionStatus.setText(p==null?"درخواست اجرایی مجاز از ChatGPT در انتظار نیست.":"درخواست ChatGPT برای همان وظیفه تأییدشده: "+DeviceActionBridge.label(p.action())+(TunnelService.ordinaryDiagnosticsEnabled()?"\nاین فرمان فقط‌خواندنی در مجوز نشست محلی قرار دارد؛ تأیید مجدد لازم نیست.":"\nنتیجه فقط با تأیید تو به همان نشست ارسال می‌شود."));
+  actionStatus.setText(p==null?"درخواست اجرایی مجاز از ChatGPT در انتظار نیست.":"درخواست ChatGPT برای همان وظیفه تأییدشده: "+DeviceActionBridge.label(p.action())+(DeviceActionBridge.readOnly(p.action())&&TunnelService.ordinaryDiagnosticsEnabled()?"\nاین فرمان فقط‌خواندنی در مجوز نشست محلی قرار دارد؛ تأیید مجدد لازم نیست.":"\nاین فرمان فقط با تأیید همین درخواست در دستیار اجرا می‌شود."));
   approveAction.setEnabled(p!=null);declineAction.setEnabled(p!=null);
  }
  private void reviewDeviceAction(boolean approve){
@@ -211,6 +211,9 @@ public final class MainActivity extends Activity {
   final DeviceActionBridge.Proposal p=DeviceActionBridge.current(getFilesDir());
   if(p==null){refreshAction();return;}
   if(!approve){finishDeviceAction(p,false);return;}
+  if(!DeviceActionBridge.readOnly(p.action())){
+   new AlertDialog.Builder(this).setTitle("اجرای همین فرمان روی گوشی؟").setMessage(DeviceActionBridge.label(p.action())+"؛ هیچ تنظیمی خودکار تغییر نمی‌کند.").setNegativeButton("لغو",null).setPositiveButton("اجرای فرمان",(dialog,which)->runOrdinary("اجرای فرمان مشخص گوشی",false,()->finishDeviceAction(p,true))).show();return;
+  }
   runOrdinary("اجرای همین فرمان فقط‌خواندنی و ارسال نتیجه",false,()->finishDeviceAction(p,true));
  }
  private void finishDeviceAction(DeviceActionBridge.Proposal p,boolean approve){
@@ -223,6 +226,8 @@ public final class MainActivity extends Activity {
      case "battery":result=PhoneActions.battery(this);break;
      case "storage":result=PhoneActions.storage(this);break;
      case "connection":result=PhoneActions.connection(this);break;
+     case "open_wifi_settings":result=PhoneActions.openSettings(this,LocalCommand.Action.WIFI_SETTINGS);break;
+     case "open_jarvis_settings":result=PhoneActions.openSettings(this,LocalCommand.Action.APP_SETTINGS);break;
      default:return;
     }
     state="completed";
@@ -288,13 +293,14 @@ public final class MainActivity extends Activity {
   // result. Other local/private operations keep their original gates.
   LocalCommand.Action local=LocalCommand.parse(d.text());
   if(local==LocalCommand.Action.STATUS||local==LocalCommand.Action.BATTERY||
-     local==LocalCommand.Action.STORAGE||local==LocalCommand.Action.CONNECTION){
+     local==LocalCommand.Action.STORAGE||local==LocalCommand.Action.CONNECTION||local==LocalCommand.Action.WIFI_SETTINGS||local==LocalCommand.Action.APP_SETTINGS){
    if(!TunnelService.isReady()||!TunnelService.hasLocalPeer()){
     voiceStatus.setText("مرورگر هنوز به پل محلی متصل نیست؛ برای اجرای مستقل از دکمه اجرای دستور جارویس استفاده کنید.");return;
    }
    final String exact=d.text();
-   if(!voiceOrigin&&foreground&&deviceUnlocked()&&TunnelService.ordinaryDiagnosticsEnabled()){publish(exact);return;}
-   runOrdinary("ارسال درخواست فقط‌خواندنی به گفتگوی مجاز",voiceOrigin,()->publish(exact));return;
+   boolean readOnly=local!=LocalCommand.Action.WIFI_SETTINGS&&local!=LocalCommand.Action.APP_SETTINGS;
+   if(readOnly&&!voiceOrigin&&foreground&&deviceUnlocked()&&TunnelService.ordinaryDiagnosticsEnabled()){publish(exact);return;}
+   runOrdinary("ارسال درخواست مشخص به گفتگوی مجاز",voiceOrigin,()->publish(exact));return;
   }
   authorizeTask(d.text(),voiceOrigin);
  }

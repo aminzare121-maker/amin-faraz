@@ -46,7 +46,7 @@
  async function startSession(kind){
   if(!visible()){status.textContent="ابتدا گفتگوی مشخص ChatGPT را باز کنید.";return;}
   if(auto()){status.textContent="نشست همین گفتگو از قبل فعال است.";return;}
-  const disclosure=kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه هر چهار ابزار عادی فقط‌خواندنی در همین گفتگو مبادله شوند؟ هیچ فرمان حساس یا دسترسی دیگری مجاز نیست.";
+  const disclosure=kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه چهار ابزار فقط‌خواندنی و درخواست باز کردن دو صفحه تنظیمات (فقط با تأیید جداگانه مالک) در همین گفتگو مبادله شوند؟ هیچ تنظیمی خودکار تغییر نمی‌کند.";
   if(!confirm(disclosure))return;
   if(busy)return;
   const before=path();busy=true;
@@ -99,6 +99,19 @@
   if(busy||!visible())return;
   if(!current){if(auto())await transfer(true);return;}
   if(!auto())return;
+  if(current.waitingAction&&!current.pendingResult){
+   const old=current;busy=true;
+   try{
+    const r=await send({op:"device_action_result",id:old.id,action:old.waitingAction});
+    if(current===old&&valid(old)&&r?.ok&&r.state!=="awaiting_owner"){
+     old.waitingAction=null;
+     old.pendingResult=JSON.stringify({jarvis_result:{id:old.id,action:r.action,state:r.state,text:r.text}});
+     status.textContent="نتیجه فرمان دریافت شد؛ آماده انتقال به همین گفتگو.";
+    }
+   }catch(e){status.textContent="انتظار نتیجه همان فرمان؛ اجرای فرمان تکرار نمی‌شود.";}
+   finally{busy=false;}
+   return;
+  }
   if(current.pendingResult){
    const old=current;busy=true;
    try{if(await put(old.pendingResult,true)&&current===old)old.pendingResult=null;}
@@ -113,14 +126,15 @@
   if(old.marker!==raw){old.marker=raw;old.seenAt=Date.now();return;}
   if(Date.now()-old.seenAt<750)return;
   if(frame.op==="device_action"&&old.actionAttempted||frame.op==="reply"&&old.replyAttempted)return;
-  if(frame.op==="device_action")old.actionAttempted=true;else old.replyAttempted=true;
+  if(frame.op==="device_action"){old.actionAttempted=true;old.waitingAction=frame.action;old.baseline=node;old.marker=null;}else old.replyAttempted=true;
   busy=true;
   try{
    const r=await send(frame);
    if(current!==old||!valid(old))return;
    if(!r?.ok){status.textContent="فرمان یا پاسخ تأیید نشد؛ تکرار خودکار انجام نمی‌شود.";return;}
    if(frame.op==="reply"){current=null;status.textContent="پاسخ همان درخواست به گوشی تحویل شد.";return;}
-   if(r.state==="awaiting_owner"){status.textContent="اجرای فرمان در نشست محلی مجاز نبود یا هنوز تکمیل نشده است.";return;}
+   if(r.state==="awaiting_owner"){status.textContent="در انتظار تأیید/نتیجه همین فرمان؛ برای فرمان تنظیمات به دستیار جارویس برگردید.";return;}
+   old.waitingAction=null;
    old.pendingResult=JSON.stringify({jarvis_result:{id:old.id,action:r.action,state:r.state,text:r.text}});
    old.baseline=node;old.marker=null;
    status.textContent="نتیجه واقعی ابزار دریافت شد؛ آماده انتقال به همین گفتگو.";
