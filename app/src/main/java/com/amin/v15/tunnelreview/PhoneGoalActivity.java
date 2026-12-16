@@ -53,7 +53,10 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
  private void reviewProject(){
   if(!active||!permitValid()||PhoneGoalService.active())return;
   try{
-   String report=GoalProject.review(new java.io.File(getFilesDir(),"goal-projects").toPath(),PhoneGoalService.lastProject(this));
+   String id=PhoneGoalService.lastProject(this);
+   String report=GoalProject.review(new java.io.File(getFilesDir(),"goal-projects").toPath(),id);
+   String receipt=PhoneGoalService.lastTestReceipt(this,id);
+   report="رسید آزمون منطق: "+(receipt.isEmpty()?"ثبت نشده":receipt)+"\n"+report;
    if(!active||!permitValid())return;
    TextView preview=new TextView(this);preview.setText(report);preview.setTextIsSelectable(false);
    ScrollView sc=new ScrollView(this);sc.addView(preview);

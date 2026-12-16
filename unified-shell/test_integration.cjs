@@ -64,8 +64,12 @@ console.log("LOCAL_RECONNECT_REVOKES_STALE_TASK=PASS (source assertions)");
 const goalService=read("app/src/main/java/com/amin/v15/tunnelreview/PhoneGoalService.java");
 const goalQueue=read("app/src/main/java/com/amin/v15/tunnelreview/JarvisQueue.java");
 const goalNative=read("native/device_action.go");
-assert.match(goalService,/GoalProject\.parse\(id,reply\.optString\("text"\)\)/);
+assert.match(goalService,/GoalProject\.parse\(id,reply\.optString\("text"\),testJs\)/);
 assert.match(goalQueue,/publishKind\(dir,message,"goal_project",300000L\)/);
 assert.match(goalNative,/return kind=="task"\|\|\(kind=="local_self_test"&&action=="battery"\)/);
 assert.doesNotMatch(goalService,/MAX_MS|elapsedRealtime\(\)<deadline/);
 console.log("GOAL_PLANNER_REPLY_ONLY_SOURCE_CONTRACT=PASS");
+
+assert.match(manifest,/android:name="\.GoalJsTestService" android:exported="false" android:isolatedProcess="true"/);
+assert.match(goalService,/materialized&&\(!spec\.testJs\(\)\|\|tests!=null&&tests\.verified\(\)\)/);
+console.log("GOAL_JS_SCOPE_SOURCE_ASSERTIONS=PASS");

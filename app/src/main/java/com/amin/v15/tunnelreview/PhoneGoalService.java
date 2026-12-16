@@ -10,7 +10,7 @@ import java.io.File;
  * external app inspection, capture, or file egress. A checkpoint never grants permission. */
 public final class PhoneGoalService extends Service {
  private static final String STOP="com.amin.jarvis.GOAL_STOP";
- private static final String STORE="jarvis_phone_goal",KEY="checkpoint",PROJECT="pending_local_project",LAST_PROJECT="last_verified_project";
+ private static final String STORE="jarvis_phone_goal",KEY="checkpoint",PROJECT="pending_local_project",LAST_PROJECT="last_verified_project",LAST_TEST="last_project_test_receipt";
  private static final int NOTICE=248;
  private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project,String request,boolean testJs){}
  private static Entry pending;
@@ -33,6 +33,10 @@ public final class PhoneGoalService extends Service {
   try{return GoalCheckpoint.decode(c.getSharedPreferences(STORE,MODE_PRIVATE).getString(KEY,null));}catch(RuntimeException e){return null;}
  }
  static String lastProject(Context c){return c.getSharedPreferences(STORE,MODE_PRIVATE).getString(LAST_PROJECT,"");}
+ static String lastTestReceipt(Context c,String id){
+  String value=c.getSharedPreferences(STORE,MODE_PRIVATE).getString(LAST_TEST,"");
+  return value.startsWith(id+"|")?value.substring(id.length()+1):"";
+ }
  static GoalProject.Spec pendingProject(Context c){
   try{return GoalProject.decode(c.getSharedPreferences(STORE,MODE_PRIVATE).getString(PROJECT,null));}catch(RuntimeException e){return null;}
  }
@@ -182,7 +186,7 @@ public final class PhoneGoalService extends Service {
    }
    synchronized(lock){if(running){
     boolean complete=materialized&&(!spec.testJs()||tests!=null&&tests.verified());
-    if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(LAST_PROJECT,spec.id()).remove(PROJECT).commit())complete=false;
+    if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(LAST_PROJECT,spec.id()).putString(LAST_TEST,spec.id()+"|"+(spec.testJs()?tests.summary():"not_requested")).remove(PROJECT).commit())complete=false;
     status=complete?"پروژه محلی "+spec.id()+"؛ فایل‌ها و هش‌ها تأیید شدند."+(spec.testJs()?" آزمون منطق JS: "+tests.summary()+"؛ نه ساخت یا نصب APK.":" اجرای کد درخواست نشده."):"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده."+(spec.testJs()?" آزمون JS: "+(tests==null?"انجام نشده":tests.summary()):"");
     running=false;
    }}

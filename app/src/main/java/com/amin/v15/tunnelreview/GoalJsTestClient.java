@@ -34,7 +34,11 @@ final class GoalJsTestClient {
   };
   boolean bound=false;
   try{
-   bound=app.bindService(new Intent(app,GoalJsTestService.class),connection,Context.BIND_AUTO_CREATE);
+   Intent intent=new Intent(app,GoalJsTestService.class);
+   // A fresh isolated instance per suite prevents retained script state and
+   // races when consecutive goals are tested on Android 10+.
+   if(Build.VERSION.SDK_INT>=29)bound=app.bindIsolatedService(intent,Context.BIND_AUTO_CREATE,"goal"+java.util.UUID.randomUUID().toString().replace("-",""),app.getMainExecutor(),connection);
+   else bound=app.bindService(intent,connection,Context.BIND_AUTO_CREATE);
    if(!bound||!waitFor(connected,permit,5000L)||target.get()==null)return new Result("blocked",0,0);
    if(!permit.getAsBoolean())return new Result("stopped",0,0);
    Message request=Message.obtain(null,GoalJsTestService.RUN);request.replyTo=reply;
