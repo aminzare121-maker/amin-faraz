@@ -1,0 +1,13 @@
+plugins { id 'com.android.application' version '9.2.1' }
+def isolated = providers.gradleProperty('jarvisGeckoEmulatorTest').map { it == 'true' }.getOrElse(false)
+android {
+ namespace 'com.amin.jarvis.browserreview'
+ compileSdk {
+  version = release(37) { minorApiLevel = 2 }
+ }
+ defaultConfig { applicationId 'com.amin.jarvis.browserreview'; minSdk 26; targetSdk 35; versionCode 1; versionName '0.1.0-builtin-review'; testInstrumentationRunner 'com.amin.jarvis.browserreview.BrowserInstrumentation'; ndk { abiFilters (isolated ? 'x86_64' : 'arm64-v8a') } }
+ if (isolated) { buildTypes { debug { applicationIdSuffix '.emulatortest' } } }
+ compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+ packaging { jniLibs { useLegacyPackaging true } }
+}
+dependencies { implementation 'org.mozilla.geckoview:geckoview:162.0.20261204170453' }

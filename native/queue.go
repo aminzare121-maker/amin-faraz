@@ -1,0 +1,80 @@
+package main
+import (
+ "context"
+ "encoding/json"
+ "errors"
+ "io"
+ "os"
+ "regexp"
+ "sync"
+ "time"
+ "unicode/utf8"
+ "github.com/modelcontextprotocol/go-sdk/mcp"
+)
+const requestPath="jarvis-request.json"
+const replyPath="jarvis-reply.json"
+var queueMu sync.Mutex
+var idPattern=regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+type Request struct {
+ ID string `json:"id"`
+ Text string `json:"text"`
+ Kind string `json:"kind"`
+ Expires int64 `json:"expires_at_ms"`
+ BootIssued int64 `json:"boot_issued_ms"`
+ BootExpires int64 `json:"boot_expires_ms"`
+}
+type Reply struct{
+ ID string `json:"id"`
+ Text string `json:"text"`
+}
+type QueueStatus struct{
+ State string `json:"state"`
+ ID string `json:"id,omitempty"`
+ Text string `json:"text,omitempty"`
+ Kind string `json:"kind,omitempty"`
+ Expires int64 `json:"expires_at_ms,omitempty"`
+}
+func readLimited(path string,v any)error{
+ f,e:=os.Open(path);if e!=nil{return e};defer f.Close()
+ b,e:=io.ReadAll(io.LimitReader(f,8193));if e!=nil||len(b)>8192{return errors.New("invalid slot")}
+ return json.Unmarshal(b,v)
+}
+func bootMillis()(int64,error){
+ n,e:=bootNanos();return n/1000000,e
+}
+func validBootWindow(issued,expires,now,max int64)bool{
+ return issued>=0&&expires>issued&&expires-issued<=max&&now>=issued&&now<expires
+}
+func loadRequest(now int64)(Request,error){
+ var q Request
+ boot,err:=bootMillis()
+ if err!=nil{return q,errors.New("suspend-aware clock unavailable")}
+ if readLimited(requestPath,&q)!=nil||!idPattern.MatchString(q.ID)||(q.Kind!="task"&&q.Kind!="secretary_review")||!utf8.ValidString(q.Text)||len(q.Text)==0||len(q.Text)>2048||q.Expires<=now||q.Expires>now+300000||!validBootWindow(q.BootIssued,q.BootExpires,boot,300000){return Request{},errors.New("no valid current request")}
+ if q.Kind=="secretary_review"&&(q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid secretary review deadline")}
+ return q,nil
+}
+func hasReply(id string)bool{var r Reply;return readLimited(replyPath,&r)==nil&&r.ID==id}
+func resultText(v QueueStatus)(*mcp.CallToolResult,QueueStatus,error){
+ b,_:=json.Marshal(v);return &mcp.CallToolResult{Content:[]mcp.Content{&mcp.TextContent{Text:string(b)}}},v,nil
+}
+func readRequestTool(ctx context.Context,_ *mcp.CallToolRequest,_ struct{})(*mcp.CallToolResult,QueueStatus,error){
+ queueMu.Lock();defer queueMu.Unlock()
+ if ctx.Err()!=nil{return nil,QueueStatus{},ctx.Err()}
+ q,e:=loadRequest(time.Now().UnixMilli());if e!=nil{return resultText(QueueStatus{State:"empty_or_expired"})}
+ if hasReply(q.ID){return resultText(QueueStatus{State:"answered",ID:q.ID})}
+ return resultText(QueueStatus{State:"pending",ID:q.ID,Text:q.Text,Kind:q.Kind,Expires:q.Expires})
+}
+func replyRequestTool(ctx context.Context,_ *mcp.CallToolRequest,r Reply)(*mcp.CallToolResult,QueueStatus,error){
+ queueMu.Lock();defer queueMu.Unlock()
+ if ctx.Err()!=nil{return nil,QueueStatus{},ctx.Err()}
+ q,e:=loadRequest(time.Now().UnixMilli())
+ if e!=nil||q.ID!=r.ID||!utf8.ValidString(r.Text)||len(r.Text)==0||len(r.Text)>4096{return nil,QueueStatus{},errors.New("request ID expired, missing, or invalid text")}
+ if hasReply(q.ID){return resultText(QueueStatus{State:"already_answered",ID:q.ID})}
+ b,e:=json.Marshal(r);if e!=nil{return nil,QueueStatus{},e}
+ f,e:=os.CreateTemp(".","jarvis-reply-*.tmp");if e!=nil{return nil,QueueStatus{},e};defer os.Remove(f.Name())
+ if _,e=f.Write(b);e!=nil{f.Close();return nil,QueueStatus{},e}
+ if e=f.Sync();e!=nil{f.Close();return nil,QueueStatus{},e};if e=f.Close();e!=nil{return nil,QueueStatus{},e}
+ q2,e:=loadRequest(time.Now().UnixMilli());if e!=nil||q2.ID!=q.ID||ctx.Err()!=nil{return nil,QueueStatus{},errors.New("request revoked")}
+ if e=os.Rename(f.Name(),replyPath);e!=nil{return nil,QueueStatus{},e}
+ return resultText(QueueStatus{State:"reply_written",ID:q.ID})
+}

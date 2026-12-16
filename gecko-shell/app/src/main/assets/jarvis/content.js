@@ -1,0 +1,137 @@
+"use strict";
+// Explicit, time-limited consent for the visible, selected conversation.
+// No cookies, credentials, private API endpoints, or arbitrary commands.
+(()=>{
+ let current=null,session=null,busy=false;
+ const attempted=new Set();
+ const host=document.createElement("div");
+ host.style.cssText="position:fixed;right:8px;top:80px;z-index:2147483647;display:none";
+ const showControls=()=>{host.style.display="block";};
+ const hideControls=()=>{host.style.display="none";};
+ const root=host.attachShadow({mode:"closed"});
+ const wrap=document.createElement("div");wrap.style.cssText="background:#fff;color:#111;border:1px solid #555;border-radius:8px;padding:6px;max-width:230px;font:14px sans-serif;direction:rtl";
+ const status=document.createElement("div");status.textContent="پل جارویس";
+ function button(label,fn){const b=document.createElement("button");b.type="button";b.textContent=label;b.style.cssText="display:block;margin:4px;padding:6px";b.addEventListener("click",e=>{if(e.isTrusted)fn();});wrap.append(b);return b;}
+ function path(){return location.pathname;}
+ function chatPath(){return location.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(path());}
+ function visible(){return document.visibilityState==="visible"&&chatPath();}
+ function valid(q){return q&&q.path===path()&&q.expires>Date.now();}
+ function auto(){return session&&session.path===path()&&session.until>Date.now()&&session.deadline>performance.now();}
+ function latest(){return Array.from(document.querySelectorAll('[data-message-author-role="assistant"]')).at(-1)||null;}
+ function generation(){return !!document.querySelector('[data-testid="stop-button"],[data-testid="stop-generating-button"]');}
+ function composer(){const b=document.getElementById("prompt-textarea");return b&&b.isContentEditable&&b.getBoundingClientRect().width?b:null;}
+ async function put(text,submit){
+  if(!visible()||generation())return false;
+  const b=composer(),grant=session,before=path();if(!b||b.innerText.trim())return false;
+  b.focus();
+  document.execCommand("insertText",false,text);
+  if(b.innerText.trim()!==text.trim())return false;
+  if(submit&&auto()){
+   // React may update the send control after the input event, not in the
+   // same JavaScript turn. Wait for that update, never click a different draft.
+   for(let i=0;i<20;i++){
+    if(!visible()||session!==grant||!auto()||path()!==before||composer()!==b||b.innerText.trim()!==text.trim()||generation())return false;
+    const buttons=Array.from(document.querySelectorAll('button[data-testid="send-button"],button[data-testid="composer-submit-button"]')).filter(x=>!x.disabled&&x.getAttribute("aria-disabled")!=="true"&&x.getBoundingClientRect().width&&x.getBoundingClientRect().height);
+    if(buttons.length===1){
+     buttons[0].click();status.textContent="درخواست به رابط ارسال تحویل شد؛ منتظر پاسخ همان گفتگو.";return true;
+    }
+    await new Promise(resolve=>setTimeout(resolve,100));
+   }
+  }
+  status.textContent="متن در کادر آماده است؛ ارسال خودکار تأیید نشد.";
+  return !submit;
+ }
+ function send(m){return browser.runtime.sendMessage(session?{...m,sessionId:session.id}:m);}
+ function stop(){const old=session;session=null;current=null;attempted.clear();if(old)browser.runtime.sendMessage({op:"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
+ async function startSession(kind){
+  if(!visible()){status.textContent="ابتدا گفتگوی مشخص ChatGPT را باز کنید.";return;}
+  if(auto()){status.textContent="نشست همین گفتگو از قبل فعال است.";return;}
+  const disclosure=kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه هر چهار ابزار عادی فقط‌خواندنی در همین گفتگو مبادله شوند؟ هیچ فرمان حساس یا دسترسی دیگری مجاز نیست.";
+  if(!confirm(disclosure))return;
+  if(busy)return;
+  const before=path();busy=true;
+  try{
+   const r=await browser.runtime.sendMessage({op:"bind_session",kind});
+   if(!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)){status.textContent="ابتدا اتصال محلی را برقرار کنید.";return;}
+   if(path()!==before||!visible()){browser.runtime.sendMessage({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
+   const remaining=Math.min(r.until-Date.now(),kind==="secretary_review"?600000:86400000);
+   if(remaining<=0){browser.runtime.sendMessage({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
+   current=null;attempted.clear();session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind};
+   status.textContent="نشست خودکار فعال؛ توقف از تنظیمات جارویس.";hideControls();
+  }catch(e){status.textContent="فعال‌سازی نشست ناموفق.";}finally{busy=false;}
+ }
+ button("فعال‌سازی یکپارچه دستیار",()=>startSession("task"));
+ button("شروع نشست مستقل آزمون منشی",()=>startSession("secretary_review"));
+ button("توقف نشست همین گفتگو",stop);
+ async function transfer(automatic){
+  if(busy||current&&valid(current)||!visible()||generation()||!composer()||composer().innerText.trim()||automatic&&!auto())return;
+  const before=path(),grant=session;busy=true;
+  try{
+   const q=await send({op:"read"});
+   if(path()!==before||!visible()||automatic&&(session!==grant||!auto())||!q?.ok||!JarvisProtocol.validId(q.id)||!Number.isSafeInteger(q.expires)||q.expires<=Date.now()){if(!automatic)status.textContent="درخواست یا اتصال موجود نیست.";return;}
+   if((q.kind??"task")!==(session?.kind??"task")||q.kind==="secretary_review"&&(!automatic||!auto()))return;
+   if(automatic&&attempted.has(q.id))return;
+   const text=JarvisProtocol.prompt(q),baseline=latest();
+   attempted.add(q.id);
+   if(!await put(text,automatic)){status.textContent="انتقال تأیید نشد؛ ارسال خودکار تکرار نمی‌شود.";return;}
+   current={id:q.id,kind:q.kind??"task",path:before,expires:q.expires,baseline,marker:null,seenAt:0,actionAttempted:false,replyAttempted:false};
+  }catch(e){if(!automatic)status.textContent="ارتباط ناموفق.";}
+  finally{busy=false;}
+ }
+ button("انتقال دستی درخواست تأییدشده",()=>transfer(false));
+ button("تحویل پاسخ انتخاب‌شده",async()=>{
+  if(busy||!valid(current)||!visible()){status.textContent="ابتدا درخواست همان گفتگو را منتقل کنید.";return;}
+  const sel=getSelection(),role=n=>(n?.nodeType===1?n:n?.parentElement)?.closest('[data-message-author-role="assistant"]');
+  const a=role(sel?.anchorNode),b=role(sel?.focusNode),text=sel?.toString();
+  if(!a||a!==b||a===current.baseline||!text?.trim()||new TextEncoder().encode(text).length>4096){status.textContent="فقط متن پاسخ جدید دستیار را انتخاب کنید.";return;}
+  const old=current;
+  if(old.kind==="secretary_review"){status.textContent="برای منشی فقط پاسخ ساختاریافته و منطبق با شناسه درخواست پذیرفته می‌شود.";return;}
+  busy=true;
+  try{
+   const r=await send({op:"reply",id:old.id,text});
+   if(current===old&&r?.ok){current=null;status.textContent="پاسخ تحویل شد.";}else status.textContent="تحویل تأیید نشد.";
+  }catch(e){status.textContent="ارتباط ناموفق.";}finally{busy=false;}
+ });
+ async function tick(){
+  if(session&&!auto()){stop();return;}
+  if(current&&!valid(current)){current=null;status.textContent="مهلت درخواست یا گفتگوی آن پایان یافته است.";}
+  if(busy||!visible())return;
+  if(!current){if(auto())await transfer(true);return;}
+  if(!auto())return;
+  if(current.pendingResult){
+   const old=current;busy=true;
+   try{if(await put(old.pendingResult,true)&&current===old)old.pendingResult=null;}
+   finally{busy=false;}
+   return;
+  }
+  if(generation())return;
+  const old=current,node=latest();
+  if(!node||node===old.baseline)return;
+  const raw=node.innerText||"",frame=JarvisProtocol.parse(raw,old.id);
+  if(!frame||old.kind==="secretary_review"&&frame.op!=="reply")return;
+  if(old.marker!==raw){old.marker=raw;old.seenAt=Date.now();return;}
+  if(Date.now()-old.seenAt<750)return;
+  if(frame.op==="device_action"&&old.actionAttempted||frame.op==="reply"&&old.replyAttempted)return;
+  if(frame.op==="device_action")old.actionAttempted=true;else old.replyAttempted=true;
+  busy=true;
+  try{
+   const r=await send(frame);
+   if(current!==old||!valid(old))return;
+   if(!r?.ok){status.textContent="فرمان یا پاسخ تأیید نشد؛ تکرار خودکار انجام نمی‌شود.";return;}
+   if(frame.op==="reply"){current=null;status.textContent="پاسخ همان درخواست به گوشی تحویل شد.";return;}
+   if(r.state==="awaiting_owner"){status.textContent="اجرای فرمان در نشست محلی مجاز نبود یا هنوز تکمیل نشده است.";return;}
+   old.pendingResult=JSON.stringify({jarvis_result:{id:old.id,action:r.action,state:r.state,text:r.text}});
+   old.baseline=node;old.marker=null;
+   status.textContent="نتیجه واقعی ابزار دریافت شد؛ آماده انتقال به همین گفتگو.";
+  }catch(e){status.textContent="ارتباط قطع شد؛ تکرار خودکار انجام نمی‌شود.";}
+  finally{busy=false;}
+ }
+ button("پنهان کردن ابزارها",hideControls);
+ wrap.append(status);root.append(wrap);document.documentElement.append(host);
+ browser.runtime.onMessage.addListener((m,sender)=>{
+  if(sender.id!==browser.runtime.id||m?.op!=="show_controls"||!visible())return {ok:false};
+  showControls();return {ok:true};
+ });
+ const timer=setInterval(()=>{tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();});},1500);
+ window.addEventListener("pagehide",()=>{clearInterval(timer);stop();},{once:true});
+})();

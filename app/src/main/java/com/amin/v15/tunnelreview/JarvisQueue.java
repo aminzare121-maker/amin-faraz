@@ -1,0 +1,58 @@
+package com.amin.v15.tunnelreview;
+import java.io.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.*;
+import java.util.UUID;
+import org.json.JSONObject;
+
+/** Fixed app-private slots; only owner-approved text, no attachments or credentials. */
+final class JarvisQueue {
+ static final String REQUEST="jarvis-request.json", REPLY="jarvis-reply.json";
+ static JSONObject read(File f) {
+  try {
+   if(!f.isFile()||f.length()>8192)return null;
+   byte[] b=Files.readAllBytes(f.toPath());if(b.length>8192)return null;
+   return new JSONObject(new String(b,StandardCharsets.UTF_8));
+  } catch(Exception e){return null;}
+ }
+ static void clear(File dir){new File(dir,REQUEST).delete();new File(dir,REPLY).delete();DeviceActionBridge.clear(dir);}
+ static JSONObject current(File dir){
+  JSONObject j=read(new File(dir,REQUEST));
+  long now=System.currentTimeMillis(),boot=android.os.SystemClock.elapsedRealtime();
+  return j!=null&&j.optLong("expires_at_ms")>now&&j.optLong("expires_at_ms")<=now+300000L&&validBootWindow(j,boot,300000L)?j:null;
+ }
+ static boolean validBootWindow(JSONObject j,long now,long limit){
+  if(j==null)return false;
+  long issued=j.optLong("boot_issued_ms",-1),expires=j.optLong("boot_expires_ms",-1);
+  return issued>=0&&expires>issued&&expires-issued<=limit&&now>=issued&&now<expires;
+ }
+ static JSONObject reply(File dir,JSONObject request){
+  if(request==null)return null;
+  JSONObject r=read(new File(dir,REPLY));
+  return r!=null&&request.optString("id").equals(r.optString("id"))?r:null;
+ }
+ static synchronized String publish(File dir,String message)throws Exception{
+  return publishKind(dir,message,"task",300000L);
+ }
+ /** Fixed synthetic text only; never publish actual caller audio or transcript here. */
+ static synchronized String publishSecretaryReview(File dir)throws Exception{
+  return publishKind(dir,"متن فرضی تماس‌گیرنده: برای هماهنگی مراجعه تماس گرفتم. لطفاً بگویید چه اطلاعاتی لازم است.","secretary_review",60000L);
+ }
+ private static String publishKind(File dir,String message,String kind,long ttl)throws Exception{
+  byte[] bytes=message.getBytes(StandardCharsets.UTF_8);
+  if(bytes.length==0||bytes.length>2048)throw new IOException("invalid text");
+  JSONObject old=current(dir);
+  if(old!=null&&reply(dir,old)==null)throw new IOException("pending request");
+  String id=UUID.randomUUID().toString();
+  long boot=android.os.SystemClock.elapsedRealtime();
+  JSONObject j=new JSONObject().put("id",id).put("text",message).put("kind",kind)
+   .put("expires_at_ms",System.currentTimeMillis()+ttl)
+   .put("boot_issued_ms",boot).put("boot_expires_ms",boot+ttl);
+  File temp=File.createTempFile("jarvis-",".tmp",dir);
+  try{
+   try(FileOutputStream out=new FileOutputStream(temp)){out.write(j.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
+   Files.move(temp.toPath(),new File(dir,REQUEST).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+  }finally{temp.delete();}
+  return id;
+ }
+}

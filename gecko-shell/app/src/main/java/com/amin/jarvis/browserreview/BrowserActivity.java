@@ -1,0 +1,119 @@
+package com.amin.jarvis.browserreview;
+
+import android.app.*;
+import android.content.*;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.SystemClock;
+import android.os.PowerManager;
+import android.text.InputType;
+import android.view.WindowManager;
+import android.widget.*;
+import org.json.JSONObject;
+import org.mozilla.geckoview.*;
+
+public final class BrowserActivity extends Activity {
+ private static GeckoRuntime runtime;
+ private GeckoSession session;
+ private WebExtension.Port port;
+ private TextView status;
+ private EditText pairing;
+ private boolean active;
+ private long pairedUntil;
+ private final Handler timer=new Handler(Looper.getMainLooper());
+ private final Runnable expirePair=this::disconnect;
+ private boolean lockRegistered;
+ private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))disconnect();}};
+ private boolean unlocked(){KeyguardManager k=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);return k!=null&&p!=null&&p.isInteractive()&&!k.isDeviceLocked()&&!k.isKeyguardLocked();}
+ private static final String EXT_ID="jarvis-builtin-review@amin.local";
+ @Override public void onCreate(Bundle b){
+  super.onCreate(b);
+  IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_OFF);
+  if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(locked,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(locked,f);
+  lockRegistered=true;
+  getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(1);setContentView(root);
+  Button menu=new Button(this);menu.setText("تنظیمات جارویس");menu.setMinHeight(0);menu.setMinimumHeight(0);
+  root.addView(menu);
+  LinearLayout controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
+  menu.setOnClickListener(v->controls.setVisibility(controls.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+  status=new TextView(this);status.setTag("jarvis-bridge-status");status.setText("مرورگر اختصاصی آزمایشی؛ ورود با حساب خودتان در صفحه رسمی. هیچ رمز حسابی را در پنل جارویس وارد نکنید.");controls.addView(status);
+  pairing=new EditText(this);pairing.setTag("jarvis-pairing");pairing.setSingleLine(true);pairing.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);pairing.setHint("نشانی خصوصی پل از جارویس");pairing.setSaveEnabled(false);controls.addView(pairing);
+  Button pair=new Button(this);pair.setTag("jarvis-pair");pair.setText("اتصال محلی");controls.addView(pair);
+  Button cut=new Button(this);cut.setTag("jarvis-disconnect");cut.setText("قطع اتصال جارویس");controls.addView(cut);
+  Button home=new Button(this);home.setText("بازگشت به ChatGPT");controls.addView(home);
+  Button back=new Button(this);back.setText("صفحه قبل");back.setEnabled(false);controls.addView(back);
+  TextView origin=new TextView(this);origin.setText("https://chatgpt.com");origin.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(origin);
+  Button tools=new Button(this);tools.setText("ابزارهای گفتگوی جارویس");controls.addView(tools);
+  tools.setOnClickListener(v->{
+   if(!active||!unlocked()||port==null){status.setText("ابتدا اتصال محلی را برقرار کنید.");return;}
+   try{port.postMessage(new JSONObject().put("op","show_controls"));controls.setVisibility(android.view.View.GONE);}
+   catch(Exception e){status.setText("باز کردن ابزارها ناموفق بود.");}
+  });
+  GeckoView view=new GeckoView(this);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
+  if(runtime==null)runtime=GeckoRuntime.create(getApplicationContext());
+  session=new GeckoSession();
+  session.setContentDelegate(new GeckoSession.ContentDelegate(){});
+  session.setNavigationDelegate(new GeckoSession.NavigationDelegate(){
+   @Override public void onCanGoBack(GeckoSession source,boolean canGoBack){back.setEnabled(canGoBack);}
+   @Override public void onLocationChange(GeckoSession source,String url,java.util.List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture){
+    android.net.Uri u=url==null?null:android.net.Uri.parse(url);
+    origin.setText(u!=null&&u.getHost()!=null?u.getScheme()+"://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort()):"نشانی وب تأیید نشده");
+   }
+  });
+  session.setPromptDelegate(new GeckoSession.PromptDelegate(){
+   @Override public GeckoResult<GeckoSession.PromptDelegate.PromptResponse> onButtonPrompt(GeckoSession source,GeckoSession.PromptDelegate.ButtonPrompt prompt){
+    GeckoResult<GeckoSession.PromptDelegate.PromptResponse> result=new GeckoResult<>();
+    if(!active||isDestroyed()){result.complete(prompt.dismiss());return result;}
+    new AlertDialog.Builder(BrowserActivity.this).setTitle("درخواست صفحه وب: "+origin.getText()).setMessage(prompt.message)
+     .setPositiveButton("تأیید",(d,w)->result.complete(prompt.confirm(GeckoSession.PromptDelegate.ButtonPrompt.Type.POSITIVE)))
+     .setNegativeButton("لغو",(d,w)->result.complete(prompt.confirm(GeckoSession.PromptDelegate.ButtonPrompt.Type.NEGATIVE)))
+     .setOnCancelListener(d->result.complete(prompt.dismiss())).show();
+    return result;
+   }
+  });
+  session.open(runtime);view.setSession(session);
+  runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/jarvis/",EXT_ID).accept(
+   ext->{
+    if(isDestroyed())return;
+    if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)){status.setText("افزونه معتبر نیست.");return;}
+    ext.setMessageDelegate(new WebExtension.MessageDelegate(){
+     @Override public void onConnect(WebExtension.Port p){
+      if(isDestroyed()||p.sender.environmentType!=WebExtension.MessageSender.ENV_TYPE_EXTENSION||p.sender.session!=null||!EXT_ID.equals(p.sender.webExtension.id)){p.disconnect();return;}
+      if(port!=null)port.disconnect();port=p;
+      status.setText("افزونه داخلی آماده است؛ برای شروع کد نشست محلی را وارد کنید.");
+      publishVisibility();
+      p.setDelegate(new WebExtension.PortDelegate(){
+       @Override public void onPortMessage(Object msg,WebExtension.Port from){
+        if(port!=from||!active||!(msg instanceof JSONObject))return;
+        String s=((JSONObject)msg).optString("state");
+        if("ready".equals(s)){status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");controls.setVisibility(android.view.View.GONE);}
+        else if("select_chat".equals(s)){status.setText("ابتدا یک گفتگوی مشخص ChatGPT را باز کنید.");controls.setVisibility(android.view.View.VISIBLE);}
+        else if("disconnected".equals(s))status.setText("پل قطع است.");
+        else if("error".equals(s))status.setText("خطای پل محلی.");
+       }
+       @Override public void onDisconnect(WebExtension.Port from){if(port==from){port=null;status.setText("پل قطع است.");}}
+      });
+     }
+    },"jarvis_bridge");
+    status.setText("افزونه داخلی مرورگر بارگذاری شد؛ ابتدا اتصال محلی را فعال کنید.");
+   },e->{if(!isDestroyed())status.setText("بارگذاری افزونه داخلی ناموفق بود.");});
+  pair.setOnClickListener(v->{
+   String a=pairing.getText().toString().trim();pairing.setText("");
+   if(!active||!unlocked()||port==null||!a.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){status.setText("نشانی محلی معتبر یا افزونه آماده نیست.");return;}
+   new AlertDialog.Builder(this).setTitle("اتصال همین گوشی؟").setMessage("فقط درخواست ثبت‌شده جارویس و پاسخ همان درخواست در گفتگوی وب منتقل می‌شوند. حالت خودکار فقط در گفتگوی انتخابی خودتان و تا پایان پل مالک، حداکثر ۲۴ ساعت در اندروید ۱۴ و پایین‌تر، مجاز است. قفل گوشی و توقف دستی اتصال را قطع می‌کنند.").setNegativeButton("لغو",null).setPositiveButton("اتصال",(d,w)->{
+    if(!active||!unlocked()||port==null)return;try{long duration=android.os.Build.VERSION.SDK_INT<35?86400000L:600000L;pairedUntil=SystemClock.elapsedRealtime()+duration;timer.removeCallbacks(expirePair);timer.postDelayed(expirePair,duration);port.postMessage(new JSONObject().put("op","pair").put("address",a).put("duration_ms",duration));}catch(Exception e){disconnect();status.setText("اتصال ناموفق.");}
+   }).show();
+  });
+  cut.setOnClickListener(v->disconnect());
+  home.setOnClickListener(v->session.loadUri("https://chatgpt.com/"));
+  back.setOnClickListener(v->session.goBack());
+  session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
+ }
+ private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
+ private void disconnect(){pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
+ @Override protected void onResume(){super.onResume();active=true;if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();}
+ @Override protected void onPause(){active=false;publishVisibility();if(!unlocked())disconnect();super.onPause();}
+ @Override protected void onDestroy(){disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
+}

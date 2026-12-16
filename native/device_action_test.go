@@ -1,0 +1,22 @@
+package main
+import("context";"encoding/json";"os";"testing")
+func TestDeviceAction(t *testing.T){
+ t.Chdir(t.TempDir());ctx:=context.Background()
+ id:="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+ a:=ActionArgs{ID:id,Action:"battery"}
+ if _,_,e:=proposeActionTool(ctx,nil,a);e==nil{t.Fatal("unapproved task")}
+ q:=testRequest(t,id,"گوشی را بررسی کن")
+ b,_:=json.Marshal(q);if e:=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,_,e:=proposeActionTool(ctx,nil,ActionArgs{ID:id,Action:"shell"});e==nil{t.Fatal("arbitrary action")}
+ if _,_,e:=proposeActionTool(ctx,nil,ActionArgs{ID:"wrong",Action:"status"});e==nil{t.Fatal("wrong task")}
+ _,r,e:=proposeActionTool(ctx,nil,a);if e!=nil||r.State!="awaiting_owner"{t.Fatal(r,e)}
+ _,r,e=readActionTool(ctx,nil,struct{ID string `json:"id"`}{id});if e!=nil||r.State!="awaiting_owner"{t.Fatal(r,e)}
+ _,r,e=proposeActionTool(ctx,nil,a);if e!=nil||r.State!="already_proposed"{t.Fatal(r,e)}
+ if _,_,e=proposeActionTool(ctx,nil,ActionArgs{ID:id,Action:"storage"});e==nil{t.Fatal("second action")}
+ // Synthetic result fixture only, NOT physical device evidence.
+ b,_=json.Marshal(DeviceActionResult{ID:id,Action:"battery",State:"completed",Text:"synthetic"})
+ if e=os.WriteFile(actionResultPath,b,0600);e!=nil{t.Fatal(e)}
+ _,r,e=readActionTool(ctx,nil,struct{ID string `json:"id"`}{id});if e!=nil||r.State!="completed"||r.Text!="synthetic"{t.Fatal(r,e)}
+ os.Remove(requestPath)
+ if _,_,e=readActionTool(ctx,nil,struct{ID string `json:"id"`}{id});e==nil{t.Fatal("revocation")}
+}

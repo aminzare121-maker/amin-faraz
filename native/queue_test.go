@@ -1,0 +1,48 @@
+package main
+import("context";"encoding/json";"os";"strings";"testing";"time")
+func testRequest(t *testing.T,id,text string)Request{
+ t.Helper()
+ boot,e:=bootMillis();if e!=nil{t.Fatal(e)}
+ return Request{ID:id,Text:text,Kind:"task",Expires:time.Now().UnixMilli()+120000,BootIssued:boot,BootExpires:boot+120000}
+}
+func TestBootWindow(t *testing.T){
+ if !validBootWindow(1000,2000,1999,300000){t.Fatal("valid deadline rejected")}
+ for _,v:=range [][3]int64{{1000,2000,2000},{1000,2000,999},{0,0,1},{0,300001,1},{-1,100,1}}{
+  if validBootWindow(v[0],v[1],v[2],300000){t.Fatal("invalid deadline accepted",v)}
+ }
+}
+func TestQueue(t *testing.T){
+ t.Chdir(t.TempDir())
+ ctx:=context.Background()
+ _,s,e:=readRequestTool(ctx,nil,struct{}{});if e!=nil||s.State!="empty_or_expired"{t.Fatal(s,e)}
+ q:=testRequest(t,"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","بررسی رادار")
+ b,_:=json.Marshal(q);if e=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ _,s,e=readRequestTool(ctx,nil,struct{}{});if e!=nil||s.State!="pending"||s.Text!=q.Text{t.Fatal(s,e)}
+ if _,_,e=replyRequestTool(ctx,nil,Reply{ID:"wrong",Text:"x"});e==nil{t.Fatal("wrong ID")}
+ if _,_,e=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:strings.Repeat("x",4097)});e==nil{t.Fatal("too large")}
+ _,s,e=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:"پاسخ آزمایشی"});if e!=nil||s.State!="reply_written"{t.Fatal(s,e)}
+ _,s,e=readRequestTool(ctx,nil,struct{}{});if e!=nil||s.State!="answered"{t.Fatal(s,e)}
+ _,s,e=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:"second"});if e!=nil||s.State!="already_answered"{t.Fatal(s,e)}
+ original:=q
+ q.BootExpires=q.BootIssued;b,_=json.Marshal(q);if e=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ _,s,e=readRequestTool(ctx,nil,struct{}{});if e!=nil||s.State!="empty_or_expired"{t.Fatal("invalid boot deadline",s,e)}
+ q=original
+ q.Expires=time.Now().UnixMilli()-1;b,_=json.Marshal(q);os.WriteFile(requestPath,b,0600)
+ _,s,e=readRequestTool(ctx,nil,struct{}{});if e!=nil||s.State!="empty_or_expired"{t.Fatal(s,e)}
+ os.Remove(requestPath)
+ if _,_,e=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:"revoked"});e==nil{t.Fatal("revocation")}
+}
+
+func TestSecretaryReviewCannotUseDeviceActions(t *testing.T){
+ t.Chdir(t.TempDir())
+ ctx:=context.Background()
+ q:=testRequest(t,"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa","متن فرضی: لطفاً ساعت مراجعه را بگویید.")
+ q.Kind="secretary_review";q.Expires=time.Now().UnixMilli()+45000;q.BootExpires=q.BootIssued+45000
+ b,_:=json.Marshal(q);if e:=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ _,s,e:=readRequestTool(ctx,nil,struct{}{});if e!=nil||s.State!="pending"||s.Kind!=q.Kind||s.Text!=q.Text{t.Fatal(s,e)}
+ if _,_,e=proposeActionTool(ctx,nil,ActionArgs{ID:q.ID,Action:"battery"});e==nil{t.Fatal("caller gained device action")}
+ if _,_,e=readActionTool(ctx,nil,struct{ID string `json:"id"`}{ID:q.ID});e==nil{t.Fatal("caller gained device action result")}
+ _,s,e=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:"ساعت مراجعه مشخص نیست."});if e!=nil||s.State!="reply_written"{t.Fatal(s,e)}
+ q.BootExpires=q.BootIssued+120000;b,_=json.Marshal(q);if e=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ _,s,e=readRequestTool(ctx,nil,struct{}{});if e!=nil||s.State!="empty_or_expired"{t.Fatal("excessive review lifetime accepted",s,e)}
+}

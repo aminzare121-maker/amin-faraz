@@ -1,0 +1,117 @@
+name: Build Jarvis Android MCP voice review
+on:
+  push:
+    branches: [jarvis-public-build-20261216]
+    paths-ignore:
+      - 'gecko-shell/**'
+      - 'browser-bridge/**'
+      - '.github/workflows/jarvis-gecko-shell-review.yml'
+      - '.github/workflows/jarvis-browser-bridge-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Test local Persian intent classifier
+        run: |
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/JarvisIntent.java tests/JarvisIntentTest.java
+          java -cp review-out JarvisIntentTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/OwnerAuthGate.java tests/OwnerAuthGateTest.java
+          java -cp review-out com.amin.v15.tunnelreview.OwnerAuthGateTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/OwnerSession.java tests/OwnerSessionTest.java
+          java -cp review-out com.amin.v15.tunnelreview.OwnerSessionTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/PrivateScreenGate.java tests/PrivateScreenGateTest.java
+          java -cp review-out com.amin.v15.tunnelreview.PrivateScreenGateTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/LocalReadGate.java tests/LocalReadGateTest.java
+          java -cp review-out com.amin.v15.tunnelreview.LocalReadGateTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/TunnelLifetime.java tests/TunnelLifetimeTest.java
+          java -cp review-out com.amin.v15.tunnelreview.TunnelLifetimeTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SubscriptionWindow.java tests/SubscriptionWindowTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SubscriptionWindowTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SecretaryPolicy.java tests/SecretaryPolicyTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SecretaryPolicyTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SecretaryScript.java tests/SecretaryScriptTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SecretaryScriptTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/SecretarySession.java tests/SecretarySessionTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SecretarySessionTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SetupPlan.java tests/SetupPlanTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SetupPlanTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/CapabilityGuide.java tests/CapabilityGuideTest.java
+          java -cp review-out com.amin.v15.tunnelreview.CapabilityGuideTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/RoundTripProbe.java tests/RoundTripProbeTest.java
+          java -cp review-out com.amin.v15.tunnelreview.RoundTripProbeTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/FolderRules.java tests/FolderRulesTest.java
+          java -cp review-out com.amin.v15.tunnelreview.FolderRulesTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/FileSharePolicy.java tests/FileSharePolicyTest.java
+          java -cp review-out com.amin.v15.tunnelreview.FileSharePolicyTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/PersianModelPolicy.java tests/PersianModelPolicyTest.java
+          java -cp review-out com.amin.v15.tunnelreview.PersianModelPolicyTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SpeechPlaybackGate.java tests/SpeechPlaybackGateTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SpeechPlaybackGateTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/JarvisIntent.java app/src/main/java/com/amin/v15/tunnelreview/VoicePhraseChallenge.java tests/VoicePhraseChallengeTest.java
+          java -cp review-out com.amin.v15.tunnelreview.VoicePhraseChallengeTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/WorkProcedure.java tests/WorkProcedureTest.java
+          java -cp review-out com.amin.v15.tunnelreview.WorkProcedureTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/VoiceSampleQuality.java tests/VoiceSampleQualityTest.java
+          java -cp review-out com.amin.v15.tunnelreview.VoiceSampleQualityTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/LocalCommand.java app/src/main/java/com/amin/v15/tunnelreview/LocalFileDigest.java tests/LocalCommandTest.java
+          java -cp review-out com.amin.v15.tunnelreview.LocalCommandTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/MessengerProtocol.java tests/MessengerProtocolTest.java
+          java -cp review-out com.amin.v15.tunnelreview.MessengerProtocolTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/MerchantRules.java tests/MerchantRulesTest.java
+          java -cp review-out com.amin.v15.tunnelreview.MerchantRulesTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/ProcedureMatcher.java tests/ProcedureMatcherTest.java
+          java -cp review-out com.amin.v15.tunnelreview.ProcedureMatcherTest
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - name: Fetch and verify pinned Go dependencies; local tests
+        working-directory: native
+        run: |
+          go mod tidy
+          go mod verify
+          go test -v ./...
+      - name: Build native Android ARM64 PIE with system DNS
+        working-directory: native
+        run: |
+          NDK="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          export CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          test -x "$CC"
+          mkdir -p ../app/src/main/jniLibs/arm64-v8a
+          CGO_ENABLED=1 GOOS=android GOARCH=arm64 go build -buildmode=pie -trimpath -o ../app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so .
+          readelf -h -l ../app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so
+          go version -m ../app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: |
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+          gradle --no-daemon :app:assembleDebug
+      - name: Verify native bytes and APK signature
+        run: |
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          unzip -p "$APK" lib/arm64-v8a/libamin_tunnel.so | cmp - app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs "$APK"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK"
+          cp "$APK" Jarvis-0.1.18-ARM64-public-review.apk
+          sha256sum Jarvis-0.1.18-ARM64-public-review.apk > apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-android-voice-review
+          retention-days: 7
+          path: |
+            Jarvis-0.1.18-ARM64-public-review.apk
+            apk.sha256
+            native/go.sum

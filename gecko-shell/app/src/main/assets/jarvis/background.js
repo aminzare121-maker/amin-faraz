@@ -1,0 +1,138 @@
+"use strict";
+let native,ws=null,ready=false,task=null,seq=0,pending=new Map(),busy=false,nativeVisible=false,bound=null,pairDeadline=0;
+const validPath=url=>{try{const u=new URL(url);return u.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)?u.pathname:null;}catch(e){return null;}};
+const notice=state=>{try{native.postMessage({state});}catch(e){}};
+function close(){
+ const old=ws;ws=null;ready=false;task=null;busy=false;bound=null;pairDeadline=0;
+ if(old)old.close();
+ for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error("closed"));}
+ pending.clear();notice("disconnected");
+}
+function rpc(method,params={}){
+ if(!ws||ws.readyState!==WebSocket.OPEN)return Promise.reject(Error("closed"));
+ const id=++seq;
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{pending.delete(id);reject(Error("timeout"));close();},8000);
+  pending.set(id,{resolve,reject,timer});
+  try{ws.send(JSON.stringify({jsonrpc:"2.0",id,method,params}));}catch(e){clearTimeout(timer);pending.delete(id);reject(e);}
+ });
+}
+async function call(name,args){
+ const r=await rpc("tools/call",{name,arguments:args});
+ if(r.isError||r.content?.length!==1||r.content[0].type!=="text")throw Error("bad result");
+ return JSON.parse(r.content[0].text);
+}
+function pair(address,durationMs=600000){
+ close();
+ if(typeof address!=="string"||!/^ws:\/\/127\.0\.0\.1:18765\/\?token=[0-9a-f]{64}$/.test(address)){notice("error");return;}
+ const s=new WebSocket(address);ws=s;pairDeadline=performance.now()+(durationMs===86400000?86400000:600000);
+ s.onmessage=e=>{
+  if(ws!==s)return;
+  try{
+   if(typeof e.data!=="string"||e.data.length>32768)throw Error("invalid frame");
+   const msg=JSON.parse(e.data),p=pending.get(msg.id);
+   if(!p)return;
+   pending.delete(msg.id);clearTimeout(p.timer);
+   if(msg.error)p.reject(Error("rejected"));else p.resolve(msg.result);
+  }catch(e){close();}
+ };
+ s.onerror=()=>{if(ws===s){close();notice("error");}};
+ s.onclose=()=>{if(ws===s)close();};
+ s.onopen=async()=>{
+  try{
+   await rpc("initialize",{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"jarvis-builtin",version:"0.1.0"}});
+   if(ws!==s)return;
+   s.send(JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"}));
+   const list=await rpc("tools/list");
+   if(ws!==s)return;
+   const names=list.tools.map(t=>t.name).sort().join(",");
+   if(names!=="echo,propose_device_action,read_device_action_result,read_request,reply_request")throw Error("unexpected server");
+   ready=true;notice("ready");
+  }catch(e){if(ws===s){close();notice("error");}}
+ };
+}
+let nativeAttempts=0;
+function connectNative(){
+ if(native||nativeAttempts>=12)return;
+ nativeAttempts++;
+ const retry=()=>{if(!native&&nativeAttempts<12)setTimeout(connectNative,500);};
+ try{
+  const p=browser.runtime.connectNative("jarvis_bridge");native=p;
+  p.onMessage.addListener(m=>{
+   if(native!==p)return;
+   if(m?.op==="visibility"){nativeVisible=m.visible===true;return;}
+   if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
+   else if(m?.op==="show_controls"&&nativeVisible){
+    browser.tabs.query({active:true}).then(tabs=>{
+     const eligible=tabs.filter(t=>Number.isInteger(t.id)&&validPath(t.url));
+     if(native!==p||!nativeVisible||eligible.length!==1){notice("select_chat");return;}
+     return browser.tabs.sendMessage(eligible[0].id,{op:"show_controls"},{frameId:0}).then(r=>{if(!r?.ok)notice("select_chat");});
+    }).catch(()=>notice("select_chat"));
+   }
+  });
+  p.onDisconnect.addListener(()=>{
+   if(native!==p)return;
+   close();native=null;nativeVisible=false;retry();
+  });
+ }catch(e){native=null;retry();}
+}
+connectNative();
+browser.runtime.onMessage.addListener(async(m,sender)=>{
+ const path=validPath(sender.url);
+ if(!path||sender.frameId!==0)return {ok:false};
+ if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id){close();return {ok:true};}
+ if(!ready||!nativeVisible||busy)return {ok:false};
+ if(performance.now()>=pairDeadline||bound&&(bound.until<=Date.now()||performance.now()>=bound.deadline)){close();return {ok:false};}
+ if(m?.op==="bind_session"){
+  if(bound||task&&task.path!==path)return {ok:false};
+  const kind=m.kind??"task";
+  if(!["task","secretary_review"].includes(kind))return {ok:false};
+  const remaining=Math.floor(pairDeadline-performance.now());
+  const duration=Math.min(remaining,kind==="secretary_review"?600000:86400000);
+  if(duration<=0){close();return {ok:false};}
+  bound={id:crypto.randomUUID(),path,kind,until:Date.now()+duration,deadline:performance.now()+duration};
+  return {ok:true,sessionId:bound.id,until:bound.until};
+ }
+ if(bound&&(path!==bound.path||m?.sessionId!==bound.id))return {ok:false};
+ const connection=ws;
+ busy=true;
+ try{
+  if(m?.op==="read"){
+   const q=await call("read_request",{});
+   if(ws!==connection||!ready||!nativeVisible||q.state!=="pending"||!/^[a-f0-9-]{36}$/.test(q.id)||typeof q.text!=="string"||!Number.isSafeInteger(q.expires_at_ms)||q.expires_at_ms<=Date.now())return {ok:false};
+   const kind=q.kind??"task";
+   if(kind!==(bound?.kind??"task")||!["task","secretary_review"].includes(kind))return {ok:false};
+   if(kind==="secretary_review"&&(!bound||q.expires_at_ms>Date.now()+60000))return {ok:false};
+   if(task&&task.id===q.id&&(task.path!==path||task.kind!==kind))return {ok:false};
+   if(!task||task.id!==q.id)task={id:q.id,path,kind,expires:q.expires_at_ms,action:null};
+   return {ok:true,id:q.id,text:q.text,kind,expires:q.expires_at_ms};
+  }
+  if(m?.op==="device_action"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.expires>Date.now()){
+   const allowed=["status","battery","storage","connection"];
+   if(!allowed.includes(m.action)||task.action&&task.action!==m.action)return {ok:false};
+   const current=task;
+   const proposal=await call("propose_device_action",{id:current.id,action:m.action});
+   if(ws!==connection||!nativeVisible||task!==current||proposal.id!==current.id||proposal.action!==m.action||!["awaiting_owner","already_proposed"].includes(proposal.state))return {ok:false};
+   current.action=m.action;
+   for(let i=0;i<16;i++){
+    if(ws!==connection||!ready||!nativeVisible||task!==current||current.expires<=Date.now())return {ok:false};
+    const result=await call("read_device_action_result",{id:current.id});
+    if(ws!==connection||!nativeVisible||task!==current||result.id!==current.id||result.action!==m.action)return {ok:false};
+    if(["completed","declined","failed"].includes(result.state)){
+     if(typeof result.text!=="string"||new TextEncoder().encode(result.text).length>2048)return {ok:false};
+     return {ok:true,id:current.id,action:m.action,state:result.state,text:result.text};
+    }
+    if(result.state!=="awaiting_owner")return {ok:false};
+    await new Promise(resolve=>setTimeout(resolve,300));
+   }
+   return {ok:true,id:current.id,action:m.action,state:"awaiting_owner",text:""};
+  }
+  if(m?.op==="reply"&&task&&task.path===path&&task.id===m.id&&task.expires>Date.now()&&typeof m.text==="string"&&m.text.trim()&&new TextEncoder().encode(m.text).length<=4096){
+   const current=task,r=await call("reply_request",{id:current.id,text:m.text});
+   if(ws!==connection||!nativeVisible||task!==current||r.state!=="reply_written"||r.id!==current.id)return {ok:false};
+   task=null;return {ok:true};
+  }
+  return {ok:false};
+ }catch(e){return {ok:false};}
+ finally{if(ws===connection)busy=false;}
+});

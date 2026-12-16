@@ -1,0 +1,511 @@
+package com.amin.v15.tunnelreview;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.BroadcastReceiver;
+import android.content.Context;
+import android.content.IntentFilter;
+import android.text.TextWatcher;
+import android.text.Editable;
+import android.content.pm.PackageManager;
+import android.os.Build;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.CancellationSignal;
+import android.os.SystemClock;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
+import android.app.KeyguardManager;
+import android.text.InputType;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognizerIntent;
+import android.speech.RecognitionListener;
+import java.util.ArrayList;
+import android.view.View;
+import android.widget.*;
+
+public final class MainActivity extends Activity {
+ private EditText id,key,utterance; private TextView status,voiceStatus,queueStatus; private CheckBox autoQueue,longTunnel;
+ private SpeechRecognizer recognizer;
+ private final OwnerAuthGate ownerGate=new OwnerAuthGate();
+ private final OwnerSession ownerSession=new OwnerSession();
+ private TextView sessionStatus,subscriptionStatus,actionStatus,probeStatus;
+ private RoundTripProbe.Challenge probe;
+ private Button approveAction,declineAction;
+ private boolean voiceOrigin=false,settingVoiceText=false,receiverRegistered=false;
+ private static final int PICK_LOCAL_FILE=74;
+ private final LocalReadGate localReadGate=new LocalReadGate();
+ private boolean filePickerPending=false;
+ private android.net.Uri pendingDigest;
+ private volatile boolean resumed=false;
+ private void cancelLocalRead(){localReadGate.cancel();filePickerPending=false;pendingDigest=null;}
+ private final BroadcastReceiver screenLock=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();destroyRecognizer();JarvisQueue.clear(getFilesDir());updateSessionStatus();}}};
+ private CancellationSignal authSignal;
+ private boolean foreground=false;
+ private Runnable authTimeout;
+ private final Handler h=new Handler(Looper.getMainLooper());
+ private final Runnable refresh=new Runnable(){public void run(){status.setText(TunnelService.state);refreshQueue();refreshAction();updateSessionStatus();updateSubscriptionStatus();h.postDelayed(this,800);}};
+ @Override public void onCreate(Bundle b){super.onCreate(b);
+  ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+  int p=(int)(16*getResources().getDisplayMetrics().density);l.setPadding(p,p,p,p);sc.addView(l);setContentView(sc);
+  TextView title=new TextView(this);title.setText("جارویس — بازوی مستقل اندروید");title.setTextSize(22);l.addView(title);
+  TextView info=new TextView(this);info.setText("نسخه جداگانه آزمایش اتصال رسمی MCP. گفتار محلی فارسی، تشخیص نوع درخواست و صف متن MCP. فرمان‌های محلی محدود برای وضعیت گوشی، تنظیمات و هش فایل انتخابی؛ بدون کنترل خودکار صفحه یا VPN؛ نصب‌کننده هوشمند مسیرهای رسمی نصب و ورود را راهنمایی می‌کند. اتصال ۱۰ دقیقه یا تا ۲۴ ساعت در اندروید ۱۴ و پایین‌تر با انتخاب مالک؛ مجوز فرمان نوشتاری همچنان ۱۰ دقیقه، با اعلان و دکمه توقف. شناسه و کلید مخصوص تونل جدید را فقط اینجا وارد کنید؛ در چت نفرستید. کلید ذخیره نمی‌شود.");l.addView(info);
+  Button guide=new Button(this);guide.setText("قابلیت‌ها و راهنمای استفاده");l.addView(guide);guide.setOnClickListener(v->startActivity(new Intent(this,CapabilityGuideActivity.class)));
+  Button manage=new Button(this);manage.setText("مدیریت برنامه‌های گوشی");l.addView(manage);manage.setOnClickListener(v->openPrivateCommand(AppManagerActivity.class,false,"مدیریت محلی برنامه‌های انتخابی"));
+  Button folders=new Button(this);folders.setText("بررسی پوشه و فایل‌های گوشی");l.addView(folders);folders.setOnClickListener(v->openPrivateCommand(FolderReviewActivity.class,false,"بررسی محلی پوشه انتخابی"));
+  Button share=new Button(this);share.setText("تحویل فایل یا عکس انتخابی به ChatGPT");l.addView(share);share.setOnClickListener(v->authorizeOwner("انتخاب و تحویل جداگانه فایل یا عکس",()->openPrivateReview(FileShareActivity.class,OwnerSession.TTL_MS)));
+  Button setup=new Button(this);setup.setText("نصب‌کننده هوشمند — بررسی و تکمیل پیش‌نیازها");l.addView(setup);setup.setOnClickListener(v->startActivity(new Intent(this,SmartSetupActivity.class)));
+  id=new EditText(this);id.setSingleLine(true);id.setHint("Tunnel ID");id.setSaveEnabled(false);id.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);l.addView(id);
+  key=new EditText(this);key.setSingleLine(true);key.setHint("Runtime key (private)");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setSaveEnabled(false);key.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);l.addView(key);
+  longTunnel=new CheckBox(this);longTunnel.setText("ارتباط تا ۲۴ ساعت (پل محلی با قفل یا خروج کامل قطع می‌شود)");longTunnel.setEnabled(Build.VERSION.SDK_INT<35);l.addView(longTunnel);
+  Button start=new Button(this);start.setText("شروع نشست آزمایشی");l.addView(start);start.setOnClickListener(v->confirmStart());
+  Button localBridge=new Button(this);localBridge.setText("شروع پل محلی مشابه V15 — بدون کلید OpenAI");l.addView(localBridge);localBridge.setOnClickListener(v->confirmLocalBridge());
+  Button stop=new Button(this);stop.setText("قطع کامل تونل");l.addView(stop);stop.setOnClickListener(v->{stopTunnel();});
+  status=new TextView(this);status.setTextIsSelectable(true);l.addView(status);
+  Button testConnection=new Button(this);testConnection.setText("آزمون رفت‌وبرگشت واقعی اتصال");l.addView(testConnection);
+  testConnection.setOnClickListener(v->runOrdinary("آزمون اتصال با کد تصادفی؛ بدون ارسال اطلاعات خصوصی",false,this::startProbe));
+  probeStatus=new TextView(this);probeStatus.setText("آزمون رفت‌وبرگشت هنوز انجام نشده است.");l.addView(probeStatus);
+  Button testSecretary=new Button(this);testSecretary.setText("آزمون اتصال منشی به ChatGPT — متن فرضی");l.addView(testSecretary);
+  testSecretary.setOnClickListener(v->runOrdinary("آزمون منشی با متن فرضی؛ بدون تماس و داده شخصی",false,this::startSecretaryProbe));
+  sessionStatus=new TextView(this);l.addView(sessionStatus);
+  Button grant=new Button(this);grant.setText("فعال‌سازی نشست مالک (۱۰ دقیقه)");l.addView(grant);
+  grant.setOnClickListener(v->authorizeOwner("فعال‌سازی نشست نوشتاری مالک؛ حداکثر ۱۰ دقیقه",this::grantOwnerSession));
+  Button revoke=new Button(this);revoke.setText("پایان مجوز مالک و لغو درخواست");l.addView(revoke);
+  revoke.setOnClickListener(v->{TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();JarvisQueue.clear(getFilesDir());updateSessionStatus();refreshQueue();});
+  updateSessionStatus();
+  TextView voiceInfo=new TextView(this);voiceInfo.setText("پس از یک تأیید زیست‌سنجی، دستورهای نوشتاری عادی در نشست حداکثر ۱۰ دقیقه‌ای بدون تأیید تکراری ثبت می‌شوند. تا تکمیل تشخیص صدای مالک، هر فرمان گفتاری به تأیید هویت نیاز دارد. فایل و عکس فقط از بخش انتخاب و تحویل جداگانه به برنامه رسمی ChatGPT آماده می‌شوند؛ ارسال خودکار وجود ندارد. میکروفون فقط با زدن دکمه و در همین صفحه روشن می‌شود. بگویید «جارویس، بیا صحبت کنیم» یا «جارویس، پروژه رادار را بررسی کن». تشخیص گفتار فقط روی دستگاه، اگر فارسی پشتیبانی شود. صف MCP پیام جدید چت را به خودی خود شروع نمی‌کند.");l.addView(voiceInfo);
+  Button enrollment=new Button(this);enrollment.setText("ثبت امن صدای مالک (۵ نمونه)");l.addView(enrollment);
+  enrollment.setOnClickListener(v->prepareEnrollment());
+  Button listen=new Button(this);listen.setText("گوش کن، جارویس (محلی)");l.addView(listen);listen.setOnClickListener(v->listen());
+  utterance=new EditText(this);utterance.setHint("گفتار تشخیص داده‌شده یا متن با نام جارویس");utterance.setSaveEnabled(false);l.addView(utterance);
+  utterance.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){} public void onTextChanged(CharSequence s,int start,int before,int count){if(!settingVoiceText&&s.length()==0)voiceOrigin=false;} public void afterTextChanged(Editable e){}});
+  voiceStatus=new TextView(this);l.addView(voiceStatus);
+  autoQueue=new CheckBox(this);autoQueue.setText("پردازش مستقیم فرمان صوتی (با احراز هویت)");autoQueue.setChecked(true);l.addView(autoQueue);
+  TextView localHelp=new TextView(this);localHelp.setText("فرمان‌های مستقل از اینترنت: جارویس، وضعیت گوشی / شارژ باتری / فضای خالی گوشی / تنظیمات وای فای را باز کن / تنظیمات جارویس را باز کن / اتصال اینترنت را بررسی کن / هش فایل را بررسی کن. نتیجه فقط روی گوشی نمایش داده می‌شود.");l.addView(localHelp);
+  Button route=new Button(this);route.setText("اجرای دستور جارویس");l.addView(route);route.setOnClickListener(v->route(false));
+  Button submit=new Button(this);submit.setText("ارسال دستور متنی");l.addView(submit);submit.setOnClickListener(v->confirmTask());
+  Button talk=new Button(this);talk.setText("باز کردن برنامه رسمی ChatGPT برای گفتگو");l.addView(talk);talk.setOnClickListener(v->runOrdinary("باز کردن ChatGPT",false,this::openChatGPT));
+  Button optionalApi=new Button(this);optionalApi.setText("دستیار متنی مستقل API — مسیر اختیاری");l.addView(optionalApi);
+  optionalApi.setOnClickListener(v->authorizeOwner("ورود به مسیر اختیاری و جداگانه API",()->openPrivateReview(ApiAssistantActivity.class,OwnerSession.TTL_MS)));
+  Button secretary=new Button(this);secretary.setText("منشی تلفنی — آرشیو محلی");l.addView(secretary);
+  secretary.setOnClickListener(v->openPrivateCommand(SecretaryActivity.class,false,"باز کردن آرشیو خصوصی منشی"));
+  Button messenger=new Button(this);messenger.setText("بله و روبیکا — اتصال مستقیم ربات‌ها");l.addView(messenger);
+  messenger.setOnClickListener(v->authorizeOwner("مدیریت خصوصی ارتباط با پیام‌رسان‌ها",()->MessengerActivity.open(this)));
+  Button ledger=new Button(this);ledger.setText("دفتر مشتریان و سفارش‌ها — مستقل از اتصال پیام‌رسان");l.addView(ledger);
+  ledger.setOnClickListener(v->authorizeOwner("باز کردن دفتر خصوصی مشتریان",()->MerchantActivity.open(this)));
+  subscriptionStatus=new TextView(this);l.addView(subscriptionStatus);
+  Button importSubscription=new Button(this);importSubscription.setText("فعال‌سازی یا تمدید اشتراک با مجوز امضاشده");l.addView(importSubscription);
+  importSubscription.setOnClickListener(v->runOrdinary("ثبت مجوز اشتراک",false,this::showSubscriptionImport));
+  Button notificationPermission=new Button(this);notificationPermission.setText("اجازه اعلان پایان اشتراک");l.addView(notificationPermission);
+  notificationPermission.setOnClickListener(v->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},15);else{SubscriptionNotice.check(this);updateSubscriptionStatus();}});
+  queueStatus=new TextView(this);queueStatus.setTextIsSelectable(true);l.addView(queueStatus);
+  actionStatus=new TextView(this);l.addView(actionStatus);
+  approveAction=new Button(this);approveAction.setText("تأیید اجرای فرمان مشخص و ارسال همین نتیجه");l.addView(approveAction);approveAction.setOnClickListener(v->reviewDeviceAction(true));
+  declineAction=new Button(this);declineAction.setText("رد درخواست اجرای گوشی");l.addView(declineAction);declineAction.setOnClickListener(v->reviewDeviceAction(false));
+  refreshAction();
+  Button clear=new Button(this);clear.setText("لغو درخواست متنی و پاک کردن پاسخ");l.addView(clear);clear.setOnClickListener(v->{cancelOwnerAuth();JarvisQueue.clear(getFilesDir());refreshQueue();});
+  IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);if(Build.VERSION.SDK_INT>=33)registerReceiver(screenLock,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenLock,filter);receiverRegistered=true;
+ }
+ private void updateSubscriptionStatus(){
+  if(subscriptionStatus==null)return;
+  SubscriptionWindow w=SubscriptionNotice.current(this);
+  long now=System.currentTimeMillis();
+  if(w==null){subscriptionStatus.setText("اشتراک تجاری فعال نشده؛ نسخه آزمایشی، بدون مجوز پرداخت معتبر.");return;}
+  if(w.expired(now)){subscriptionStatus.setText("اعتبار اشتراک پایان یافته است — برای تمدید اقدام کنید.");return;}
+  if(!w.active(now)){subscriptionStatus.setText("اعتبار اشتراک هنوز آغاز نشده است.");return;}
+  subscriptionStatus.setText("روزهای باقی‌مانده اشتراک: "+w.daysLeft(now)+"\nتاریخ پایان: "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(w.expires)));
+ }
+ private void showSubscriptionImport(){
+  EditText token=new EditText(this);token.setHint("مجوز امضاشده از صادرکننده");token.setSaveEnabled(false);
+  new AlertDialog.Builder(this).setTitle("ثبت مجوز اشتراک").setView(token).setPositiveButton("ثبت",(d,w)->{
+   boolean accepted=SubscriptionNotice.importSigned(this,token.getText().toString());
+   voiceStatus.setText(accepted?"مجوز معتبر ثبت شد.":"مجوز رد شد یا کلید رسمی صادرکننده هنوز تنظیم نشده است.");
+   updateSubscriptionStatus();
+  }).setNegativeButton("لغو",null).show();
+ }
+ @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+  super.onRequestPermissionsResult(code,permissions,results);
+  if(code==15){SubscriptionNotice.check(this);updateSubscriptionStatus();}
+  if(code==71&&voiceStatus!=null)voiceStatus.setText(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED?"مجوز میکروفون داده شد؛ دوباره ثبت امن صدای مالک را بزنید و اثر انگشت را تأیید کنید.":"مجوز میکروفون رد شد؛ ثبت صدا انجام نمی‌شود.");
+ }
+ private void prepareEnrollment(){
+  cancelOwnerAuth();destroyRecognizer();
+  if(!foreground||!deviceUnlocked())return;
+  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+   requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},71);return;
+  }
+  authorizeOwner("ثبت یا حذف نمونه صدای مالک",()->VoiceEnrollmentActivity.open(this));
+ }
+ private void confirmLocalBridge(){
+  if(!foreground||!deviceUnlocked()||TunnelService.active)return;
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);return;}
+  final int localMinutes=TunnelLifetime.minutes(Build.VERSION.SDK_INT,longTunnel.isChecked());
+  new AlertDialog.Builder(this).setTitle("مجوز یکپارچه پل محلی جارویس").setMessage("فقط مرورگر سازگار و افزونه مورد اعتماد مالک روی همین گوشی؛ بدون شبکه عمومی، بدون کلید OpenAI. مدت ارتباط "+localMinutes+" دقیقه است و با خاموش شدن صفحه یا توقف دستی قطع می‌شود. با همین تأیید، برای وظیفه ثبت‌شده، وضعیت گوشی، باتری، فضای آزاد و وضعیت عمومی اتصال بدون تأیید تکراری خوانده و به همان نشست تحویل داده می‌شود. هیچ مجوز تازه‌ای برای فایل، حساب، دوربین، میکروفون یا کنترل گوشی اعطا نمی‌شود.").setNegativeButton("لغو",null).setPositiveButton("تأیید و ایجاد کد اتصال",(d,w)->authorizeOwner("فعال کردن پل محلی گوشی",()->{
+   if(!foreground||!deviceUnlocked()||TunnelService.active)return;
+   byte[] random=new byte[32];new java.security.SecureRandom().nextBytes(random);
+   StringBuilder buf=new StringBuilder();for(byte x:random)buf.append(String.format(java.util.Locale.ROOT,"%02x",x&255));java.util.Arrays.fill(random,(byte)0);
+   String token=buf.toString();
+   Intent i=new Intent(this,TunnelService.class).putExtra("id","").putExtra("key",token).putExtra("mode","local_ws").putExtra("minutes",localMinutes).putExtra("ordinary_diagnostics",true);
+   try{
+    startForegroundService(i);grantOwnerSession();
+    final String address="ws://127.0.0.1:18765/?token="+token;
+    AlertDialog dialog=new AlertDialog.Builder(this)
+      .setTitle("نشانی خصوصی اتصال افزونه")
+      .setMessage("روی کپی نشانی بزنید و فقط در مرورگر مورد اعتماد جارویس روی همین گوشی جای‌گذاری کنید. نشانی را در چت نفرستید. کد با پایان نشست نامعتبر می‌شود.\n"+address)
+      .setNegativeButton("بستن",null)
+      .setPositiveButton("کپی نشانی",null).create();
+    dialog.setOnShowListener(unused->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+     if(!foreground||!deviceUnlocked()||!TunnelService.active){Toast.makeText(this,"نشست فعال نیست؛ دوباره پل را شروع کنید.",Toast.LENGTH_SHORT).show();return;}
+     try{
+      android.content.ClipboardManager clipboard=(android.content.ClipboardManager)getSystemService(Context.CLIPBOARD_SERVICE);
+      if(clipboard==null)throw new IllegalStateException("clipboard unavailable");
+      android.content.ClipData clip=android.content.ClipData.newPlainText("Jarvis local session",address);
+      if(Build.VERSION.SDK_INT>=24){
+       android.os.PersistableBundle extras=new android.os.PersistableBundle();
+       extras.putBoolean("android.content.extra.IS_SENSITIVE",true);
+       clip.getDescription().setExtras(extras);
+      }
+      clipboard.setPrimaryClip(clip);
+      Toast.makeText(this,"نشانی کپی شد؛ در مرورگر جارویس جای‌گذاری کنید.",Toast.LENGTH_LONG).show();
+      dialog.dismiss();
+     }catch(RuntimeException ex){Toast.makeText(this,"کپی نشانی ناموفق بود؛ دوباره امتحان کنید.",Toast.LENGTH_SHORT).show();}
+    }));
+    if(dialog.getWindow()!=null)dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+    dialog.show();
+   }catch(Exception e){ownerSession.revoke();updateSessionStatus();stopService(new Intent(this,TunnelService.class));voiceStatus.setText("شروع پل محلی ناموفق بود.");}
+  })).show();
+ }
+ private void confirmStart(){
+  if(TunnelService.active){voiceStatus.setText("تونل فعال است؛ ابتدا آن را قطع کنید.");return;}
+  final int minutes=TunnelLifetime.minutes(Build.VERSION.SDK_INT,longTunnel.isChecked());
+  if(!id.getText().toString().trim().matches("tunnel_(?:[a-z0-9]{4}_|_)?[a-z0-9]{32}")||key.length()<10||key.length()>512){status.setText("شناسه یا کلید نامعتبر");return;}
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);return;}
+  final String approvedId=id.getText().toString().trim(), approvedKey=key.getText().toString();
+  new AlertDialog.Builder(this).setTitle("اجازه شروع تونل آزمایشی؟").setMessage("ابزار echo و خواندن/پاسخ به متن تأییدشده روی تونل جدید؛ اتصال حداکثر "+minutes+" دقیقه فعال و قابل توقف است. فقط اگر حالت ۲۴ ساعته را انتخاب کرده باشی، بستن صفحه لزوماً تونل را قطع نمی‌کند؛ توقف از اعلان ممکن است و فرمان‌های قبلی لغو می‌شوند. مجوز اجرای فرمان طولانی نمی‌شود. کلید به سرویس رسمی OpenAI ارسال می‌شود. تأیید اثر انگشت لازم است.").setPositiveButton("شروع",(d,w)->authorizeOwner("شروع تونل جدید",()->{
+   if(!approvedId.equals(id.getText().toString().trim())||!approvedKey.equals(key.getText().toString())){voiceStatus.setText("تنظیمات تغییر کرده است؛ دوباره تأیید کنید.");return;}
+   Intent i=new Intent(this,TunnelService.class).putExtra("id",approvedId).putExtra("key",approvedKey).putExtra("minutes",minutes);
+   key.setText("");try{startForegroundService(i);grantOwnerSession();}catch(Exception e){ownerSession.revoke();updateSessionStatus();voiceStatus.setText("شروع سرویس ناموفق");}
+  })).setNegativeButton("لغو",null).show();
+ }
+ private void stopTunnel(){TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();updateSessionStatus();key.setText("");destroyRecognizer();JarvisQueue.clear(getFilesDir());stopService(new Intent(this,TunnelService.class));}
+ private void refreshAction(){
+  if(actionStatus==null||approveAction==null||declineAction==null)return;
+  DeviceActionBridge.Proposal p=TunnelService.isReady()&&deviceUnlocked()?DeviceActionBridge.current(getFilesDir()):null;
+  actionStatus.setText(p==null?"درخواست اجرایی مجاز از ChatGPT در انتظار نیست.":"درخواست ChatGPT برای همان وظیفه تأییدشده: "+DeviceActionBridge.label(p.action())+(TunnelService.ordinaryDiagnosticsEnabled()?"\nاین فرمان فقط‌خواندنی در مجوز نشست محلی قرار دارد؛ تأیید مجدد لازم نیست.":"\nنتیجه فقط با تأیید تو به همان نشست ارسال می‌شود."));
+  approveAction.setEnabled(p!=null);declineAction.setEnabled(p!=null);
+ }
+ private void reviewDeviceAction(boolean approve){
+  if(!foreground||!deviceUnlocked()||!TunnelService.isReady())return;
+  final DeviceActionBridge.Proposal p=DeviceActionBridge.current(getFilesDir());
+  if(p==null){refreshAction();return;}
+  if(!approve){finishDeviceAction(p,false);return;}
+  runOrdinary("اجرای همین فرمان فقط‌خواندنی و ارسال نتیجه",false,()->finishDeviceAction(p,true));
+ }
+ private void finishDeviceAction(DeviceActionBridge.Proposal p,boolean approve){
+  if(!foreground||!deviceUnlocked()||!TunnelService.isReady()||!p.equals(DeviceActionBridge.current(getFilesDir())))return;
+  String state="declined",result="";
+  if(approve){
+   try{
+    switch(p.action()){
+     case "status":result=PhoneActions.status(this);break;
+     case "battery":result=PhoneActions.battery(this);break;
+     case "storage":result=PhoneActions.storage(this);break;
+     case "connection":result=PhoneActions.connection(this);break;
+     default:return;
+    }
+    state="completed";
+   }catch(Exception e){state="failed";result="عملیات محلی ناموفق بود.";}
+  }
+  try{
+   if(DeviceActionBridge.complete(getFilesDir(),p,state,result))voiceStatus.setText(approve?"نتیجه محلی ثبت شد؛ ChatGPT باید آن را از MCP دریافت کند.\n"+result:"درخواست رد شد.");
+   else voiceStatus.setText("درخواست منقضی یا لغو شد؛ نتیجه ارسال نشد.");
+  }catch(Exception e){voiceStatus.setText("ثبت نتیجه تأیید نشد.");}
+  refreshAction();
+ }
+ private void startSecretaryProbe(){
+  if(!foreground||!deviceUnlocked()||!TunnelService.ordinaryDiagnosticsEnabled()){voiceStatus.setText("ابتدا نشست پل محلی V15 را فعال کن.");return;}
+  try{
+   JarvisQueue.publishSecretaryReview(getFilesDir());
+   voiceStatus.setText("متن فرضی منشی در صف ۶۰ ثانیه‌ای ثبت شد؛ نشست مستقل آزمون منشی را در مرورگر جارویس باز کن. هنوز تماس واقعی یا پاسخ ChatGPT تأیید نشده است.");
+   refreshQueue();
+  }catch(Exception e){voiceStatus.setText("ثبت آزمون منشی انجام نشد؛ صف قبلی یا وضعیت تونل را بررسی کن.");}
+ }
+ private void startProbe(){
+  if(!foreground||!deviceUnlocked()||!TunnelService.isReady()){voiceStatus.setText("تونل باید فعال باشد؛ آزمون انجام نشد.");return;}
+  if(probe!=null&&JarvisQueue.current(getFilesDir())!=null&&JarvisQueue.reply(getFilesDir(),JarvisQueue.current(getFilesDir()))==null){voiceStatus.setText("درخواست قبلی هنوز منتظر پاسخ است.");return;}
+  try{
+   String nonce=RoundTripProbe.nonce();
+   String task=JarvisQueue.publish(getFilesDir(),RoundTripProbe.message(nonce));
+   org.json.JSONObject q=JarvisQueue.current(getFilesDir());
+   if(q==null||!task.equals(q.optString("id")))throw new IllegalStateException("no current probe");
+   probe=new RoundTripProbe.Challenge(task,nonce,q.optLong("expires_at_ms"));
+   voiceStatus.setText("کد تصادفی در صف ثبت شد. در ChatGPT مجاز، ابزار read_request و سپس reply_request را برای همین وظیفه فراخوانی کن. هیچ اطلاعات خصوصی لازم نیست.");
+   refreshQueue();
+  }catch(Exception e){voiceStatus.setText("آزمون ثبت نشد؛ صف قبلی یا وضعیت تونل را بررسی کن.");}
+ }
+ private void updateProbe(){
+  if(probeStatus==null)return;
+  org.json.JSONObject q=JarvisQueue.current(getFilesDir()),r=JarvisQueue.reply(getFilesDir(),q);
+  RoundTripProbe.State state=RoundTripProbe.evaluate(probe,TunnelService.isReady(),System.currentTimeMillis(),q==null?null:q.optString("id"),r==null?null:r.optString("id"),r==null?null:r.optString("text"));
+  switch(state){
+   case NONE:probeStatus.setText("آزمون رفت‌وبرگشت هنوز انجام نشده است.");break;
+   case WAITING:probeStatus.setText("آزمون در انتظار دریافت همان کد تصادفی از ابزار پاسخ است.");break;
+   case MATCHED:probeStatus.setText("کد صحیح در همان وظیفه دریافت شد. برای پذیرش واقعی، پاسخ را با گفتگوی ChatGPT و گوشی مستقل تطبیق بده.");break;
+   case WRONG_REPLY:probeStatus.setText("پاسخ رسید اما کد صحیح نیست؛ آزمون مردود.");break;
+   case INVALID:probeStatus.setText("آزمون منقضی یا لغو شد؛ اتصال فعلی تأیید نشده است.");break;
+  }
+ }
+ private void refreshQueue(){
+  updateProbe();
+  if(!TunnelService.isReady()){queueStatus.setText("تونل آماده نیست؛ هیچ درخواست متنی در دسترس نیست.");return;}
+  org.json.JSONObject q=JarvisQueue.current(getFilesDir());
+  if(q==null){queueStatus.setText("صف خالی یا منقضی؛ تونل آماده گزارش شده است.");return;}
+  org.json.JSONObject r=JarvisQueue.reply(getFilesDir(),q);
+  queueStatus.setText("شناسه: "+q.optString("id")+"\nدرخواست: "+q.optString("text")+(r==null?"\nمنتظر فراخوانی read_request از ChatGPT؛ هنوز ارسال به گفتگو تأیید نشده.":"\nپاسخ دریافت‌شده:\n"+r.optString("text")));
+ }
+ private void publish(String text){
+  if(!TunnelService.isReady()){voiceStatus.setText("ابتدا تونل واقعی باید آماده شود؛ درخواست ارسال نشد.");return;}
+  try{JarvisQueue.publish(getFilesDir(),text);voiceStatus.setText("در صف خصوصی ثبت شد؛ این به معنی ارسال یا اجرای کار نیست.");refreshQueue();}
+  catch(Exception e){voiceStatus.setText("درخواست ثبت نشد؛ شاید درخواست قبلی هنوز در انتظار باشد.");}
+ }
+ private void confirmTask(){
+  JarvisIntent.Decision d=JarvisIntent.classify(utterance.getText().toString());
+  if(d.kind()!=JarvisIntent.Kind.TASK){voiceStatus.setText("متن باید فرمان مشخص با نام جارویس باشد.");return;}
+  // Explicit Send, unlike the local Execute button, sends these four
+  // read-only requests to the owner-bound bridge so ChatGPT can use the
+  // result. Other local/private operations keep their original gates.
+  LocalCommand.Action local=LocalCommand.parse(d.text());
+  if(local==LocalCommand.Action.STATUS||local==LocalCommand.Action.BATTERY||
+     local==LocalCommand.Action.STORAGE||local==LocalCommand.Action.CONNECTION){
+   if(!TunnelService.isReady()||!TunnelService.hasLocalPeer()){
+    voiceStatus.setText("مرورگر هنوز به پل محلی متصل نیست؛ برای اجرای مستقل از دکمه اجرای دستور جارویس استفاده کنید.");return;
+   }
+   final String exact=d.text();
+   if(!voiceOrigin&&foreground&&deviceUnlocked()&&TunnelService.ordinaryDiagnosticsEnabled()){publish(exact);return;}
+   runOrdinary("ارسال درخواست فقط‌خواندنی به گفتگوی مجاز",voiceOrigin,()->publish(exact));return;
+  }
+  authorizeTask(d.text(),voiceOrigin);
+ }
+ private void openChatGPT(){
+  destroyRecognizer();
+  Intent i=getPackageManager().getLaunchIntentForPackage("com.openai.chatgpt");
+  if(i==null){voiceStatus.setText("برنامه رسمی ChatGPT یافت نشد.");return;}
+  voiceStatus.setText("برنامه باز می‌شود؛ شروع Voice به تنظیمات یا اقدام داخل ChatGPT وابسته است.");
+  try{startActivity(i);}catch(Exception e){voiceStatus.setText("بازکردن برنامه ناموفق بود.");}
+ }
+ private void route(boolean speech){
+  JarvisIntent.Decision d=JarvisIntent.classify(utterance.getText().toString());
+  switch(d.kind()){
+   case STOP:stopTunnel();voiceStatus.setText("درخواست قطع اجرا شد.");break;
+   case TALK:runOrdinary("شروع گفتگو با ChatGPT",speech||voiceOrigin,this::openChatGPT);break;
+   case TASK:if(!speech||autoQueue.isChecked())authorizeTask(d.text(),speech||voiceOrigin);else voiceStatus.setText("فرمان اجرایی تشخیص داده شد؛ دکمه ارسال را بزنید.");break;
+   case BLOCKED:voiceStatus.setText("فرمان حساس یا خارج از محدوده رد شد.");break;
+   case NEED_COMMAND:voiceStatus.setText("نام جارویس شنیده شد؛ فرمان کامل را بگویید.");break;
+   case AMBIGUOUS:voiceStatus.setText("نوع درخواست روشن نیست؛ گفت‌وگو یا فرمان مشخص را انتخاب کن.");break;
+   default:voiceStatus.setText("نام جارویس در ابتدای گفتار تشخیص داده نشد.");
+  }
+ }
+ private void listen(){
+  cancelOwnerAuth();
+  if(!resumed||!deviceUnlocked())return;
+  if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){voiceStatus.setText("تشخیص گفتار محلی در این گوشی در دسترس نیست؛ از ورودی متن استفاده کنید. ضبط ابری انجام نمی‌شود.");return;}
+  if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},2);return;}
+  destroyRecognizer();
+  try{
+   recognizer=SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+   final SpeechRecognizer current=recognizer;
+   current.setRecognitionListener(new RecognitionListener(){
+    private boolean valid(){return recognizer==current&&resumed&&deviceUnlocked()&&!isFinishing()&&!isDestroyed();}
+    public void onReadyForSpeech(Bundle p){if(valid())voiceStatus.setText("در حال گوش دادن محلی؛ نام جارویس و درخواست را بگویید.");}
+    public void onBeginningOfSpeech(){} public void onRmsChanged(float v){} public void onBufferReceived(byte[] b){}
+    public void onEndOfSpeech(){} public void onPartialResults(Bundle b){} public void onEvent(int t,Bundle b){}
+    public void onError(int e){if(!valid())return;voiceStatus.setText("تشخیص محلی ناموفق: "+e+"؛ مدل فارسی ممکن است در دسترس نباشد.");destroyRecognizer();}
+    public void onResults(Bundle b){
+     if(!valid())return;
+     ArrayList<String> r=b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+     destroyRecognizer();
+     if(r!=null&&!r.isEmpty()&&r.get(0)!=null){settingVoiceText=true;try{utterance.setText(r.get(0));voiceOrigin=true;}finally{settingVoiceText=false;}route(true);}
+     else voiceStatus.setText("گفتار مشخص نشد.");
+    }
+   });
+   Intent i=PersianSpeechSetup.request();
+   recognizer.startListening(i);
+  }catch(Exception e){destroyRecognizer();voiceStatus.setText("موتور محلی گفتار قابل اجرا نبود.");}
+ }
+ private void destroyRecognizer(){if(recognizer!=null){SpeechRecognizer old=recognizer;recognizer=null;try{old.destroy();}catch(RuntimeException ignored){}}}
+ private void authorizeTask(String text,boolean fromVoice){
+  LocalCommand.Action local=LocalCommand.parse(text);
+  if(local!=LocalCommand.Action.NONE){
+   // A local command can open an owner-scoped screen, but never chooses a
+   // file, launches another app, answers a call or releases data by itself.
+   switch(local){
+    case MANAGE_APPS:openPrivateCommand(AppManagerActivity.class,fromVoice,"مدیریت محلی برنامه‌های انتخابی");return;
+    case REVIEW_FOLDER:openPrivateCommand(FolderReviewActivity.class,fromVoice,"بررسی محلی پوشه انتخابی");return;
+    case SECRETARY:openPrivateCommand(SecretaryActivity.class,fromVoice,"باز کردن آرشیو خصوصی منشی");return;
+    case SHARE_FILE:
+     authorizeOwner("انتخاب و تحویل جداگانه فایل یا عکس",()->openPrivateReview(FileShareActivity.class,OwnerSession.TTL_MS));return;
+    default:runOrdinary("اجرای فرمان محلی مشخص",fromVoice,()->runLocal(local,fromVoice));return;
+   }
+  }
+  if(!TunnelService.isReady()){voiceStatus.setText("تونل آماده نیست؛ فرمان اجرا نشد.");return;}
+  final String exact=text;
+  runOrdinary("ثبت همین دستور در صف جارویس",fromVoice,()->publish(exact));
+ }
+ private void runLocal(LocalCommand.Action action,boolean fromVoice){
+  if(!foreground||!deviceUnlocked())return;
+  try{
+   switch(action){
+    case STATUS:voiceStatus.setText(PhoneActions.status(this));break;
+    case BATTERY:voiceStatus.setText(PhoneActions.battery(this));break;
+    case STORAGE:voiceStatus.setText(PhoneActions.storage(this));break;
+    case CONNECTION:voiceStatus.setText(PhoneActions.connection(this));break;
+    case WIFI_SETTINGS:case APP_SETTINGS:voiceStatus.setText(PhoneActions.openSettings(this,action));break;
+    case PICK_FILE:
+     if(filePickerPending){voiceStatus.setText("انتخاب فایل در انتظار است.");return;}
+     long now=SystemClock.elapsedRealtime();
+     if(!localReadGate.begin(now,fromVoice?OwnerSession.TTL_MS:ownerSession.remaining(now))){voiceStatus.setText("مجوز خواندن فایل منقضی شده است.");return;}
+     pendingDigest=null;
+     Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+     filePickerPending=true;
+     try{startActivityForResult(i,PICK_LOCAL_FILE);}
+     catch(Exception e){cancelLocalRead();throw e;}
+     voiceStatus.setText("یک فایل را خودت انتخاب کن؛ فقط هش و حجم محلی، بدون ارسال.");break;
+    default:voiceStatus.setText("فرمان محلی ناشناخته است.");
+   }
+  }catch(Exception e){voiceStatus.setText("عملیات محلی ناموفق بود؛ موفقیت تأیید نشد.");}
+ }
+ @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+  super.onActivityResult(requestCode,resultCode,data);
+  if(requestCode!=PICK_LOCAL_FILE)return;
+  boolean pending=filePickerPending;filePickerPending=false;
+  if(!pending||!localReadGate.awaiting(SystemClock.elapsedRealtime())||resultCode!=RESULT_OK||data==null||data.getData()==null||!deviceUnlocked()){cancelLocalRead();return;}
+  final android.net.Uri selected=data.getData();
+  if(!"content".equals(selected.getScheme())||!android.provider.DocumentsContract.isDocumentUri(this,selected)||(data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0){cancelLocalRead();voiceStatus.setText("مجوز خواندن فایل تأیید نشد.");return;}
+  pendingDigest=selected;
+  if(resumed)consumeDigest();
+ }
+ private void consumeDigest(){
+  final android.net.Uri selected=pendingDigest;pendingDigest=null;
+  if(selected==null)return;
+  if(!resumed||!deviceUnlocked()){cancelLocalRead();return;}
+  final long ticket=localReadGate.consume(SystemClock.elapsedRealtime());
+  if(ticket<0){voiceStatus.setText("مهلت بررسی فایل پایان یافت.");return;}
+  voiceStatus.setText("در حال بررسی فایل انتخابی (حداکثر ۱۶ مگابایت)...");
+  new Thread(()->{
+   String output;
+   try{
+    if(!readAllowed(ticket))throw new java.io.InterruptedIOException("cancelled");
+    try(java.io.InputStream in=getContentResolver().openInputStream(selected)){
+     LocalFileDigest.Result result=LocalFileDigest.calculate(in,LocalFileDigest.LIMIT,()->!readAllowed(ticket));
+     output="حجم خوانده شده: "+result.bytes()+" بایت\nSHA-256: "+result.sha256();
+    }
+   }catch(Exception e){output="خواندن فایل لغو شد، ناموفق بود یا حجم آن بیشتر از ۱۶ مگابایت است.";}
+   final String exact=output;
+   h.post(()->{
+    try{if(readAllowed(ticket)&&!isFinishing()&&!isDestroyed())voiceStatus.setText(exact);}
+    finally{localReadGate.finish(ticket);}
+   });
+  },"jarvis-local-file-digest").start();
+ }
+ private boolean readAllowed(long ticket){return resumed&&localReadGate.allows(ticket,SystemClock.elapsedRealtime())&&deviceUnlocked();}
+ private boolean deviceUnlocked(){
+  KeyguardManager km=getSystemService(KeyguardManager.class);
+  return km!=null&&!km.isDeviceLocked()&&!km.isKeyguardLocked();
+ }
+ private void grantOwnerSession(){
+  if(!foreground||!deviceUnlocked())return;
+  ownerSession.grant(SystemClock.elapsedRealtime());updateSessionStatus();
+  voiceStatus.setText("نشست نوشتاری فعال است؛ دستور عادی دیگر تأیید تکراری نمی‌خواهد.");
+ }
+ private void updateSessionStatus(){
+  if(sessionStatus==null)return;
+  if(!deviceUnlocked()){ownerSession.revoke();ProtectedReviewActivity.revokeAll();}
+  long left=ownerSession.remaining(SystemClock.elapsedRealtime());
+  sessionStatus.setText(left>0?"نشست نوشتاری مالک فعال؛ "+((left+999)/1000)+" ثانیه مانده. قفل گوشی، پایان زمان یا لغو، مجوز را قطع می‌کند.":"نشست نوشتاری غیرفعال؛ برای آغاز یک بار احراز هویت کنید.");
+ }
+ private void openPrivateCommand(Class<? extends ProtectedReviewActivity> screen,boolean fromVoice,String reason){
+  if(fromVoice){
+   // Do not turn a voice-originated request into a reusable typed grant.
+   authorizeOwner(reason,()->openPrivateReview(screen,OwnerSession.TTL_MS));
+  }else runOrdinary(reason,false,()->openPrivateReview(screen,ownerSession.remaining(SystemClock.elapsedRealtime())));
+ }
+ private void openPrivateReview(Class<? extends ProtectedReviewActivity> screen,long remaining){
+  if(!foreground||!deviceUnlocked()||remaining<=0){voiceStatus.setText("مهلت دسترسی خصوصی پایان یافته است.");return;}
+  try{startActivity(ProtectedReviewActivity.permittedIntent(this,screen,remaining));}
+  catch(RuntimeException e){ProtectedReviewActivity.revokeAll();voiceStatus.setText("باز کردن صفحه خصوصی ناموفق بود.");}
+ }
+ private void runOrdinary(String reason,boolean fromVoice,Runnable action){
+  if(ownerSession.allowsTyped(SystemClock.elapsedRealtime(),deviceUnlocked(),foreground,fromVoice)){
+   action.run();return;
+  }
+  if(fromVoice){
+   voiceStatus.setText("هویت صدای گوینده هنوز تأییدشدنی نیست؛ اثر انگشت لازم است.");
+   authorizeOwner(reason,action);return;
+  }
+  authorizeOwner(reason,()->{grantOwnerSession();action.run();});
+ }
+ private void cancelOwnerAuth(){
+  ownerGate.cancel();
+  if(authTimeout!=null){h.removeCallbacks(authTimeout);authTimeout=null;}
+  if(authSignal!=null){CancellationSignal old=authSignal;authSignal=null;old.cancel();}
+ }
+ private void authorizeOwner(String reason,Runnable action){
+  cancelOwnerAuth();destroyRecognizer();
+  if(!foreground||Build.VERSION.SDK_INT<30){
+   voiceStatus.setText("احراز هویت قوی اندروید در این حالت در دسترس نیست؛ عملیات رد شد.");return;
+  }
+  BiometricManager manager=getSystemService(BiometricManager.class);
+  if(manager==null||manager.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_STRONG)!=BiometricManager.BIOMETRIC_SUCCESS){
+   voiceStatus.setText("اثر انگشت یا زیست‌سنجی قوی ثبت‌شده لازم است؛ عملیات انجام نشد.");return;
+  }
+  final long ticket=ownerGate.begin(SystemClock.elapsedRealtime());
+  final CancellationSignal signal=new CancellationSignal();authSignal=signal;
+  authTimeout=()->{if(ownerGate.isPending(ticket)){cancelOwnerAuth();voiceStatus.setText("مهلت تأیید هویت پایان یافت؛ عملیات رد شد.");}};
+  h.postDelayed(authTimeout,OwnerAuthGate.TTL_MS);
+  voiceStatus.setText("هویت گوینده از روی صدا تأیید نشده است. لطفاً اثر انگشت مالک را تأیید کنید.");
+  try{
+   BiometricPrompt prompt=new BiometricPrompt.Builder(this)
+    .setTitle("جارویس — تأیید هویت مالک")
+    .setSubtitle(reason)
+    .setDescription("فقط زیست‌سنجی قوی ثبت‌شده در گوشی؛ بدون تأیید، هیچ عملی انجام نمی‌شود.")
+    .setAllowedAuthenticators(BiometricManager.Authenticators.BIOMETRIC_STRONG)
+    .setConfirmationRequired(true)
+    .setNegativeButton("لغو",getMainExecutor(),(d,w)->{if(ownerGate.isPending(ticket)){cancelOwnerAuth();voiceStatus.setText("تأیید لغو شد؛ عملیات رد شد.");}})
+    .build();
+   prompt.authenticate(signal,getMainExecutor(),new BiometricPrompt.AuthenticationCallback(){
+    @Override public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result){
+     if(!ownerGate.consumeSuccess(ticket,SystemClock.elapsedRealtime()))return;
+     cancelOwnerAuth();
+     KeyguardManager km=getSystemService(KeyguardManager.class);
+     if(!foreground||isFinishing()||isDestroyed()||km==null||km.isDeviceLocked()||
+         result.getAuthenticationType()!=BiometricPrompt.AUTHENTICATION_RESULT_TYPE_BIOMETRIC){
+      voiceStatus.setText("تأیید معتبر نیست؛ عملیات رد شد.");return;
+     }
+     voiceStatus.setText("زیست‌سنجی دستگاه تأیید شد.");
+     action.run();
+    }
+    @Override public void onAuthenticationFailed(){if(ownerGate.isPending(ticket)){voiceStatus.setText("هویت تأیید نشد؛ عملیات هنوز مجاز نیست.");}}
+    @Override public void onAuthenticationError(int code,CharSequence err){if(ownerGate.isPending(ticket)){cancelOwnerAuth();voiceStatus.setText("تأیید هویت کامل نشد؛ عملیات رد شد.");}}
+   });
+  }catch(Exception e){cancelOwnerAuth();voiceStatus.setText("خطای احراز هویت؛ عملیات رد شد.");}
+ }
+ @Override protected void onStart(){super.onStart();foreground=true;}
+ @Override protected void onStop(){foreground=false;resumed=false;if(!filePickerPending&&pendingDigest==null)cancelLocalRead();cancelOwnerAuth();super.onStop();}
+ @Override protected void onDestroy(){TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();JarvisQueue.clear(getFilesDir());cancelOwnerAuth();destroyRecognizer();if(receiverRegistered){unregisterReceiver(screenLock);receiverRegistered=false;}super.onDestroy();}
+ @Override protected void onResume(){super.onResume();resumed=true;updateSessionStatus();consumeDigest();SubscriptionNotice.check(this);updateSubscriptionStatus();h.post(refresh);}
+ @Override protected void onPostResume(){
+  super.onPostResume();
+  // Prompt once on first use; skipping is not a readiness or account attestation.
+  var prefs=getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE);
+  if(!prefs.getBoolean("offered",false)&&!isFinishing()){
+   prefs.edit().putBoolean("offered",true).apply();
+   new AlertDialog.Builder(this).setTitle("راه‌اندازی اولیه جارویس").setMessage("پیش‌نیازهای گوشی، برنامه‌های لازم و مسیر رسمی ورود به حساب‌ها را بررسی کن. هنوز هیچ اتصال یا نصب تأیید نشده است.").setPositiveButton("شروع راه‌انداز",(d,w)->{
+    if(foreground&&!isFinishing()&&deviceUnlocked())startActivity(new Intent(this,SmartSetupActivity.class));
+   }).setNegativeButton("بعداً",null).show();
+  }
+ }
+ @Override protected void onPause(){resumed=false;if(!filePickerPending)cancelLocalRead();h.removeCallbacks(refresh);destroyRecognizer();super.onPause();}
+}

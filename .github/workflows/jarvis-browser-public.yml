@@ -1,0 +1,133 @@
+name: Jarvis built-in browser shell review
+on:
+  push:
+    branches: [jarvis-public-build-20261216]
+    paths:
+      - 'gecko-shell/**'
+      - '.github/workflows/jarvis-gecko-shell-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+      - name: Validate bundled extension
+        run: |
+          node --check gecko-shell/app/src/main/assets/jarvis/background.js
+          node --check gecko-shell/app/src/main/assets/jarvis/content.js
+          node --check gecko-shell/app/src/main/assets/jarvis/protocol.js
+          node gecko-shell/test_bridge.cjs
+          python -m json.tool gecko-shell/app/src/main/assets/jarvis/manifest.json > /dev/null
+      - name: Install required compile SDK
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          test -x "$SDKMANAGER"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 --list > sdk-packages.txt
+          grep -E 'platforms;android-(37|CinnamonBun)|build-tools;37' sdk-packages.txt || true
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 'platforms;android-37.2'
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'build-tools;37.0.0'
+          test -f "$ANDROID_HOME/platforms/android-37.2/android.jar"
+      - name: Build separate browser review APK
+        working-directory: gecko-shell
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Verify built-in extension and Android APK signature
+        run: |
+          APK=gecko-shell/app/build/outputs/apk/debug/app-debug.apk
+          unzip -p "$APK" assets/jarvis/manifest.json | cmp - gecko-shell/app/src/main/assets/jarvis/manifest.json
+          unzip -p "$APK" assets/jarvis/background.js | cmp - gecko-shell/app/src/main/assets/jarvis/background.js
+          unzip -p "$APK" assets/jarvis/content.js | cmp - gecko-shell/app/src/main/assets/jarvis/content.js
+          unzip -p "$APK" assets/jarvis/protocol.js | cmp - gecko-shell/app/src/main/assets/jarvis/protocol.js
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$APK"
+          cp "$APK" Jarvis-BrowserShell-ARM64-review.apk
+          sha256sum Jarvis-BrowserShell-ARM64-review.apk > browser-shell.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-builtin-browser-shell-review
+          path: |
+            Jarvis-BrowserShell-ARM64-review.apk
+            browser-shell.sha256
+          retention-days: 7
+      - name: Assemble isolated GeckoView emulator APKs
+        working-directory: gecko-shell
+        run: |
+          gradle --no-daemon -PjarvisGeckoEmulatorTest=true :app:assembleDebug :app:assembleDebugAndroidTest
+          APK=app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.amin.jarvis.browserreview.emulatortest'"
+          unzip -l "$APK" | grep -F 'lib/x86_64/libxul.so'
+      - name: Provision isolated Android 13 runtime
+        run: |
+          set -euo pipefail
+          test -e /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install "platform-tools" "emulator" "system-images;android-33;google_apis;x86_64"
+          export ANDROID_USER_HOME="$RUNNER_TEMP/gecko-android"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          unset ANDROID_SDK_HOME
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'ANDROID_USER_HOME=%s\nANDROID_AVD_HOME=%s\n' "$ANDROID_USER_HOME" "$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          printf 'no\n' | "$(dirname "$SDKMANAGER")/avdmanager" create avd --force -n gecko_api33 --package "system-images;android-33;google_apis;x86_64" -p "$ANDROID_AVD_HOME/gecko_api33.avd"
+          # Free unused toolchains only on this disposable hosted CI runner.
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+          df -h "$ANDROID_AVD_HOME"
+          test "$(df -Pm "$ANDROID_AVD_HOME" | awk 'NR==2 {print $4}')" -ge 8192
+          CONFIG="$ANDROID_AVD_HOME/gecko_api33.avd/config.ini"
+          sed -i '/^disk.dataPartition.size=/d' "$CONFIG"
+          printf '\ndisk.dataPartition.size=2048M\n' >> "$CONFIG"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          python3 -m pip install --user websockets==15.0.1
+      - name: Run real GeckoView native messaging and local WebSocket acceptance
+        run: |
+          set -euo pipefail
+          unset ANDROID_SDK_HOME
+          "$ANDROID_HOME/emulator/emulator" -avd gecko_api33 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -partition-size 2048 -gpu swiftshader_indirect -cores 2 -memory 3072 > gecko-emulator.log 2>&1 &
+          EMU_PID=$!
+          python3 gecko-shell/test_android_peer.py > gecko-peer.log 2>&1 &
+          PEER_PID=$!
+          trap 'adb reverse --remove tcp:18765 || true; adb emu kill || true; kill "$EMU_PID" "$PEER_PID" 2>/dev/null || true; tail -n 100 gecko-emulator.log || true; tail -n 50 gecko-peer.log || true' EXIT
+          adb start-server
+          for i in $(seq 1 180); do
+            kill -0 "$EMU_PID"
+            if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$'; then break; fi
+            sleep 2
+          done
+          for i in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1" ]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+          adb shell input keyevent 82
+          grep -F GECKO_PEER_READY gecko-peer.log
+          adb reverse tcp:18765 tcp:18765
+          adb install gecko-shell/app/build/outputs/apk/debug/app-debug.apk
+          adb install gecko-shell/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          adb shell am instrument -w -r com.amin.jarvis.browserreview.emulatortest.test/com.amin.jarvis.browserreview.BrowserInstrumentation | tee gecko-runtime.txt
+          grep -F GECKO_ANDROID_NATIVE_PORT=PASS gecko-runtime.txt
+          grep -F GECKO_ANDROID_LOOPBACK_WEBSOCKET=PASS gecko-runtime.txt
+          grep -F GECKO_ANDROID_DISCONNECT=PASS gecko-runtime.txt
+          grep -F 'INSTRUMENTATION_CODE: -1' gecko-runtime.txt
+          grep -F GECKO_PEER_ORIGIN=PASS gecko-peer.log
+          grep -F GECKO_PEER_MCP=PASS gecko-peer.log
+          ! grep -F GECKO_ANDROID_FAILED gecko-runtime.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jarvis-gecko-android-runtime-evidence
+          path: |
+            gecko-runtime.txt
+            gecko-peer.log
+            gecko-emulator.log
+          retention-days: 7
