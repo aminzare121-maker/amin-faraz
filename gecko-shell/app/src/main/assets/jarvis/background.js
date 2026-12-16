@@ -1,9 +1,9 @@
 "use strict";
-let native,ws=null,ready=false,task=null,seq=0,pending=new Map(),busy=false,nativeVisible=false,bound=null,pairDeadline=0;
+let native,ws=null,ready=false,task=null,seq=0,pending=new Map(),busy=false,nativeVisible=false,bound=null,pairDeadline=0,controlsRequest=null;
 const validPath=url=>{try{const u=new URL(url);return u.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)?u.pathname:null;}catch(e){return null;}};
 const notice=state=>{try{native.postMessage({state});}catch(e){}};
 function close(){
- const old=ws;ws=null;ready=false;task=null;busy=false;bound=null;pairDeadline=0;
+ const old=ws;ws=null;ready=false;task=null;busy=false;bound=null;pairDeadline=0;controlsRequest=null;
  if(old)old.close();
  for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error("closed"));}
  pending.clear();notice("disconnected");
@@ -60,14 +60,11 @@ function connectNative(){
   const p=browser.runtime.connectNative("jarvis_bridge");native=p;
   p.onMessage.addListener(m=>{
    if(native!==p)return;
-   if(m?.op==="visibility"){nativeVisible=m.visible===true;return;}
+   if(m?.op==="visibility"){nativeVisible=m.visible===true;if(!nativeVisible)controlsRequest=null;return;}
    if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
    else if(m?.op==="show_controls"&&nativeVisible){
-    browser.tabs.query({active:true}).then(tabs=>{
-     const eligible=tabs.filter(t=>Number.isInteger(t.id)&&validPath(t.url));
-     if(native!==p||!nativeVisible||eligible.length!==1){notice("select_chat");return;}
-     return browser.tabs.sendMessage(eligible[0].id,{op:"show_controls"},{frameId:0}).then(r=>{if(!r?.ok)notice("select_chat");});
-    }).catch(()=>notice("select_chat"));
+    if(!ready||performance.now()>=pairDeadline||typeof m.path!=="string"||validPath("https://chatgpt.com"+m.path)!==m.path||typeof m.request!=="string"||!/^[a-f0-9-]{36}$/.test(m.request)){notice("select_chat");return;}
+    controlsRequest={path:m.path,id:m.request,deadline:performance.now()+8000};
    }
   });
   p.onDisconnect.addListener(()=>{
@@ -83,6 +80,18 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
  if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id){close();return {ok:true};}
  if(!ready||!nativeVisible||busy)return {ok:false};
  if(performance.now()>=pairDeadline||bound&&(bound.until<=Date.now()||performance.now()>=bound.deadline)){close();return {ok:false};}
+ if(m?.op==="poll_controls"){
+  const c=controlsRequest;
+  if(!c||performance.now()>=c.deadline||path!==c.path)return {ok:false};
+  return {ok:true,request:c.id};
+ }
+ if(m?.op==="controls_opened"){
+  const c=controlsRequest;
+  if(!c||performance.now()>=c.deadline||path!==c.path||m.request!==c.id)return {ok:false};
+  controlsRequest=null;
+  try{native.postMessage({state:"controls_opened",request:c.id});}catch(e){return {ok:false};}
+  return {ok:true};
+ }
  if(m?.op==="bind_session"){
   if(bound||task&&task.path!==path)return {ok:false};
   const kind=m.kind??"task";

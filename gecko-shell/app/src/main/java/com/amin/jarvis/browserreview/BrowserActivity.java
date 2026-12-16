@@ -23,6 +23,9 @@ public final class BrowserActivity extends Activity {
  private LinearLayout controls;
  private boolean captureSafePage;
  private String pageUrl="";
+ private String controlsRequest="";
+ private final Runnable controlsTimeout=()->{if(!controlsRequest.isEmpty()){controlsRequest="";status.setText("ابزارها پاسخ ندادند؛ اتصال محلی و باز بودن همین گفتگو را بررسی کنید.");setControlsVisible(true);}};
+ private static String conversationPath(String url){try{java.net.URI u=new java.net.URI(url);String p=u.getRawPath();return "https".equalsIgnoreCase(u.getScheme())&&"chatgpt.com".equalsIgnoreCase(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&p.matches("/(?:g/[A-Za-z0-9_-]+/)?c/[A-Za-z0-9_-]+/?")?p:null;}catch(Exception e){return null;}}
  private static final int PICK_UPLOAD=73;
  private GeckoSession.PromptDelegate.FilePrompt filePrompt;
  private GeckoResult<GeckoSession.PromptDelegate.PromptResponse> fileResult;
@@ -32,7 +35,7 @@ public final class BrowserActivity extends Activity {
   i.setType("*/*");
   if(mimeTypes!=null&&mimeTypes.length>0){
    java.util.ArrayList<String> types=new java.util.ArrayList<>();
-   for(String m:mimeTypes)if(m!=null&&m.matches("[A-Za-z0-9!# private boolean captureSafePage;^_.+-]+/[A-Za-z0-9!# private boolean captureSafePage;^_.+*\\-]+"))types.add(m);
+   for(String m:mimeTypes)if(m!=null&&m.matches("[A-Za-z0-9!#^_.+-]+/[A-Za-z0-9!#^_.+*\\-]+"))types.add(m);
    if(types.size()==1)i.setType(types.get(0));
    else if(types.size()>1)i.putExtra(Intent.EXTRA_MIME_TYPES,types.toArray(new String[0]));
   }
@@ -102,8 +105,9 @@ public final class BrowserActivity extends Activity {
   Button tools=new Button(this);tools.setText("ابزارهای گفتگوی جارویس");controls.addView(tools);
   tools.setOnClickListener(v->{
    if(!active||!unlocked()||port==null){status.setText("ابتدا اتصال محلی را برقرار کنید.");return;}
-   try{port.postMessage(new JSONObject().put("op","show_controls"));setControlsVisible(false);}
-   catch(Exception e){status.setText("باز کردن ابزارها ناموفق بود.");}
+   String path=conversationPath(pageUrl);if(path==null){status.setText("ابتدا یک گفتگوی موجود را باز کنید.");return;}
+   try{controlsRequest=java.util.UUID.randomUUID().toString();status.setText("در حال باز کردن ابزارهای همین گفتگو…");timer.removeCallbacks(controlsTimeout);timer.postDelayed(controlsTimeout,10000L);port.postMessage(new JSONObject().put("op","show_controls").put("path",path).put("request",controlsRequest));}
+   catch(Exception e){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("باز کردن ابزارها ناموفق بود.");}
   });
   GeckoView view=new GeckoView(this);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
   if(runtime==null)runtime=GeckoRuntime.create(getApplicationContext());
@@ -159,7 +163,8 @@ public final class BrowserActivity extends Activity {
         if(port!=from||!active||!(msg instanceof JSONObject))return;
         String s=((JSONObject)msg).optString("state");
         if("ready".equals(s)){status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");setControlsVisible(false);}
-        else if("select_chat".equals(s)){status.setText("ابتدا یک گفتگوی مشخص ChatGPT را باز کنید.");setControlsVisible(true);}
+        else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("ابزارهای همین گفتگو باز شدند.");setControlsVisible(false);}
+        else if("select_chat".equals(s)){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("اتصال ابزارها تأیید نشد؛ ابتدا اتصال محلی را برقرار کنید و گفتگوی مشخص را باز کنید.");setControlsVisible(true);}
         else if("disconnected".equals(s))status.setText("پل قطع است.");
         else if("error".equals(s))status.setText("خطای پل محلی.");
        }
@@ -183,7 +188,7 @@ public final class BrowserActivity extends Activity {
   session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
  }
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
- private void disconnect(){pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
+ private void disconnect(){controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
  @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();}
  @Override protected void onPause(){active=false;refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
  @Override protected void onDestroy(){cancelUpload();disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
