@@ -3,5 +3,6 @@
  <uses-permission android:name="android.permission.RECORD_AUDIO"/>
  <application android:allowBackup="false" android:usesCleartextTraffic="false" android:label="جارویس — مرورگر آزمایشی" android:theme="@android:style/Theme.Material.Light.NoActionBar">
  <activity android:name=".BrowserActivity" android:exported="true" android:windowSoftInputMode="adjustResize"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+ <provider android:name="com.amin.jarvis.browserreview.BrowserImageProvider" android:authorities="${applicationId}.browserimage" android:exported="false" android:grantUriPermissions="true"/>
  </application>
 </manifest>

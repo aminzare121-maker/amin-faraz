@@ -12,7 +12,7 @@ assert.match(browser,/setClassName\(this,"com\.amin\.v15\.tunnelreview\.MainActi
 assert.match(browser,/onNewIntent\(Intent intent\)\{super\.onNewIntent\(intent\);acceptInternalPairing\(intent\);acceptSelfTest\(intent\);setIntent\(intent\);\}/);
 assert.match(browser,/incoming\.removeExtra\("jarvis\.internal\.pair_address"\);/);
 assert.match(browser,/if\(!isUnified\(\)\|\|address==null\|\|!unlocked\(\)\)return;/);
-assert.match(browser,/onPause\(\)\{active=false;if\(!uploadPickerOpen\)cancelUpload\(\);stopWebMicrophone\(\);refreshCaptureProtection\(\);publishVisibility\(\);if\(!unlocked\(\)\)disconnect\(\)/);
+assert.match(browser,/onPause\(\)\{active=false;cancelViewImage\(\);if\(!uploadPickerOpen\)cancelUpload\(\);stopWebMicrophone\(\);refreshCaptureProtection\(\);publishVisibility\(\);if\(!unlocked\(\)\)disconnect\(\)/);
 assert.match(browser,/setPositiveButton\("اتصال"/);
 console.log("UNIFIED_NAVIGATION_SOURCE_CONTRACT=PASS (source assertions only)");
 
@@ -45,3 +45,12 @@ assert.match(diagProvider,/exact=image\.clone\(\);revoke\(\)/);
 assert.match(diagProvider,/getPackageUid\("com.openai.chatgpt",0\)/);
 assert.match(manifest,/android:name="\.DiagnosticImageProvider"[^>]+android:exported="false" android:grantUriPermissions="true"/);
 console.log("DIAGNOSTIC_IMAGE_SCOPE_SOURCE_CONTRACT=PASS (not device runtime)");
+
+assert.match(browser,/view\.capturePixels\(\)\.accept/);
+assert.match(browser,/conversationPath\(page\)!=null&&!webMicGranted&&filePrompt==null/);
+assert.match(browser,/if\(!viewImageAllowed\(ticket,page\)\|\|viewImageBytes!=exact\)/);
+assert.match(browser,/setTitle\("پیش‌نمایش واقعی گفتگوی جارویس"\)/);
+assert.match(browser,/onPageStart\(GeckoSession source,String url\)\{cancelViewImage\(\)/);
+assert.doesNotMatch(browser,/MediaProjection|takeScreenshot\(|takeScreenshotOfWindow\(/);
+assert.match(manifest,/android:name="com\.amin\.jarvis\.browserreview\.BrowserImageProvider"[^>]+android:exported="false" android:grantUriPermissions="true"/);
+console.log("BROWSER_SURFACE_IMAGE_SCOPE=PASS (source assertions; runtime required)");

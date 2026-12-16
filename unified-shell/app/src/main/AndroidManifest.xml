@@ -25,5 +25,6 @@
  <activity android:name=".VoiceEnrollmentActivity" android:exported="false" android:excludeFromRecents="true"/>
  <receiver android:name=".SubscriptionNotice" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/></intent-filter></receiver>
  <service android:name=".TunnelService" android:exported="false" android:foregroundServiceType="dataSync" android:stopWithTask="false"/>
+ <provider android:name="com.amin.jarvis.browserreview.BrowserImageProvider" android:authorities="${applicationId}.browserimage" android:exported="false" android:grantUriPermissions="true"/>
  </application>
 </manifest>

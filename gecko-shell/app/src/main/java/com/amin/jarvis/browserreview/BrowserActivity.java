@@ -16,6 +16,11 @@ import org.mozilla.geckoview.*;
 public final class BrowserActivity extends Activity {
  private static GeckoRuntime runtime;
  private GeckoSession session;
+ private long viewGeneration;
+ private AlertDialog viewImageDialog;
+ private android.graphics.Bitmap viewImage;
+ private byte[] viewImageBytes;
+ private final Runnable expireViewImage=this::cancelViewImage;
  private WebExtension.Port port;
  private TextView status;
  private EditText pairing;
@@ -70,6 +75,52 @@ public final class BrowserActivity extends Activity {
  @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
   super.onRequestPermissionsResult(code,permissions,results);
   if(code==MIC_PERMISSION&&micStatus!=null)micStatus.setText(hasMicrophonePermission()?"مجوز اندروید آماده است؛ گزینه صوتی را در ChatGPT انتخاب کنید.":"مجوز میکروفون داده نشد.");
+ }
+ private void cancelViewImage(){
+  viewGeneration++;timer.removeCallbacks(expireViewImage);
+  AlertDialog d=viewImageDialog;viewImageDialog=null;if(d!=null)d.dismiss();
+  if(viewImage!=null){viewImage.recycle();viewImage=null;}
+  if(viewImageBytes!=null){java.util.Arrays.fill(viewImageBytes,(byte)0);viewImageBytes=null;}
+ }
+ private boolean viewImageAllowed(long generation,String page){
+  return generation==viewGeneration&&active&&unlocked()&&!isFinishing()&&!isDestroyed()&&captureSafePage&&captureAllowedUrl(pageUrl)&&page.equals(pageUrl)&&conversationPath(page)!=null&&!webMicGranted&&filePrompt==null;
+ }
+ private void captureConversationView(GeckoView view){
+  cancelViewImage();
+  final long ticket=viewGeneration;final String page=pageUrl;
+  if(!viewImageAllowed(ticket,page)){
+   Toast.makeText(this,"فقط تصویر گفتگوی باز و مجاز؛ نه صفحه ورود، تنظیمات یا برنامه دیگر.",Toast.LENGTH_LONG).show();return;
+  }
+  timer.postDelayed(expireViewImage,60000L);
+  try{view.capturePixels().accept(bitmap->{
+   if(bitmap==null)return;
+   if(!viewImageAllowed(ticket,page)||bitmap.getWidth()<1||bitmap.getHeight()<1||(long)bitmap.getWidth()*bitmap.getHeight()>6000000){bitmap.recycle();cancelViewImage();return;}
+   try{
+    java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();
+    if(!bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG,100,out)||out.size()>2000000){bitmap.recycle();cancelViewImage();return;}
+    viewImage=bitmap;viewImageBytes=out.toByteArray();final byte[] exact=viewImageBytes;
+    ImageView preview=new ImageView(this);preview.setAdjustViewBounds(true);preview.setImageBitmap(bitmap);
+    ScrollView scroll=new ScrollView(this);scroll.addView(preview,new ScrollView.LayoutParams(-1,-2));
+    viewImageDialog=new AlertDialog.Builder(this).setTitle("پیش‌نمایش واقعی گفتگوی جارویس")
+     .setMessage("فقط تصویر همین سطح مرورگر؛ بدون ضبط نمایشگر. اگر تصویر دارای اطلاعات بانکی یا حساس است، آن را ارسال نکنید. مقصد در صورت تأیید: برنامه رسمی ChatGPT.")
+     .setView(scroll).setNegativeButton("رد و حذف",(d,w)->cancelViewImage())
+     .setPositiveButton("اجازه تحویل همین تصویر",(d,w)->{
+      if(!viewImageAllowed(ticket,page)||viewImageBytes!=exact){cancelViewImage();return;}
+      try{
+       android.net.Uri uri=BrowserImageProvider.stage(this,exact);
+       Intent share=new Intent(Intent.ACTION_SEND).setPackage("com.openai.chatgpt").setType("image/png").putExtra(Intent.EXTRA_STREAM,uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+       share.setClipData(ClipData.newRawUri("Jarvis conversation preview",uri));
+       startActivity(share);
+       Toast.makeText(this,"تحویل درخواست شد؛ ارسال در گفتگو تأیید نشده.",Toast.LENGTH_LONG).show();
+      }catch(RuntimeException e){BrowserImageProvider.revoke();Toast.makeText(this,"تحویل انجام نشد.",Toast.LENGTH_LONG).show();}
+      finally{preview.setImageDrawable(null);cancelViewImage();}
+     }).setOnCancelListener(d->{preview.setImageDrawable(null);cancelViewImage();}).create();
+    viewImageDialog.setOnDismissListener(d->{preview.setImageDrawable(null);if(viewGeneration==ticket)cancelViewImage();});
+    if(viewImageDialog.getWindow()!=null)viewImageDialog.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+    viewImageDialog.show();
+   }catch(RuntimeException e){if(viewImage!=bitmap)bitmap.recycle();cancelViewImage();}
+  },error->{if(viewGeneration==ticket){cancelViewImage();Toast.makeText(this,"مرورگر تصویر قابل تأیید نداد.",Toast.LENGTH_LONG).show();}});}
+  catch(RuntimeException e){cancelViewImage();}
  }
  private void cancelUpload(){
   uploadGeneration++;uploadPickerOpen=false;pendingUpload=null;timer.removeCallbacks(uploadExpiry);
@@ -152,7 +203,7 @@ public final class BrowserActivity extends Activity {
  private final Handler timer=new Handler(Looper.getMainLooper());
  private final Runnable expirePair=this::disconnect;
  private boolean lockRegistered;
- private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancelUpload();stopWebMicrophone();disconnect();}}};
+ private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancelViewImage();BrowserImageProvider.revoke();cancelUpload();stopWebMicrophone();disconnect();}}};
  private boolean unlocked(){KeyguardManager k=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);return k!=null&&p!=null&&p.isInteractive()&&!k.isDeviceLocked()&&!k.isKeyguardLocked();}
  private static final String EXT_ID="jarvis-builtin-review@amin.local";
  @Override public void onCreate(Bundle b){
@@ -197,7 +248,9 @@ public final class BrowserActivity extends Activity {
    try{controlsRequest=java.util.UUID.randomUUID().toString();status.setText("در حال باز کردن ابزارهای همین گفتگو…");timer.removeCallbacks(controlsTimeout);timer.postDelayed(controlsTimeout,10000L);port.postMessage(new JSONObject().put("op","show_controls").put("path",path).put("request",controlsRequest));}
    catch(Exception e){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("باز کردن ابزارها ناموفق بود.");}
   });
+  Button viewShot=new Button(this);viewShot.setText("تصویر همین گفتگو — با اجازه ارسال");root.addView(viewShot);
   GeckoView view=new GeckoView(this);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
+  viewShot.setOnClickListener(v->captureConversationView(view));
   if(runtime==null)runtime=GeckoRuntime.create(getApplicationContext());
   session=new GeckoSession();
   session.setContentDelegate(new GeckoSession.ContentDelegate(){});
@@ -228,14 +281,14 @@ public final class BrowserActivity extends Activity {
   session.setNavigationDelegate(new GeckoSession.NavigationDelegate(){
    @Override public void onCanGoBack(GeckoSession source,boolean canGoBack){back.setEnabled(canGoBack);}
    @Override public void onLocationChange(GeckoSession source,String url,java.util.List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture){
-    if(!java.util.Objects.equals(pageUrl,url)){cancelUpload();rejectPendingMicrophone();}pageUrl=url==null?"":url;
+    if(!java.util.Objects.equals(pageUrl,url)){cancelViewImage();cancelUpload();rejectPendingMicrophone();}pageUrl=url==null?"":url;
     captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();
     android.net.Uri u=url==null?null:android.net.Uri.parse(url);
     origin.setText(u!=null&&u.getHost()!=null?u.getScheme()+"://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort()):"نشانی وب تأیید نشده");
    }
   });
   session.setProgressDelegate(new GeckoSession.ProgressDelegate(){
-   @Override public void onPageStart(GeckoSession source,String url){captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();}
+   @Override public void onPageStart(GeckoSession source,String url){cancelViewImage();captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();}
   });
   session.setPromptDelegate(new GeckoSession.PromptDelegate(){
    @Override public GeckoResult<GeckoSession.PromptDelegate.PromptResponse> onFilePrompt(GeckoSession source,GeckoSession.PromptDelegate.FilePrompt prompt){
@@ -329,6 +382,6 @@ public final class BrowserActivity extends Activity {
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
  private void disconnect(){controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
  @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();showUploadConsent();if(!selfTestId.isEmpty())timer.postDelayed(this::runSelfTest,400L);}
- @Override protected void onPause(){active=false;if(!uploadPickerOpen)cancelUpload();stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
- @Override protected void onDestroy(){cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
+ @Override protected void onPause(){active=false;cancelViewImage();if(!uploadPickerOpen)cancelUpload();stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
+ @Override protected void onDestroy(){cancelViewImage();cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
 }
