@@ -10,7 +10,7 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
  private volatile Thread worker;
  private TextView status;private EditText plan;
  private final Handler h=new Handler(Looper.getMainLooper());
- private long generation;
+ private volatile long generation;
  private boolean permitted(){KeyguardManager k=getSystemService(KeyguardManager.class);return active&&running.get()&&permitValid()&&!isFinishing()&&k!=null&&!k.isDeviceLocked()&&!k.isKeyguardLocked();}
  @Override protected void onCreate(Bundle b){
   super.onCreate(b);if(!permitValid())return;
@@ -30,7 +30,7 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   status.setText("هدف فعال؛ "+steps.size()+" مرحله مستقل");
   worker=new Thread(()->{
    try{
-    var receipts=PhoneGoal.run(steps,this::permitted,s->switch(s){
+    var receipts=PhoneGoal.run(steps,()->ticket==generation&&permitted(),s->switch(s){
      case DEVICE->PhoneActions.status(this);
      case BATTERY->{String value=PhoneActions.battery(this);if(!value.matches("شارژ باتری: (?:100|[1-9]?[0-9])٪"))throw new IllegalStateException();yield value;}
      case STORAGE->PhoneActions.storage(this);

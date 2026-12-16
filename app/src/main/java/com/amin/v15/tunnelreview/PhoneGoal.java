@@ -40,6 +40,6 @@ final class PhoneGoal {
   }finally{pool.shutdownNow();}
  }
  static boolean complete(List<OwnerRecipe.Step> plan,List<Receipt> receipts){
-  return receipts.size()==plan.size()&&receipts.stream().allMatch(r->r.state().equals("completed"))&&new HashSet<>(receipts.stream().map(Receipt::step).toList()).equals(new HashSet<>(plan));
+  return receipts.size()==plan.size()&&receipts.stream().allMatch(r->r.state().equals("completed"))&&new HashSet<>(receipts.stream().map(Receipt::step).collect(java.util.stream.Collectors.toList())).equals(new HashSet<>(plan));
  }
 }
