@@ -78,7 +78,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
  const path=validPath(sender.url);
  if(!path||sender.frameId!==0)return {ok:false};
  if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id){close();return {ok:true};}
- if(!ready||!nativeVisible||busy)return {ok:false};
+ if(!ready||!nativeVisible)return {ok:false};
  if(performance.now()>=pairDeadline||bound&&(bound.until<=Date.now()||performance.now()>=bound.deadline)){close();return {ok:false};}
  if(m?.op==="poll_controls"){
   const c=controlsRequest;
@@ -92,6 +92,8 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   try{native.postMessage({state:"controls_opened",request:c.id});}catch(e){return {ok:false};}
   return {ok:true};
  }
+ // Opening the owner-selected controls must not wait for an in-flight device RPC.
+ if(busy)return {ok:false};
  if(m?.op==="bind_session"){
   if(bound||task&&task.path!==path)return {ok:false};
   const kind=m.kind??"task";
