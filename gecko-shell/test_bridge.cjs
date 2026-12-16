@@ -21,7 +21,7 @@ class Socket{
  }
 }
 const browser={runtime:{connectNative:name=>{assert.equal(name,"jarvis_bridge");return native;},onMessage:{addListener:f=>{onRuntime=f;}}}};
-const context=vm.createContext({browser,WebSocket:Socket,URL,TextEncoder,crypto:require("node:crypto").webcrypto,setTimeout,clearTimeout,console});
+const context=vm.createContext({browser,WebSocket:Socket,URL,TextEncoder,performance:require("node:perf_hooks").performance,crypto:require("node:crypto").webcrypto,setTimeout,clearTimeout,console});
 vm.runInContext(fs.readFileSync(path.join(__dirname,"app/src/main/assets/jarvis/background.js"),"utf8"),context);
 const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
 (async()=>{
