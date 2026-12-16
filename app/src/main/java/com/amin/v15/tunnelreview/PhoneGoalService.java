@@ -11,7 +11,6 @@ public final class PhoneGoalService extends Service {
  private static final String STOP="com.amin.jarvis.GOAL_STOP";
  private static final String STORE="jarvis_phone_goal",KEY="checkpoint";
  private static final int NOTICE=248;
- private static final long MAX_MS=600000L;
  private record Entry(String token,String plan,boolean resume,long deadline){}
  private static Entry pending;
  private static volatile boolean active;
@@ -22,7 +21,6 @@ public final class PhoneGoalService extends Service {
  private static volatile PhoneGoalService instance;
  private final Object lock=new Object();
  private volatile boolean running;
- private long deadline;
  private Thread worker;
  private GoalCheckpoint.Saved saved;
  private boolean receiverRegistered;
@@ -54,13 +52,12 @@ public final class PhoneGoalService extends Service {
   KeyguardManager km=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);
   return km!=null&&p!=null&&p.isInteractive()&&!km.isDeviceLocked()&&!km.isKeyguardLocked();
  }
- private boolean permitted(){return running&&unlocked()&&SystemClock.elapsedRealtime()<deadline&&!Thread.currentThread().isInterrupted();}
+ private boolean permitted(){return running&&unlocked()&&!Thread.currentThread().isInterrupted();}
  private boolean persist(GoalCheckpoint.Saved next){
   if(!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(KEY,next.encoded()).commit())return false;
   saved=next;return true;
  }
  private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){pause("صفحه خاموش شد؛ برای ادامه از همان نقطه یک مجوز تازه لازم است.");stopSelf();}};
- private final Runnable expiry=()->{pause("مهلت مجوز هدف پایان یافت؛ رسیدها محفوظ هستند.");stopSelf();};
  @Override public IBinder onBind(Intent intent){return null;}
  @Override public void onCreate(){
   super.onCreate();instance=this;
@@ -92,10 +89,8 @@ public final class PhoneGoalService extends Service {
     }else next=GoalCheckpoint.fresh(plan);
     if(!persist(next))throw new IllegalStateException("checkpoint write failed");
     if(!next.id().equals(reportId)){report.clear();reportId=next.id();}
-    deadline=SystemClock.elapsedRealtime()+MAX_MS;
     running=true;active=true;status="هدف "+saved.id()+"؛ "+saved.verified().size()+" از "+saved.plan().size()+" مرحله تأیید شده.";
    }
-   h.postDelayed(expiry,MAX_MS);
    worker=new Thread(this::execute,"jarvis-goal-service");worker.start();
   }catch(RuntimeException ex){pause("شروع هدف تأیید نشد.");stopSelf();}
   return START_NOT_STICKY;
@@ -144,7 +139,6 @@ public final class PhoneGoalService extends Service {
  }
  @Override public void onDestroy(){
   pause("سرویس پایان یافت؛ مجوز اجرای جدید ذخیره نشده است.");
-  h.removeCallbacks(expiry);
   if(receiverRegistered){unregisterReceiver(locked);receiverRegistered=false;}
   if(instance==this){instance=null;active=false;}
   stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();

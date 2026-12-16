@@ -13,7 +13,7 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
  @Override protected void onCreate(Bundle b){
   super.onCreate(b);if(!permitValid())return;
   ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);sc.addView(l);setContentView(sc);
-  TextView info=new TextView(this);info.setText("GOAL محلی V15: یک مجوز برای همه مراحل خواندنی انتخابی، اجرای موازی و تلاش مجدد. سرویس با اعلان و دکمه توقف هنگام ترک این صفحه ادامه دارد؛ حداکثر ده دقیقه، تا قفل یا توقف مالک. رسید هر مرحله در حافظه خصوصی ذخیره می‌شود. بعد از قطع کامل فرایند یا پایان مجوز، فقط با انتخاب ادامه و مجوز معتبر مراحل باقی‌مانده اجرا می‌شوند. بدون بانک، ارسال فایل، عکس، فیلم یا فرمان آزاد ChatGPT.");l.addView(info);
+  TextView info=new TextView(this);info.setText("GOAL محلی V15: یک مجوز برای همه مراحل خواندنی انتخابی، اجرای موازی و تلاش مجدد. سرویس با اعلان و دکمه توقف هنگام ترک این صفحه ادامه دارد؛ بدون سقف زمانی ثابت، تا پایان هدف، قفل یا توقف مالک. رسید هر مرحله در حافظه خصوصی ذخیره می‌شود. بعد از قطع کامل فرایند یا لغو مجوز، فقط با انتخاب ادامه و مجوز معتبر مراحل باقی‌مانده اجرا می‌شوند. بدون بانک، ارسال فایل، عکس، فیلم یا فرمان آزاد ChatGPT.");l.addView(info);
   plan=new EditText(this);plan.setSaveEnabled(false);plan.setText("DEVICE,BATTERY,STORAGE,NETWORK,APPS");l.addView(plan);
   status=new TextView(this);l.addView(status);
   start=new Button(this);start.setText("GOAL جدید — اجرای همه مراحل");l.addView(start);start.setOnClickListener(v->launch(false));
