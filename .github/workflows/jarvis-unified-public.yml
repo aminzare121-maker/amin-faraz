@@ -37,6 +37,8 @@ jobs:
           java -cp review-out com.amin.v15.tunnelreview.WorkspaceRecipeTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/AssistantReplySpeech.java tests/AssistantReplySpeechTest.java
           java -cp review-out com.amin.v15.tunnelreview.AssistantReplySpeechTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/OwnerRecipe.java app/src/main/java/com/amin/v15/tunnelreview/PhoneGoal.java tests/PhoneGoalTest.java
+          java -cp review-out com.amin.v15.tunnelreview.PhoneGoalTest
       - name: Build and test Android native tunnel
         working-directory: native
         run: |
