@@ -158,7 +158,7 @@ public final class MainActivity extends Activity {
       .setTitle("نشانی خصوصی اتصال افزونه")
       .setMessage("روی کپی نشانی بزنید و فقط در مرورگر مورد اعتماد جارویس روی همین گوشی جای‌گذاری کنید. نشانی را در چت نفرستید. کد با پایان نشست نامعتبر می‌شود.\n"+address)
       .setNegativeButton("بستن",null)
-      .setNeutralButton("باز کردن مرورگر داخلی",(d,w)->{
+      .setNeutralButton("باز کردن مرورگر داخلی",(browserDialog,browserWhich)->{
        if(!foreground||!deviceUnlocked()||!TunnelService.active)return;
        Intent launch=new Intent().setClassName(this,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
        if(launch.resolveActivity(getPackageManager())==null){Toast.makeText(this,"مرورگر داخلی در این بسته موجود نیست؛ از مسیر کپی نشانی استفاده کنید.",Toast.LENGTH_LONG).show();return;}
