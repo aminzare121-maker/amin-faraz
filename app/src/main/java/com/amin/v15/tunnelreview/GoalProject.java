@@ -29,18 +29,37 @@ final class GoalProject {
   // Owner-supplied format: === filename === followed by its text; repeat.
   if(input==null||input.length()>196608)throw new IllegalArgumentException("input");
   String[] lines=input.split("\n",-1);
-  List<FileSpec> result=new ArrayList<>();String name=null;StringBuilder content=new StringBuilder();
+  List<FileSpec> result=new ArrayList<>();String name=null;StringBuilder content=new StringBuilder();boolean hasLine=false;
   for(String line:lines){
    if(line.startsWith("=== ")&&line.endsWith(" ===")&&line.length()>8){
     if(name!=null)result.add(new FileSpec(name,content.toString()));
-    name=line.substring(4,line.length()-4);content.setLength(0);
+    name=line.substring(4,line.length()-4);content.setLength(0);hasLine=false;
    }else{
     if(name==null){if(!line.isBlank())throw new IllegalArgumentException("header required");}
-    else{if(content.length()>0)content.append('\n');content.append(line);}
+    else{if(hasLine)content.append('\n');content.append(line);hasLine=true;}
    }
   }
   if(name!=null)result.add(new FileSpec(name,content.toString()));
   return new Spec(id,result);
+ }
+ static String encode(Spec spec){
+  StringBuilder out=new StringBuilder("1|").append(spec.id());
+  for(FileSpec f:spec.files())out.append('|').append(f.name()).append(':').append(Base64.getEncoder().encodeToString(f.text().getBytes(StandardCharsets.UTF_8)));
+  if(out.length()>1100000)throw new IllegalArgumentException("stored spec too large");
+  return out.toString();
+ }
+ static Spec decode(String encoded){
+  if(encoded==null||encoded.length()>1100000)throw new IllegalArgumentException("stored spec");
+  String[] fields=encoded.split("\\|",-1);
+  if(fields.length<3||fields.length>14||!fields[0].equals("1"))throw new IllegalArgumentException("stored spec");
+  List<FileSpec> files=new ArrayList<>();
+  for(int n=2;n<fields.length;n++){
+   int sep=fields[n].indexOf(':');if(sep<1)throw new IllegalArgumentException("stored file");
+   byte[] bytes=Base64.getDecoder().decode(fields[n].substring(sep+1));
+   try{files.add(new FileSpec(fields[n].substring(0,sep),StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString()));}
+   catch(java.nio.charset.CharacterCodingException e){throw new IllegalArgumentException("invalid UTF-8");}
+  }
+  return new Spec(fields[1],files);
  }
  static String digest(byte[] bytes)throws GeneralSecurityException{
   byte[] hash=MessageDigest.getInstance("SHA-256").digest(bytes);

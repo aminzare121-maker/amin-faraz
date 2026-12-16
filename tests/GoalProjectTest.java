@@ -6,6 +6,8 @@ public final class GoalProjectTest{
   var id=UUID.randomUUID().toString();var base=Files.createTempDirectory("goal-project-test");
   try{
    var s=GoalProject.parse(id,"=== Main.java ===\nclass Main {}\n=== README.md ===\nA project\n=== config.json ===\n{}");
+   if(!GoalProject.decode(GoalProject.encode(s)).equals(s))throw new AssertionError("checkpoint content");
+   var blank=GoalProject.parse(id,"=== blank.txt ===\n\nline\n");if(!blank.files().get(0).text().equals("\nline\n"))throw new AssertionError("lost line");
    var r=GoalProject.run(base,s,()->true,x->{});
    if(!GoalProject.complete(s,r)||!Files.readString(base.resolve(id).resolve("Main.java")).equals("class Main {}")||Files.readAllLines(base.resolve(id).resolve("manifest.sha256")).size()!=3)throw new AssertionError(r);
    r=GoalProject.run(base,s,()->true,x->{});if(!GoalProject.complete(s,r))throw new AssertionError("idempotent recovery");

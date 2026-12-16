@@ -6,7 +6,7 @@ import java.util.*;
 
 public final class PhoneGoalActivity extends ProtectedReviewActivity {
  private TextView status;private EditText plan;
- private Button start,resume,project;
+ private Button start,resume,project,projectResume;
  private EditText projectSpec;
  private boolean active;
  private final Handler h=new Handler(Looper.getMainLooper());
@@ -22,14 +22,17 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   TextView pi=new TextView(this);pi.setText("هدف پروژه محلی: فهرست فایل‌ها و محتوای مورد تأیید مالک را وارد کنید. ساخت و بازخوانی موازی فایل‌های جدید و گزارش SHA-256؛ بدون اجرای کد یا انتقال داده.");l.addView(pi);
   projectSpec=new EditText(this);projectSpec.setSaveEnabled(false);projectSpec.setMinLines(4);projectSpec.setHint("=== README.md ===\nمتن پروژه\n=== Main.java ===\nکد مورد تأیید");l.addView(projectSpec);
   project=new Button(this);project.setText("اجرای کامل پروژه محلی");l.addView(project);project.setOnClickListener(v->launchProject());
+  projectResume=new Button(this);projectResume.setText("ادامه پروژه محلی ناتمام با همان فایل‌ها");l.addView(projectResume);projectResume.setOnClickListener(v->resumeProject());
   Button stop=new Button(this);stop.setText("توقف فوری GOAL");l.addView(stop);stop.setOnClickListener(v->{PhoneGoalService.cancel(this);render();});
  }
  private void render(){
   if(!active||!permitValid())return;
   GoalCheckpoint.Saved saved=PhoneGoalService.checkpoint(this);
   boolean running=PhoneGoalService.active();
-  project.setEnabled(!running);start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
+  var unfinished=PhoneGoalService.pendingProject(this);
+  project.setEnabled(!running&&unfinished==null);projectResume.setEnabled(!running&&unfinished!=null);start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
   StringBuilder s=new StringBuilder(PhoneGoalService.status());
+  if(unfinished!=null)s.append("\nپروژه محلی ناتمام: ").append(unfinished.id()).append(" | ").append(unfinished.files().size()).append(" فایل");
   if(saved!=null){
    s.append("\nشناسه: ").append(saved.id()).append("\nرسید معتبر: ").append(saved.verified().size()).append(" / ").append(saved.plan().size());
    for(var step:saved.plan()){
@@ -40,12 +43,18 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   }
   status.setText(s.toString());
  }
- private void launchProject(){
+ private void resumeProject(){
   if(!active||!permitValid()||PhoneGoalService.active())return;
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);return;}
+  var spec=PhoneGoalService.pendingProject(this);if(spec==null)return;
+  try{PhoneGoalService.launchProject(this,spec);}catch(RuntimeException e){status.setText("ادامه پروژه تأیید نشد.");}
+ }
+ private void launchProject(){
+  if(!active||!permitValid()||PhoneGoalService.active()||PhoneGoalService.pendingProject(this)!=null)return;
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);return;}
   try{
    final var spec=GoalProject.parse(UUID.randomUUID().toString(),projectSpec.getText().toString());
-   new AlertDialog.Builder(this).setTitle("مجوز یک‌باره ساخت پروژه محلی").setMessage(spec.files().size()+" فایل جدید در فضای خصوصی جارویس؛ بدون اجرای کد، حساب بانکی، ارسال فایل یا عکس.").setNegativeButton("لغو",null).setPositiveButton("اجرای تمام مراحل",(d,w)->{
+   new AlertDialog.Builder(this).setTitle("مجوز یک‌باره ساخت پروژه محلی").setMessage(spec.files().size()+" فایل جدید در فضای خصوصی جارویس؛ مشخصات پروژه تا پایان برای بازیابی در حافظه خصوصی ذخیره می‌شود. رمز یا اطلاعات بانکی وارد نکنید. بدون اجرای کد یا ارسال فایل و عکس.").setNegativeButton("لغو",null).setPositiveButton("اجرای تمام مراحل",(d,w)->{
     if(!active||!permitValid())return;
     try{PhoneGoalService.launchProject(this,spec);status.setText("شروع پروژه درخواست شد؛ منتظر رسید.");}catch(RuntimeException e){status.setText("شروع تأیید نشد.");}
    }).show();

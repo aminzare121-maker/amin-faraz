@@ -10,7 +10,7 @@ import java.io.File;
  * external app inspection, capture, or file egress. A checkpoint never grants permission. */
 public final class PhoneGoalService extends Service {
  private static final String STOP="com.amin.jarvis.GOAL_STOP";
- private static final String STORE="jarvis_phone_goal",KEY="checkpoint";
+ private static final String STORE="jarvis_phone_goal",KEY="checkpoint",PROJECT="pending_local_project";
  private static final int NOTICE=248;
  private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project){}
  private static Entry pending;
@@ -30,6 +30,9 @@ public final class PhoneGoalService extends Service {
  static String status(){return status;}
  static GoalCheckpoint.Saved checkpoint(Context c){
   try{return GoalCheckpoint.decode(c.getSharedPreferences(STORE,MODE_PRIVATE).getString(KEY,null));}catch(RuntimeException e){return null;}
+ }
+ static GoalProject.Spec pendingProject(Context c){
+  try{return GoalProject.decode(c.getSharedPreferences(STORE,MODE_PRIVATE).getString(PROJECT,null));}catch(RuntimeException e){return null;}
  }
  private static synchronized Entry consume(String token){
   Entry e=pending;pending=null;
@@ -89,7 +92,12 @@ public final class PhoneGoalService extends Service {
   try{
    startForeground(NOTICE,notice());
    if(e.project()!=null){
-    synchronized(lock){running=true;active=true;status="پروژه محلی "+e.project().id()+" در حال اجرا؛ فقط فایل‌های جدید فضای خصوصی";}
+    synchronized(lock){
+     var previous=pendingProject(this);
+     if(previous!=null&&!previous.equals(e.project()))throw new IllegalStateException("unfinished project");
+     if(!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(PROJECT,GoalProject.encode(e.project())).commit())throw new IllegalStateException("project checkpoint write failed");
+     running=true;active=true;status="پروژه محلی "+e.project().id()+" در حال اجرا؛ فقط فایل‌های جدید فضای خصوصی";
+    }
     worker=new Thread(()->executeProject(e.project()),"jarvis-project-goal");worker.start();return START_NOT_STICKY;
    }
    List<OwnerRecipe.Step> plan=OwnerRecipe.parse(e.plan());
@@ -123,7 +131,9 @@ public final class PhoneGoalService extends Service {
     synchronized(lock){if(permitted())status="پروژه "+spec.id()+" | "+r.id()+" | "+r.state()+" | "+r.detail();}
    });
    synchronized(lock){if(running){
-    status=GoalProject.complete(spec,receipts)?"پروژه محلی "+spec.id()+"؛ تمام فایل‌ها و هش‌ها تأیید شدند. کامپایل، اجرای نرم‌افزار یا ارسال انجام نشده.":"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده.";
+    boolean complete=GoalProject.complete(spec,receipts);
+    if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().remove(PROJECT).commit())complete=false;
+    status=complete?"پروژه محلی "+spec.id()+"؛ تمام فایل‌ها و هش‌ها تأیید شدند. کامپایل، اجرای نرم‌افزار یا ارسال انجام نشده.":"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده.";
     running=false;
    }}
   }catch(Exception e){pause("پروژه "+spec.id()+" کامل تأیید نشد؛ فایل‌های قبلی دست‌نخورده هستند.");}
