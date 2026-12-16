@@ -26,7 +26,12 @@ public final class BrowserActivity extends Activity {
  private String controlsRequest="";
  private final Runnable controlsTimeout=()->{if(!controlsRequest.isEmpty()){controlsRequest="";status.setText("ابزارها پاسخ ندادند؛ اتصال محلی و باز بودن همین گفتگو را بررسی کنید.");setControlsVisible(true);}};
  private static String conversationPath(String url){try{java.net.URI u=new java.net.URI(url);String p=u.getRawPath();return "https".equalsIgnoreCase(u.getScheme())&&"chatgpt.com".equalsIgnoreCase(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&p.matches("/(?:g/[A-Za-z0-9_-]+/)?c/[A-Za-z0-9_-]+/?")?p:null;}catch(Exception e){return null;}}
- private static final int PICK_UPLOAD=73;
+ private static final int PICK_UPLOAD=73, MIC_PERMISSION=75;
+ private boolean webMicGranted;
+ private TextView micStatus;
+ private Button micStop;
+ private GeckoSession.PermissionDelegate.MediaCallback pendingMic;
+ private AlertDialog micDialog;
  private GeckoSession.PromptDelegate.FilePrompt filePrompt;
  private GeckoResult<GeckoSession.PromptDelegate.PromptResponse> fileResult;
  private String filePage;
@@ -41,6 +46,24 @@ public final class BrowserActivity extends Activity {
   }
   i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multiple);
   return i;
+ }
+ private boolean hasMicrophonePermission(){return checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)==android.content.pm.PackageManager.PERMISSION_GRANTED;}
+ private void rejectPendingMicrophone(){
+  var request=pendingMic;pendingMic=null;
+  var dialog=micDialog;micDialog=null;if(dialog!=null)dialog.dismiss();
+  if(request!=null)request.reject();
+ }
+ private void stopWebMicrophone(){
+  rejectPendingMicrophone();
+  if(!webMicGranted)return;
+  webMicGranted=false;
+  if(micStop!=null)micStop.setVisibility(android.view.View.GONE);
+  if(micStatus!=null)micStatus.setText("پایان دسترسی میکروفون این صفحه؛ گفتگوی صوتی دوباره باید با اجازه شما شروع شود.");
+  if(session!=null&&!isDestroyed())session.loadUri(captureAllowedUrl(pageUrl)?pageUrl:"https://chatgpt.com/");
+ }
+ @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
+  super.onRequestPermissionsResult(code,permissions,results);
+  if(code==MIC_PERMISSION&&micStatus!=null)micStatus.setText(hasMicrophonePermission()?"مجوز اندروید آماده است؛ گزینه صوتی را در ChatGPT انتخاب کنید.":"مجوز میکروفون داده نشد.");
  }
  private void cancelUpload(){
   var p=filePrompt;var r=fileResult;filePrompt=null;fileResult=null;filePage=null;
@@ -80,7 +103,7 @@ public final class BrowserActivity extends Activity {
  private final Handler timer=new Handler(Looper.getMainLooper());
  private final Runnable expirePair=this::disconnect;
  private boolean lockRegistered;
- private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancelUpload();disconnect();}}};
+ private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancelUpload();stopWebMicrophone();disconnect();}}};
  private boolean unlocked(){KeyguardManager k=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);return k!=null&&p!=null&&p.isInteractive()&&!k.isDeviceLocked()&&!k.isKeyguardLocked();}
  private static final String EXT_ID="jarvis-builtin-review@amin.local";
  @Override public void onCreate(Bundle b){
@@ -107,6 +130,15 @@ public final class BrowserActivity extends Activity {
   Button back=new Button(this);back.setText("صفحه قبل");back.setEnabled(false);controls.addView(back);
   TextView origin=new TextView(this);origin.setText("https://chatgpt.com");origin.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(origin);
   Button tools=new Button(this);tools.setText("ابزارهای گفتگوی جارویس");controls.addView(tools);
+  Button mic=new Button(this);mic.setText("آماده‌سازی میکروفون برای Voice در ChatGPT");controls.addView(mic);
+  micStatus=new TextView(this);micStatus.setText("گفتگوی صوتی فقط در صفحه رسمی و با اجازه شما؛ عملکرد واقعی Voice نیازمند آزمون حساب است.");controls.addView(micStatus);
+  mic.setOnClickListener(v->{
+   if(!active||!unlocked()||!captureAllowedUrl(pageUrl)){micStatus.setText("ابتدا صفحه رسمی گفتگو را باز کنید.");return;}
+   if(hasMicrophonePermission())micStatus.setText("مجوز اندروید آماده است؛ گزینه صوتی ChatGPT را انتخاب کنید.");
+   else requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},MIC_PERMISSION);
+  });
+  micStop=new Button(this);micStop.setText("پایان دسترسی میکروفون وب");micStop.setVisibility(android.view.View.GONE);root.addView(micStop);
+  micStop.setOnClickListener(v->stopWebMicrophone());
   tools.setOnClickListener(v->{
    if(!active||!unlocked()||port==null){status.setText("ابتدا اتصال محلی را برقرار کنید.");return;}
    String path=conversationPath(pageUrl);if(path==null){status.setText("ابتدا یک گفتگوی موجود را باز کنید.");return;}
@@ -117,10 +149,34 @@ public final class BrowserActivity extends Activity {
   if(runtime==null)runtime=GeckoRuntime.create(getApplicationContext());
   session=new GeckoSession();
   session.setContentDelegate(new GeckoSession.ContentDelegate(){});
+  session.setPermissionDelegate(new GeckoSession.PermissionDelegate(){
+   @Override public void onAndroidPermissionsRequest(GeckoSession source,String[] permissions,Callback callback){
+    if(source!=session||!active||!unlocked()||!captureAllowedUrl(pageUrl)||permissions==null||permissions.length!=1||!android.Manifest.permission.RECORD_AUDIO.equals(permissions[0])||!hasMicrophonePermission()){callback.reject();return;}
+    callback.grant();
+   }
+   @Override public void onMediaPermissionRequest(GeckoSession source,String uri,MediaSource[] video,MediaSource[] audio,MediaCallback callback){
+    if(source!=session||!active||!unlocked()||!captureAllowedUrl(pageUrl)||!captureAllowedUrl(uri)||!hasMicrophonePermission()||(video!=null&&video.length>0)||audio==null||pendingMic!=null){callback.reject();return;}
+    MediaSource chosen=null;
+    for(MediaSource candidate:audio)if(candidate!=null&&candidate.source==MediaSource.SOURCE_MICROPHONE&&candidate.type==MediaSource.TYPE_AUDIO){chosen=candidate;break;}
+    if(chosen==null){callback.reject();return;}
+    final MediaSource exact=chosen;final String page=pageUrl;pendingMic=callback;
+    micDialog=new AlertDialog.Builder(BrowserActivity.this).setTitle("اجازه میکروفون به ChatGPT؟")
+     .setMessage("صدای میکروفون فقط به صفحه رسمی گفتگو داده می‌شود. هیچ دوربین یا صدای تماس سیم‌کارت در اختیار این صفحه قرار نمی‌گیرد. دکمه پایان دسترسی یا خروج از مرورگر ضبط این صفحه را متوقف می‌کند.")
+     .setNegativeButton("رد",(d,w)->rejectPendingMicrophone())
+     .setPositiveButton("اجازه همین گفتگو",(d,w)->{
+      if(pendingMic!=callback)return;
+      pendingMic=null;micDialog=null;
+      if(!active||!unlocked()||!page.equals(pageUrl)||!hasMicrophonePermission()){callback.reject();return;}
+      webMicGranted=true;micStop.setVisibility(android.view.View.VISIBLE);micStatus.setText("مجوز میکروفون به صفحه گفتگو داده شد؛ اتصال صوتی هنوز باید آزموده شود.");
+      callback.grant((MediaSource)null,exact);
+     }).setOnCancelListener(d->rejectPendingMicrophone()).create();
+    micDialog.show();
+   }
+  });
   session.setNavigationDelegate(new GeckoSession.NavigationDelegate(){
    @Override public void onCanGoBack(GeckoSession source,boolean canGoBack){back.setEnabled(canGoBack);}
    @Override public void onLocationChange(GeckoSession source,String url,java.util.List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture){
-    if(!java.util.Objects.equals(pageUrl,url))cancelUpload();pageUrl=url==null?"":url;
+    if(!java.util.Objects.equals(pageUrl,url)){cancelUpload();rejectPendingMicrophone();}pageUrl=url==null?"":url;
     captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();
     android.net.Uri u=url==null?null:android.net.Uri.parse(url);
     origin.setText(u!=null&&u.getHost()!=null?u.getScheme()+"://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort()):"نشانی وب تأیید نشده");
@@ -207,6 +263,6 @@ public final class BrowserActivity extends Activity {
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
  private void disconnect(){controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
  @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();}
- @Override protected void onPause(){active=false;refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
- @Override protected void onDestroy(){cancelUpload();disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
+ @Override protected void onPause(){active=false;stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
+ @Override protected void onDestroy(){cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
 }

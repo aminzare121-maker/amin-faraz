@@ -12,6 +12,12 @@ assert.match(browser,/setClassName\(this,"com\.amin\.v15\.tunnelreview\.MainActi
 assert.match(browser,/onNewIntent\(Intent intent\)\{super\.onNewIntent\(intent\);acceptInternalPairing\(intent\);setIntent\(intent\);\}/);
 assert.match(browser,/incoming\.removeExtra\("jarvis\.internal\.pair_address"\);/);
 assert.match(browser,/if\(!isUnified\(\)\|\|address==null\|\|!unlocked\(\)\)return;/);
-assert.match(browser,/onPause\(\)\{active=false;refreshCaptureProtection\(\);publishVisibility\(\);if\(!unlocked\(\)\)disconnect\(\)/);
+assert.match(browser,/onPause\(\)\{active=false;stopWebMicrophone\(\);refreshCaptureProtection\(\);publishVisibility\(\);if\(!unlocked\(\)\)disconnect\(\)/);
 assert.match(browser,/setPositiveButton\("اتصال"/);
 console.log("UNIFIED_NAVIGATION_SOURCE_CONTRACT=PASS (source assertions only)");
+
+assert.match(browser,/candidate\.source==MediaSource\.SOURCE_MICROPHONE/);
+assert.match(browser,/callback\.grant\(\(MediaSource\)null,exact\)/);
+assert.match(browser,/!captureAllowedUrl\(uri\)/);
+assert.match(browser,/setPositiveButton\("اجازه همین گفتگو"/);
+console.log("UNIFIED_MICROPHONE_SOURCE_CONTRACT=PASS (not a live voice test)");
