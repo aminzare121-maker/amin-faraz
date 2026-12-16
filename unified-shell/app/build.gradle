@@ -1,5 +1,9 @@
 plugins { id 'com.android.application' version '9.2.1' }
 def isolated = providers.gradleProperty('jarvisUnifiedEmulatorTest').map { it == 'true' }.getOrElse(false)
+def releaseCode = providers.gradleProperty('jarvisReleaseVersionCode').map { v ->
+ if (!(v ==~ /[1-9][0-9]{0,9}/) || v.toLong() > 2100000000L) throw new GradleException('Invalid version code')
+ return v.toInteger()
+}.getOrElse(19)
 android {
  namespace 'com.amin.v15.tunnelreview'
  compileSdk { version = release(37) { minorApiLevel = 2 } }
@@ -7,7 +11,7 @@ android {
   applicationId 'com.amin.v15.jarvisreview.unified'
   minSdk 26
   targetSdk 35
-  versionCode 19
+  versionCode releaseCode
   versionName '0.1.19-unified-review'
   ndk { abiFilters (isolated ? 'x86_64' : 'arm64-v8a') }
   testInstrumentationRunner 'com.amin.v15.tunnelreview.UnifiedInstrumentation'

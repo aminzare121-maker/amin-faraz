@@ -2,7 +2,7 @@
 # Stable, owner-controlled browser release. Never generate or commit a signing key.
 set -euo pipefail
 umask 077
-if [[ $# != 2 ]]; then echo "usage: sign_owner_unified.sh UNSIGNED_APK OUTPUT_APK" >&2; exit 2; fi
+if [[ $# != 2 && $# != 3 ]]; then echo "usage: sign_owner_unified.sh UNSIGNED_APK OUTPUT_APK [PREVIOUS_OWNER_SIGNED_APK]" >&2; exit 2; fi
 : "${ANDROID_HOME:?SDK required}"
 : "${JARVIS_RELEASE_KEYSTORE_B64:?existing owner keystore required}"
 : "${JARVIS_RELEASE_STORE_PASS:?owner keystore password required}"
@@ -32,6 +32,9 @@ actual="$(sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' "$tmp/
 "$TOOLS/aapt" dump badging "$tmp/signed.apk" > "$tmp/badging.txt"
 cmp "$tmp/input.txt" "$tmp/badging.txt"
 "$TOOLS/zipalign" -c -P 16 4 "$tmp/signed.apk"
+if [[ $# == 3 ]]; then
+ bash "$(dirname "$0")/check_update_identity.sh" "$3" "$tmp/signed.apk"
+fi
 cp "$tmp/signed.apk" "$2"
 sha256sum "$2"
 printf 'Owner unified certificate pin verified: %s\n' "$PIN"
