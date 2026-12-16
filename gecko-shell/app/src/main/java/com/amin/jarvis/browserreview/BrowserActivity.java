@@ -22,6 +22,41 @@ public final class BrowserActivity extends Activity {
  private boolean active;
  private LinearLayout controls;
  private boolean captureSafePage;
+ private String pageUrl="";
+ private static final int PICK_UPLOAD=73;
+ private GeckoSession.PromptDelegate.FilePrompt filePrompt;
+ private GeckoResult<GeckoSession.PromptDelegate.PromptResponse> fileResult;
+ private String filePage;
+ static Intent uploadIntent(String[] mimeTypes,boolean multiple){
+  Intent i=new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+  i.setType("*/*");
+  if(mimeTypes!=null&&mimeTypes.length>0){
+   java.util.ArrayList<String> types=new java.util.ArrayList<>();
+   for(String m:mimeTypes)if(m!=null&&m.matches("[A-Za-z0-9!# private boolean captureSafePage;^_.+-]+/[A-Za-z0-9!# private boolean captureSafePage;^_.+*\\-]+"))types.add(m);
+   if(types.size()==1)i.setType(types.get(0));
+   else if(types.size()>1)i.putExtra(Intent.EXTRA_MIME_TYPES,types.toArray(new String[0]));
+  }
+  i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,multiple);
+  return i;
+ }
+ private void cancelUpload(){
+  var p=filePrompt;var r=fileResult;filePrompt=null;fileResult=null;filePage=null;
+  if(p!=null&&r!=null&&!p.isComplete())r.complete(p.dismiss());
+ }
+ @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+  super.onActivityResult(requestCode,resultCode,data);
+  if(requestCode!=PICK_UPLOAD)return;
+  var p=filePrompt;var r=fileResult;String expected=filePage;
+  filePrompt=null;fileResult=null;filePage=null;
+  if(p==null||r==null||p.isComplete())return;
+  if(resultCode!=RESULT_OK||data==null||!unlocked()||!captureAllowedUrl(pageUrl)||!pageUrl.equals(expected)){r.complete(p.dismiss());return;}
+  java.util.LinkedHashSet<android.net.Uri> selected=new java.util.LinkedHashSet<>();
+  if(data.getClipData()!=null)for(int n=0;n<data.getClipData().getItemCount()&&n<20;n++){android.net.Uri u=data.getClipData().getItemAt(n).getUri();if(u!=null)selected.add(u);}
+  if(data.getData()!=null)selected.add(data.getData());
+  if(selected.isEmpty()||selected.size()>20||(p.type==GeckoSession.PromptDelegate.FilePrompt.Type.SINGLE&&selected.size()!=1)||selected.stream().anyMatch(u->!"content".equals(u.getScheme()))){r.complete(p.dismiss());return;}
+  try{r.complete(p.confirm(getApplicationContext(),selected.toArray(new android.net.Uri[0])));}
+  catch(RuntimeException e){if(!p.isComplete())r.complete(p.dismiss());Toast.makeText(this,"انتخاب فایل ناموفق بود؛ یک فایل محلی را امتحان کنید.",Toast.LENGTH_LONG).show();}
+ }
  static boolean captureAllowedUrl(String url){
   try{
    java.net.URI u=new java.net.URI(url);
@@ -42,7 +77,7 @@ public final class BrowserActivity extends Activity {
  private final Handler timer=new Handler(Looper.getMainLooper());
  private final Runnable expirePair=this::disconnect;
  private boolean lockRegistered;
- private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))disconnect();}};
+ private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancelUpload();disconnect();}}};
  private boolean unlocked(){KeyguardManager k=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);return k!=null&&p!=null&&p.isInteractive()&&!k.isDeviceLocked()&&!k.isKeyguardLocked();}
  private static final String EXT_ID="jarvis-builtin-review@amin.local";
  @Override public void onCreate(Bundle b){
@@ -53,7 +88,7 @@ public final class BrowserActivity extends Activity {
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(1);setContentView(root);
   Button menu=new Button(this);menu.setText("تنظیمات جارویس");menu.setMinHeight(0);menu.setMinimumHeight(0);
-  root.addView(menu);
+  menu.setTextSize(12);menu.setPadding(8,0,8,0);root.addView(menu,new LinearLayout.LayoutParams(-1,(int)(32*getResources().getDisplayMetrics().density)));
   controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
   menu.setTag("jarvis-settings-menu");
   menu.setOnClickListener(v->setControlsVisible(controls.getVisibility()!=android.view.View.VISIBLE));
@@ -77,6 +112,7 @@ public final class BrowserActivity extends Activity {
   session.setNavigationDelegate(new GeckoSession.NavigationDelegate(){
    @Override public void onCanGoBack(GeckoSession source,boolean canGoBack){back.setEnabled(canGoBack);}
    @Override public void onLocationChange(GeckoSession source,String url,java.util.List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture){
+    if(!java.util.Objects.equals(pageUrl,url))cancelUpload();pageUrl=url==null?"":url;
     captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();
     android.net.Uri u=url==null?null:android.net.Uri.parse(url);
     origin.setText(u!=null&&u.getHost()!=null?u.getScheme()+"://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort()):"نشانی وب تأیید نشده");
@@ -86,6 +122,17 @@ public final class BrowserActivity extends Activity {
    @Override public void onPageStart(GeckoSession source,String url){captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();}
   });
   session.setPromptDelegate(new GeckoSession.PromptDelegate(){
+   @Override public GeckoResult<GeckoSession.PromptDelegate.PromptResponse> onFilePrompt(GeckoSession source,GeckoSession.PromptDelegate.FilePrompt prompt){
+    GeckoResult<GeckoSession.PromptDelegate.PromptResponse> result=new GeckoResult<>();
+    if(!active||!unlocked()||source!=session||!captureAllowedUrl(pageUrl)||filePrompt!=null||
+       (prompt.type!=GeckoSession.PromptDelegate.FilePrompt.Type.SINGLE&&prompt.type!=GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE)){
+     result.complete(prompt.dismiss());return result;
+    }
+    filePrompt=prompt;fileResult=result;filePage=pageUrl;
+    try{startActivityForResult(uploadIntent(prompt.mimeTypes,prompt.type==GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE),PICK_UPLOAD);}
+    catch(RuntimeException e){cancelUpload();Toast.makeText(BrowserActivity.this,"انتخاب‌گر فایل اندروید در دسترس نیست.",Toast.LENGTH_LONG).show();}
+    return result;
+   }
    @Override public GeckoResult<GeckoSession.PromptDelegate.PromptResponse> onButtonPrompt(GeckoSession source,GeckoSession.PromptDelegate.ButtonPrompt prompt){
     GeckoResult<GeckoSession.PromptDelegate.PromptResponse> result=new GeckoResult<>();
     if(!active||isDestroyed()){result.complete(prompt.dismiss());return result;}
@@ -132,11 +179,12 @@ public final class BrowserActivity extends Activity {
   cut.setOnClickListener(v->disconnect());
   home.setOnClickListener(v->session.loadUri("https://chatgpt.com/"));
   back.setOnClickListener(v->session.goBack());
+  setControlsVisible(false);
   session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
  }
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
  private void disconnect(){pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
  @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();}
  @Override protected void onPause(){active=false;refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
- @Override protected void onDestroy(){disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
+ @Override protected void onDestroy(){cancelUpload();disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
 }

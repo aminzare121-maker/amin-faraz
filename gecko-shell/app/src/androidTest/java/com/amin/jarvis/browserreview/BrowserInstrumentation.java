@@ -33,6 +33,14 @@ public final class BrowserInstrumentation extends Instrumentation {
    final Activity target=a;
    if(!BrowserActivity.captureAllowedUrl("https://chatgpt.com/c/fixture")||!BrowserActivity.captureAllowedUrl("https://chatgpt.com/")||BrowserActivity.captureAllowedUrl("https://chatgpt.com/auth/login")||BrowserActivity.captureAllowedUrl("https://chatgpt.com/c/test?token=secret")||BrowserActivity.captureAllowedUrl("https://chatgpt.com.evil.example/c/test")||BrowserActivity.captureAllowedUrl("http://chatgpt.com/c/test"))throw new AssertionError("capture URL policy");
    runOnMainSync(()->{if((target.getWindow().getAttributes().flags&android.view.WindowManager.LayoutParams.FLAG_SECURE)==0)throw new AssertionError("setup must remain protected");});
+   Intent upload=BrowserActivity.uploadIntent(new String[]{"image/*","application/pdf"},true);
+   if(!Intent.ACTION_GET_CONTENT.equals(upload.getAction())||!upload.hasCategory(Intent.CATEGORY_OPENABLE)||!upload.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE,false)||upload.getStringArrayExtra(Intent.EXTRA_MIME_TYPES).length!=2)throw new AssertionError("upload picker policy");
+   runOnMainSync(()->{
+    View root=target.findViewById(android.R.id.content);
+    if(root.findViewWithTag("jarvis-pairing").isShown())throw new AssertionError("settings visible at launch");
+    root.findViewWithTag("jarvis-settings-menu").performClick();
+    if(!root.findViewWithTag("jarvis-pairing").isShown())throw new AssertionError("settings cannot open");
+   });
    // Click the actual UI; only the synthetic token is used in this test.
    runOnMainSync(()->{
     View root=target.findViewById(android.R.id.content);
