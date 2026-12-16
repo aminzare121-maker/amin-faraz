@@ -15,6 +15,8 @@
  <activity android:name=".DiagnosticImageActivity" android:exported="false"/>
  <provider android:name=".DiagnosticImageProvider" android:authorities="${applicationId}.diagnosticimage" android:exported="false" android:grantUriPermissions="true"/>
  <activity android:name=".FolderReviewActivity" android:exported="false"/>
+ <activity android:name=".FileWorkspaceActivity" android:exported="false"/>
+ <activity android:name=".RecipeActivity" android:exported="false"/>
  <activity android:name=".AppManagerActivity" android:exported="false"/>
  <activity android:name=".CapabilityGuideActivity" android:exported="false"/>
  <activity android:name=".SmartSetupActivity" android:exported="false"/>

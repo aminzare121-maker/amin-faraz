@@ -33,6 +33,8 @@ jobs:
           node unified-shell/test_integration.cjs
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/DiagnosticPlan.java tests/DiagnosticPlanTest.java
           java -cp review-out com.amin.v15.tunnelreview.DiagnosticPlanTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/WorkspaceRules.java app/src/main/java/com/amin/v15/tunnelreview/OwnerRecipe.java tests/WorkspaceRecipeTest.java
+          java -cp review-out com.amin.v15.tunnelreview.WorkspaceRecipeTest
       - name: Build and test Android native tunnel
         working-directory: native
         run: |
