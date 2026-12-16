@@ -12,16 +12,16 @@ final class GoalCheckpoint {
    plan=List.copyOf(plan);verified=Set.copyOf(verified);
    if((phase==Phase.COMPLETE)!=(verified.size()==plan.size()))throw new IllegalArgumentException("completion mismatch");
   }
-  List<OwnerRecipe.Step> remaining(){return plan.stream().filter(s->!verified.contains(s)).toList();}
+  List<OwnerRecipe.Step> remaining(){return plan.stream().filter(s->!verified.contains(s)).collect(java.util.stream.Collectors.toList());}
   Saved accept(PhoneGoal.Receipt receipt){
    if(phase!=Phase.RUNNING||receipt==null||!plan.contains(receipt.step())||!PhoneGoal.verified(receipt)||verified.contains(receipt.step()))throw new IllegalArgumentException("unverified or duplicate receipt");
    Set<OwnerRecipe.Step> next=new HashSet<>(verified);next.add(receipt.step());
    return new Saved(id,plan,next,next.size()==plan.size()?Phase.COMPLETE:Phase.RUNNING);
   }
   Saved phase(Phase next){return new Saved(id,plan,verified,next);}
-  String encoded(){return "1|"+id+"|"+join(plan)+"|"+join(plan.stream().filter(verified::contains).toList())+"|"+phase.name();}
+  String encoded(){return "1|"+id+"|"+join(plan)+"|"+join(plan.stream().filter(verified::contains).collect(java.util.stream.Collectors.toList()))+"|"+phase.name();}
  }
- static String join(List<OwnerRecipe.Step> s){return String.join(",",s.stream().map(Enum::name).toList());}
+ static String join(List<OwnerRecipe.Step> s){return String.join(",",s.stream().map(Enum::name).collect(java.util.stream.Collectors.toList()));}
  static Saved fresh(List<OwnerRecipe.Step> plan){return new Saved(UUID.randomUUID().toString(),plan,Set.of(),Phase.RUNNING);}
  static Saved decode(String raw){
   if(raw==null||raw.length()>512)throw new IllegalArgumentException("checkpoint");

@@ -87,7 +87,7 @@ final class PhoneActions {
  static String appState(Context a,SetupPlan.Dependency d){
   try{
    var pm=a.getPackageManager();var info=pm.getPackageInfo(d.pkg,0);
-   return d.label+": "+(pm.getLaunchIntentForPackage(d.pkg)!=null?"قابل اجرا":"غیرقابل اجرا")+" ("+info.getLongVersionCode()+")";
+   return d.label+": "+(pm.getLaunchIntentForPackage(d.pkg)!=null?"قابل اجرا":"غیرقابل اجرا")+" ("+(Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode)+")";
   }catch(android.content.pm.PackageManager.NameNotFoundException e){return d.label+": نصب نیست";}
  }
  static String openOfficialApp(Activity a,SetupPlan.Dependency d,boolean store){

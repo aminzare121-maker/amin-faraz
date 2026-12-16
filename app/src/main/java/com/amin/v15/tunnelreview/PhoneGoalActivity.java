@@ -25,10 +25,13 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   GoalCheckpoint.Saved saved=PhoneGoalService.checkpoint(this);
   boolean running=PhoneGoalService.active();
   start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
-  StringBuilder s=new StringBuilder(running?PhoneGoalService.status():"هدف فعال نیست.");
+  StringBuilder s=new StringBuilder(PhoneGoalService.status());
   if(saved!=null){
    s.append("\nشناسه: ").append(saved.id()).append("\nرسید معتبر: ").append(saved.verified().size()).append(" / ").append(saved.plan().size());
-   for(var step:saved.plan())s.append("\n").append(step).append(saved.verified().contains(step)?" | تأیید شده":" | باقی مانده");
+   for(var step:saved.plan()){
+    s.append("\n").append(step).append(saved.verified().contains(step)?" | تأیید شده":" | باقی مانده");
+    String detail=PhoneGoalService.detail(saved.id(),step);if(!detail.isEmpty())s.append("\n").append(detail);
+   }
    s.append("\n").append(saved.phase()==GoalCheckpoint.Phase.COMPLETE?"تمام بررسی‌ها ثبت شده‌اند؛ نه اثبات رفع خرابی.":running?"در حال اجرا":"ناتمام؛ مجوز اجرا ذخیره نشده است.");
   }
   status.setText(s.toString());

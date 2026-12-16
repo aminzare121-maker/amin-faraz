@@ -16,6 +16,9 @@ public final class PhoneGoalService extends Service {
  private static Entry pending;
  private static volatile boolean active;
  private static volatile String status="هدف فعال نیست.";
+ private static volatile String reportId;
+ private static final java.util.concurrent.ConcurrentMap<OwnerRecipe.Step,PhoneGoal.Receipt> report=new java.util.concurrent.ConcurrentHashMap<>();
+ static String detail(String id,OwnerRecipe.Step step){if(!id.equals(reportId))return "";PhoneGoal.Receipt r=report.get(step);return r==null?"":r.state()+" | تلاش: "+r.attempts()+"\n"+r.value();}
  private static volatile PhoneGoalService instance;
  private final Object lock=new Object();
  private volatile boolean running;
@@ -34,6 +37,7 @@ public final class PhoneGoalService extends Service {
   return e!=null&&e.token().equals(token)&&SystemClock.elapsedRealtime()<e.deadline()?e:null;
  }
  static synchronized void launch(PhoneGoalActivity owner,List<OwnerRecipe.Step> plan,boolean resume){
+  if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline())pending=null;
   if(!owner.permitValid()||owner.isFinishing()||active||pending!=null)throw new IllegalStateException("no new goal permission");
   String token=UUID.randomUUID().toString();
   pending=new Entry(token,GoalCheckpoint.join(plan),resume,SystemClock.elapsedRealtime()+15000L);
@@ -87,6 +91,7 @@ public final class PhoneGoalService extends Service {
      next=old.phase(GoalCheckpoint.Phase.RUNNING);
     }else next=GoalCheckpoint.fresh(plan);
     if(!persist(next))throw new IllegalStateException("checkpoint write failed");
+    if(!next.id().equals(reportId)){report.clear();reportId=next.id();}
     deadline=SystemClock.elapsedRealtime()+MAX_MS;
     running=true;active=true;status="هدف "+saved.id()+"؛ "+saved.verified().size()+" از "+saved.plan().size()+" مرحله تأیید شده.";
    }
@@ -115,6 +120,7 @@ public final class PhoneGoalService extends Service {
       if(!persist(saved.accept(r)))throw new IllegalStateException("receipt write failed");
       status="هدف: "+saved.verified().size()+" از "+saved.plan().size()+" مرحله تأیید شده؛ آخرین مرحله "+r.step();
      }else status="مرحله "+r.step()+" پس از "+r.attempts()+" تلاش تأیید نشد.";
+     report.put(r.step(),r);
     }
    });
    synchronized(lock){
@@ -122,7 +128,7 @@ public final class PhoneGoalService extends Service {
      if(saved.phase()==GoalCheckpoint.Phase.COMPLETE)status="تمام بررسی‌های هدف انجام و ثبت شدند؛ این نتیجه اثبات رفع خرابی یا اتصال زنده ChatGPT نیست.";
      else if(!persist(saved.phase(permitted()?GoalCheckpoint.Phase.BLOCKED:GoalCheckpoint.Phase.PAUSED)))status="ذخیره وضعیت نهایی تأیید نشد.";
      else status="هدف کامل نیست؛ مراحل تأییدشده محفوظ هستند.";
-     running=false;active=false;
+     running=false;
     }
    }
   }catch(Exception e){pause("هدف کامل تأیید نشد؛ رسیدهای ثبت‌شده محفوظ هستند.");}
@@ -130,7 +136,7 @@ public final class PhoneGoalService extends Service {
  }
  private void pause(String why){
   synchronized(lock){
-   boolean wasRunning=running;running=false;active=false;
+   boolean wasRunning=running;running=false;
    if(wasRunning&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE&&!persist(saved.phase(GoalCheckpoint.Phase.PAUSED)))status="ذخیره توقف تأیید نشد؛ آخرین رسید معتبر باقی می‌ماند.";
    else if(wasRunning||saved==null)status=why;
    if(worker!=null&&worker!=Thread.currentThread())worker.interrupt();
@@ -140,7 +146,7 @@ public final class PhoneGoalService extends Service {
   pause("سرویس پایان یافت؛ مجوز اجرای جدید ذخیره نشده است.");
   h.removeCallbacks(expiry);
   if(receiverRegistered){unregisterReceiver(locked);receiverRegistered=false;}
-  if(instance==this)instance=null;
+  if(instance==this){instance=null;active=false;}
   stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
  }
 }

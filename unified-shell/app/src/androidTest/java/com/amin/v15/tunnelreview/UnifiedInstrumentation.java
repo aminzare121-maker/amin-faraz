@@ -62,7 +62,16 @@ public final class UnifiedInstrumentation extends Instrumentation {
    runOnMainSync(()->{TunnelService.revokeOrdinaryDiagnostics();JarvisQueue.clear(c.getFilesDir());c.stopService(new Intent(c,TunnelService.class));});
    await("native service not stopped",10000,()->!TunnelService.active&&!TunnelService.hasLocalPeer());
    if(JarvisQueue.current(c.getFilesDir())!=null||TunnelService.recoveryAddress()!=null)throw new AssertionError("revocation incomplete");
-   out.putString("stream","\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   // Exercise the new service from a genuine private activity on the isolated emulator.
+   final Activity goal=startActivitySync(ProtectedReviewActivity.permittedIntent(c,PhoneGoalActivity.class,120000L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   final var plan=OwnerRecipe.parse("BATTERY,STORAGE");
+   runOnMainSync(()->{PhoneGoalService.launch((PhoneGoalActivity)goal,plan,false);goal.finish();});
+   await("GOAL service did not finish after leaving activity",25000,()->{
+    var cp=PhoneGoalService.checkpoint(c);return cp!=null&&cp.plan().equals(plan)&&cp.phase()==GoalCheckpoint.Phase.COMPLETE&&!PhoneGoalService.active();
+   });
+   var cp=PhoneGoalService.checkpoint(c);
+   if(cp.verified().size()!=2||!cp.remaining().isEmpty()||!PhoneGoalService.detail(cp.id(),OwnerRecipe.Step.BATTERY).contains(PhoneActions.battery(c)))throw new AssertionError("GOAL evidence mismatch");
+   out.putString("stream","\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}
