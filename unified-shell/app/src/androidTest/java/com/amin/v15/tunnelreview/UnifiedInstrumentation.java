@@ -71,7 +71,16 @@ public final class UnifiedInstrumentation extends Instrumentation {
    });
    var cp=PhoneGoalService.checkpoint(c);
    if(cp.verified().size()!=2||!cp.remaining().isEmpty()||!PhoneGoalService.detail(cp.id(),OwnerRecipe.Step.BATTERY).contains(PhoneActions.battery(c)))throw new AssertionError("GOAL evidence mismatch");
-   out.putString("stream","\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   final Activity projectActivity=startActivitySync(ProtectedReviewActivity.permittedIntent(c,PhoneGoalActivity.class,120000L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+   final var projectSpec=GoalProject.parse(java.util.UUID.randomUUID().toString(),"=== README.md ===\nAndroid local project\n=== main.py ===\nprint(123)");
+   runOnMainSync(()->{PhoneGoalService.launchProject((PhoneGoalActivity)projectActivity,projectSpec);projectActivity.finish();});
+   await("GOAL project service did not finish",25000,()->{
+    java.io.File manifest=new java.io.File(c.getFilesDir(),"goal-projects/"+projectSpec.id()+"/manifest.sha256");
+    return manifest.isFile()&&!PhoneGoalService.active()&&PhoneGoalService.pendingProject(c)==null;
+   });
+   java.io.File projectDir=new java.io.File(c.getFilesDir(),"goal-projects/"+projectSpec.id());
+   if(!new String(java.nio.file.Files.readAllBytes(new java.io.File(projectDir,"main.py").toPath()),java.nio.charset.StandardCharsets.UTF_8).equals("print(123)"))throw new AssertionError("project file mismatch");
+   out.putString("stream","\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}

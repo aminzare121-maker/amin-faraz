@@ -138,6 +138,7 @@ jobs:
           grep -F UNIFIED_ANDROID_NONCE_RECEIPT=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_REVOKE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_SERVICE=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_GOAL_PROJECT=PASS unified-runtime.txt
           grep -F 'INSTRUMENTATION_CODE: -1' unified-runtime.txt
           ! grep -F UNIFIED_ANDROID_FAILED unified-runtime.txt
       - uses: actions/upload-artifact@v4

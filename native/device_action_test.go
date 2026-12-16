@@ -30,3 +30,15 @@ func TestExtendedExactActions(t *testing.T){
  for _,a:=range []string{"diagnose","open_chatgpt","open_github","store_chatgpt","store_github"}{if !allowedAction(a){t.Fatal(a)}}
  for _,a:=range []string{"install_apk","open_any_app","click","screen_capture","shell"}{if allowedAction(a){t.Fatal(a)}}
 }
+
+func TestGoalProjectReplyOnly(t *testing.T){
+ t.Chdir(t.TempDir());ctx:=context.Background()
+ id:="abababab-abab-abab-abab-abababababab"
+ q:=testRequest(t,id,"create local text project");q.Kind="goal_project"
+ b,_:=json.Marshal(q);if e:=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,r,e:=readRequestTool(ctx,nil,struct{}{});e!=nil||r.Kind!="goal_project"||r.ID!=id{t.Fatal(r,e)}
+ if _,_,e:=proposeActionTool(ctx,nil,ActionArgs{ID:id,Action:"battery"});e==nil{t.Fatal("planner attempted device action")}
+ if _,_,e:=replyRequestTool(ctx,nil,Reply{ID:"wrong",Text:"wrong"});e==nil{t.Fatal("wrong reply")}
+ if _,r,e:=replyRequestTool(ctx,nil,Reply{ID:id,Text:"=== README.md ===\ntext"});e!=nil||r.State!="reply_written"{t.Fatal(r,e)}
+ if _,e:=os.Stat(actionPath);!os.IsNotExist(e){t.Fatal("unexpected action file")}
+}
