@@ -35,7 +35,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    await("native listener not ready",20000,TunnelService::isReady);
    web=startActivitySync(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("jarvis.internal.pair_address","ws://127.0.0.1:18765/?token="+token));
    final Activity target=web;
-   await("native Gecko port not ready",30000,()->label(target,"jarvis-bridge-status").contains("افزونه داخلی آماده است")||label(target,"jarvis-bridge-status").contains("افزونه داخلی مرورگر بارگذاری شد"));
+   await("native Gecko port not ready",30000,()->label(target,"jarvis-bridge-status").contains("افزونه داخلی آماده است"));
    runOnMainSync(()->{
     EditText field=(EditText)tagged(target,"jarvis-pairing");field.setText("ws://127.0.0.1:18765/?token="+token);
     if(!field.isShown())tagged(target,"jarvis-settings-menu").performClick();
@@ -50,7 +50,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    });
    await("browser/real native listener not connected",25000,()->TunnelService.hasLocalPeer()&&label(target,"jarvis-bridge-status").contains("پل محلی آماده"));
    String nonce=RoundTripProbe.nonce(),id=JarvisQueue.publishLocalSelfTest(c.getFilesDir(),nonce);
-   runOnMainSync(()->target.startActivity(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra("jarvis.internal.self_test_id",id)));
+   runOnMainSync(()->target.startActivity(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("jarvis.internal.self_test_id",id)));
    await("actual private queue reply not returned",45000,()->{
     JSONObject q=JarvisQueue.current(c.getFilesDir()),r=JarvisQueue.reply(c.getFilesDir(),q);
     return r!=null&&id.equals(r.optString("id"))&&nonce.equals(r.optString("text"));

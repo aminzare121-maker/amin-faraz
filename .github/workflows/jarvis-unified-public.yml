@@ -113,8 +113,7 @@ jobs:
           adb start-server
           for i in $(seq 1 180); do
             kill -0 "$EMU"
-            if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device
-; then break; fi
+            if adb devices | grep -Eq '^emulator-[0-9]+[[:space:]]+device$'; then break; fi
             sleep 2
           done
           for i in $(seq 1 120); do
