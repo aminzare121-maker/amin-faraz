@@ -31,8 +31,11 @@ public final class TunnelService extends Service {
  private int transportMinutes=10;
  private boolean localMode;
  private static volatile boolean ordinaryDiagnostics=false;
+ private static volatile String localPairToken;
+ // Called only by the owner-confirmed, non-exported-internal handoff in this APK.
+ static String recoveryAddress(){String t=localPairToken;return ordinaryDiagnosticsEnabled()&&t!=null&&t.matches("[0-9a-f]{64}")?"ws://127.0.0.1:18765/?token="+t:null;}
  public static boolean ordinaryDiagnosticsEnabled(){return ordinaryDiagnostics&&isReady();}
- public static void revokeOrdinaryDiagnostics(){ordinaryDiagnostics=false;}
+ public static void revokeOrdinaryDiagnostics(){ordinaryDiagnostics=false;localPairToken=null;}
  private boolean unlocked(){KeyguardManager k=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);return k!=null&&p!=null&&p.isInteractive()&&!k.isDeviceLocked()&&!k.isKeyguardLocked();}
  private void runOrdinaryDiagnostics(){
   if(!localMode||!hasLocalPeer()||!ordinaryDiagnosticsEnabled()||stopping||!unlocked())return;
@@ -63,7 +66,7 @@ public final class TunnelService extends Service {
   String id=i.getStringExtra("id"),key=i.getStringExtra("key");
   final boolean local="local_ws".equals(i.getStringExtra("mode"));
   int minutes=TunnelLifetime.minutes(Build.VERSION.SDK_INT,i.getIntExtra("minutes",10)==1440);
-  localMode=local;ordinaryDiagnostics=local&&i.getBooleanExtra("ordinary_diagnostics",false);transportMinutes=minutes;allowedMinutes=minutes;startedElapsed=SystemClock.elapsedRealtime();
+  localMode=local;ordinaryDiagnostics=local&&i.getBooleanExtra("ordinary_diagnostics",false);localPairToken=ordinaryDiagnostics&&key!=null&&key.matches("[0-9a-f]{64}")?key:null;transportMinutes=minutes;allowedMinutes=minutes;startedElapsed=SystemClock.elapsedRealtime();
   i.removeExtra("key");i.removeExtra("id");i.removeExtra("minutes");i.removeExtra("mode");i.removeExtra("ordinary_diagnostics");
   PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,TunnelService.class).setAction("STOP"),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
@@ -87,7 +90,7 @@ public final class TunnelService extends Service {
      if(line.equals("AMIN_START"))state="شروع شد؛ انتظار اتصال";
      else if(line.equals("AMIN_LOCAL_READY")&&local&&!stopping&&TunnelLifetime.unexpired(startedElapsed,SystemClock.elapsedRealtime(),allowedMinutes)){ready=true;state="پل محلی گوشی آماده است؛ اتصال افزونه و پاسخ واقعی هنوز تأیید نشده است.";}
      else if(line.equals("AMIN_LOCAL_PEER_CONNECTED")&&local&&!stopping&&isReady()){localPeerConnected=true;state="مرورگر مستقل گوشی به تونل محلی متصل شد؛ حساب ChatGPT و رفت‌وبرگشت هنوز نیازمند آزمون است.";}
-     else if(line.equals("AMIN_LOCAL_PEER_DISCONNECTED")&&local){localPeerConnected=false;if(!stopping&&isReady())state="مرورگر از تونل گوشی جدا شد؛ منتظر اتصال مجدد. پاسخ ChatGPT تأیید نشده است.";}
+     else if(line.equals("AMIN_LOCAL_PEER_DISCONNECTED")&&local){localPeerConnected=false;JarvisQueue.clear(getFilesDir());if(!stopping&&isReady())state="مرورگر از پل جدا شد؛ درخواست قبلی لغو شد. بازیابی اتصال داخلی را انتخاب کنید؛ هیچ فرمان قبلی تکرار نمی‌شود.";}
      else if(line.equals("AMIN_READY")&&!stopping&&TunnelLifetime.unexpired(startedElapsed,SystemClock.elapsedRealtime(),allowedMinutes)){ready=true;state="تونل آماده گزارش شده؛ آزمون echo و read_request از ChatGPT لازم است";}
      else if(line.equals("AMIN_RECONNECTING")&&!stopping){ready=false;JarvisQueue.clear(getFilesDir());state="اتصال قطع شد؛ در حال تلاش محدود برای اتصال مجدد؛ درخواست قبلی لغو شد";}
      else if(line.equals("AMIN_ECHO"))state="یک درخواست echo به گوشی رسید؛ پاسخ باید در چت دیده شود";

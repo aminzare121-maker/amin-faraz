@@ -67,6 +67,7 @@ public final class MainActivity extends Activity {
   longTunnel=new CheckBox(this);longTunnel.setText("ارتباط تا ۲۴ ساعت (پل محلی با قفل یا خروج کامل قطع می‌شود)");longTunnel.setEnabled(Build.VERSION.SDK_INT<35);l.addView(longTunnel);
   Button start=new Button(this);start.setText("شروع نشست آزمایشی");l.addView(start);start.setOnClickListener(v->confirmStart());
   Button localBridge=new Button(this);localBridge.setText("شروع پل محلی مشابه V15 — بدون کلید OpenAI");l.addView(localBridge);localBridge.setOnClickListener(v->confirmLocalBridge());
+  Button recover=new Button(this);recover.setText("بازیابی اتصال داخلی — بدون تکرار فرمان قبلی");l.addView(recover);recover.setOnClickListener(v->runOrdinary("بازیابی اتصال همان نشست محلی",false,this::recoverLocalBrowser));
   Button stop=new Button(this);stop.setText("قطع کامل تونل");l.addView(stop);stop.setOnClickListener(v->{stopTunnel();});
   status=new TextView(this);status.setTextIsSelectable(true);l.addView(status);
   Button testConnection=new Button(this);testConnection.setText("آزمون رفت‌وبرگشت واقعی اتصال");l.addView(testConnection);
@@ -147,6 +148,18 @@ public final class MainActivity extends Activity {
    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},71);return;
   }
   authorizeOwner("ثبت یا حذف نمونه صدای مالک",()->VoiceEnrollmentActivity.open(this));
+ }
+ private void recoverLocalBrowser(){
+  if(!foreground||!deviceUnlocked())return;
+  String address=TunnelService.recoveryAddress();
+  if(address==null){voiceStatus.setText("نشست محلی مجاز آماده نیست؛ شروع مجدد پل از صفحه اصلی لازم است.");return;}
+  if(TunnelService.hasLocalPeer()){voiceStatus.setText("مرورگر به پل متصل است؛ اگر پاسخ نمی‌رسد، آزمون داخلی یا آزمون گفتگوی واقعی را اجرا کنید.");return;}
+  new AlertDialog.Builder(this).setTitle("بازیابی همان اتصال محلی؟").setMessage("فرمان‌های قبلی اجرا یا تکرار نمی‌شوند؛ فقط مرورگر داخلی دوباره به همان نشست مجاز متصل می‌شود.").setNegativeButton("لغو",null).setPositiveButton("باز کردن مرورگر",(dialog,which)->{
+   if(!foreground||!deviceUnlocked()||!address.equals(TunnelService.recoveryAddress())||TunnelService.hasLocalPeer())return;
+   Intent launch=new Intent().setClassName(this,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+   if(launch.resolveActivity(getPackageManager())==null){voiceStatus.setText("مرورگر داخلی موجود نیست.");return;}
+   JarvisQueue.clear(getFilesDir());startActivity(launch.putExtra("jarvis.internal.pair_address",address));
+  }).show();
  }
  private void confirmLocalBridge(){
   if(!foreground||!deviceUnlocked()||TunnelService.active)return;

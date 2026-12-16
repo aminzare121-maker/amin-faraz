@@ -7,7 +7,7 @@ const browser=read("gecko-shell/app/src/main/java/com/amin/jarvis/browserreview/
 const gradle=read("unified-shell/app/build.gradle");
 assert.match(manifest,/android:name="com\.amin\.jarvis\.browserreview\.BrowserActivity" android:exported="false"/);
 assert.match(gradle,/applicationId 'com\.amin\.v15\.jarvisreview\.unified'/);
-assert.equal((main.match(/setClassName\(this,"com\.amin\.jarvis\.browserreview\.BrowserActivity"\)\.addFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT\)/g)||[]).length,3);
+assert.equal((main.match(/setClassName\(this,"com\.amin\.jarvis\.browserreview\.BrowserActivity"\)\.addFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT\)/g)||[]).length,4);
 assert.match(browser,/setClassName\(this,"com\.amin\.v15\.tunnelreview\.MainActivity"\)\.addFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT\)/);
 assert.match(browser,/onNewIntent\(Intent intent\)\{super\.onNewIntent\(intent\);acceptInternalPairing\(intent\);acceptSelfTest\(intent\);setIntent\(intent\);\}/);
 assert.match(browser,/incoming\.removeExtra\("jarvis\.internal\.pair_address"\);/);
@@ -54,3 +54,9 @@ assert.match(browser,/onPageStart\(GeckoSession source,String url\)\{cancelViewI
 assert.doesNotMatch(browser,/MediaProjection|takeScreenshot\(|takeScreenshotOfWindow\(/);
 assert.match(manifest,/android:name="com\.amin\.jarvis\.browserreview\.BrowserImageProvider"[^>]+android:exported="false" android:grantUriPermissions="true"/);
 console.log("BROWSER_SURFACE_IMAGE_SCOPE=PASS (source assertions; runtime required)");
+
+const tunnel=read("app/src/main/java/com/amin/v15/tunnelreview/TunnelService.java");
+assert.match(tunnel,/revokeOrdinaryDiagnostics\(\)\{ordinaryDiagnostics=false;localPairToken=null;\}/);
+assert.match(tunnel,/AMIN_LOCAL_PEER_DISCONNECTED"\)\&\&local\)\{localPeerConnected=false;JarvisQueue.clear\(getFilesDir\(\)\)/);
+assert.match(main,/!address.equals\(TunnelService.recoveryAddress\(\)\)/);
+console.log("LOCAL_RECONNECT_REVOKES_STALE_TASK=PASS (source assertions)");
