@@ -58,7 +58,7 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
    try{
     PhoneGoalService.launchPlanner(this,exact);
     startActivity(new android.content.Intent().setClassName(this,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
-   }catch(Exception e){status.setText("شروع یا انتقال به مرورگر تأیید نشد.");}
+   }catch(Exception e){PhoneGoalService.cancel(this);status.setText("شروع یا انتقال به مرورگر تأیید نشد؛ هدف لغو شد.");}
   }).show();
  }
  private void resumeProject(){

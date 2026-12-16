@@ -15,7 +15,7 @@ final class JarvisQueue {
    return new JSONObject(new String(b,StandardCharsets.UTF_8));
   } catch(Exception e){return null;}
  }
- static void clear(File dir){new File(dir,REQUEST).delete();new File(dir,REPLY).delete();DeviceActionBridge.clear(dir);}
+ static synchronized void clear(File dir){new File(dir,REQUEST).delete();new File(dir,REPLY).delete();DeviceActionBridge.clear(dir);}
  static JSONObject current(File dir){
   JSONObject j=read(new File(dir,REQUEST));
   long now=System.currentTimeMillis(),boot=android.os.SystemClock.elapsedRealtime();
@@ -53,7 +53,7 @@ final class JarvisQueue {
   byte[] bytes=message.getBytes(StandardCharsets.UTF_8);
   if(bytes.length==0||bytes.length>2048)throw new IOException("invalid text");
   JSONObject old=current(dir);
-  if(old!=null&&reply(dir,old)==null)throw new IOException("pending request");
+  if(old!=null&&(reply(dir,old)==null||"goal_project".equals(old.optString("kind"))))throw new IOException("pending request or unconsumed project plan");
   String id=UUID.randomUUID().toString();
   long boot=android.os.SystemClock.elapsedRealtime();
   JSONObject j=new JSONObject().put("id",id).put("text",message).put("kind",kind)
