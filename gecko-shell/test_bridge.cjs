@@ -1,6 +1,6 @@
 // Isolated native-messaging and WebSocket API fixture, not a physical phone.
 const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict"),path=require("node:path");
-let onNative,onRuntime,ws,events=[],calls=[],proposed=null;
+let onNative,onRuntime,ws,events=[],calls=[],proposed=null,holdRead=false,releaseRead=null;
 const native={postMessage:m=>events.push(m.state),onMessage:{addListener:f=>{onNative=f;}},onDisconnect:{addListener(){} }};
 const q={state:"pending",id:"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",text:"درخواست آزمایشی",expires_at_ms:Date.now()+60000};
 class Socket{
@@ -17,7 +17,8 @@ class Socket{
   else if(m.params.name==="read_device_action_result")result={content:[{type:"text",text:JSON.stringify({state:"completed",id:q.id,action:proposed,text:"fixture result"})}]};
   else if(m.params.name==="reply_request")result={content:[{type:"text",text:JSON.stringify({state:"reply_written",id:m.params.arguments.id})}]};
   else throw Error("unexpected method");
-  queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,jsonrpc:"2.0",result})}));
+  const deliver=()=>queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,jsonrpc:"2.0",result})}));
+  if(holdRead&&m.params?.name==="read_request"){holdRead=false;releaseRead=deliver;}else deliver();
  }
 }
 const browser={runtime:{connectNative:name=>{assert.equal(name,"jarvis_bridge");return native;},onMessage:{addListener:f=>{onRuntime=f;}}}};
@@ -42,6 +43,19 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.equal((await onRuntime({op:"controls_opened",request:controlsId},owner)).ok,true);
  assert.equal(events.at(-1),"controls_opened");
  assert.equal((await onRuntime({op:"poll_controls"},owner)).ok,false);
+ // Regression: a slow device RPC must not block opening controls in the owner-selected conversation.
+ holdRead=true;
+ const slowRead=onRuntime({op:"read"},owner);
+ assert.equal(typeof releaseRead,"function");
+ onNative({op:"show_controls",path:"/c/fixture-one",request:controlsId});
+ assert.equal((await onRuntime({op:"poll_controls"},owner)).request,controlsId);
+ assert.equal((await onRuntime({op:"poll_controls"},{...owner,url:"https://chatgpt.com/c/fixture-two"})).ok,false);
+ assert.equal((await onRuntime({op:"poll_controls"},{...owner,frameId:1})).ok,false);
+ assert.equal((await onRuntime({op:"controls_opened",request:controlsId},owner)).ok,true);
+ assert.equal((await onRuntime({op:"bind_session"},owner)).ok,false);
+ releaseRead();await slowRead;
+ assert.equal((await onRuntime({op:"poll_controls"},owner)).ok,false);
+ console.log("GECKO_CONTROLS_DURING_RPC=PASS");
  const bound=await onRuntime({op:"bind_session"},owner);assert.equal(bound.ok,true);
  const sessionId=bound.sessionId;
  assert.equal((await onRuntime({op:"read"},owner)).ok,false);
