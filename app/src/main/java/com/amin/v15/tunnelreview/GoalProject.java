@@ -123,6 +123,27 @@ final class GoalProject {
    return f.name()+" SHA-256 "+digest(bytes);
   },progress);
  }
+ /** Verify a finished project's persisted manifest before displaying any local output. */
+ static String review(Path base,String id)throws Exception{
+  if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw new IllegalArgumentException("project id");
+  Path root=base.resolve(id),manifest=root.resolve("manifest.sha256");
+  if(Files.isSymbolicLink(base)||!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS)||!Files.isRegularFile(manifest,LinkOption.NOFOLLOW_LINKS)||Files.size(manifest)>4096)throw new IOException("manifest missing");
+  List<String> rows=Files.readAllLines(manifest,StandardCharsets.UTF_8);
+  if(rows.isEmpty()||rows.size()>12)throw new IOException("manifest size");
+  Set<String> names=new HashSet<>();StringBuilder report=new StringBuilder("پروژه "+id+"\n");
+  for(String row:rows){
+   if(!row.matches("[0-9a-f]{64}  [A-Za-z0-9][A-Za-z0-9_.-]{0,79}"))throw new IOException("manifest row");
+   String name=row.substring(66);new FileSpec(name,"");
+   if(!names.add(name.toLowerCase(Locale.ROOT)))throw new IOException("duplicate");
+   Path file=root.resolve(name);
+   if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||Files.size(file)>65536)throw new IOException("file missing");
+   byte[] bytes=Files.readAllBytes(file);
+   if(!digest(bytes).equals(row.substring(0,64)))throw new IOException("file digest mismatch");
+   String value=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(bytes)).toString();
+   report.append("\n=== ").append(name).append(" ===\n").append(value.length()>4096?value.substring(0,4096)+"\n[پیش‌نمایش کوتاه شده؛ فایل کامل محفوظ است]":value).append("\n");
+  }
+  return report.toString();
+ }
  static boolean complete(Spec spec,List<GoalGraph.Receipt> r){
   if(r.size()!=2*spec.files().size()+2||r.stream().anyMatch(x->x.state()!=GoalGraph.State.VERIFIED))return false;
   Set<String> expected=new HashSet<>(Set.of("prepare","manifest"));

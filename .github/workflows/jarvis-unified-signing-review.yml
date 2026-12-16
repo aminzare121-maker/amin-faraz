@@ -2,7 +2,7 @@ name: Jarvis unified signing contract (disposable keys only)
 on:
   push:
     branches: [jarvis-public-build-20261216]
-    paths: ['unified-shell/sign_owner_unified.sh', 'unified-shell/check_update_identity.sh', 'unified-shell/app/build.gradle', '.github/workflows/jarvis-unified-signing-review.yml']
+    paths: ['unified-shell/sign_owner_unified.sh', 'unified-shell/check_update_identity.sh', 'unified-shell/read_signer_digest.sh', 'unified-shell/app/build.gradle', '.github/workflows/jarvis-unified-signing-review.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -25,6 +25,22 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.4.1'
+      - name: Validate certificate report parser
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          trap 'rm -rf "$tmp"' EXIT
+          digest="$(printf '%064d' 1)"
+          other="$(printf '%064d' 2)"
+          printf 'Number of signers: 1\nSigner #1 certificate SHA-256 digest: %s\n' "$digest" > "$tmp/legacy"
+          printf 'Number of signers: 1\nV2 Signer: certificate SHA-256 digest: %s\nV3 Signer: certificate SHA-256 digest: %s\n' "$digest" "$digest" > "$tmp/current"
+          printf 'Number of signers: 2\nV2 Signer: certificate SHA-256 digest: %s\n' "$digest" > "$tmp/multiple"
+          printf 'Number of signers: 1\nV2 Signer: certificate SHA-256 digest: %s\nV3 Signer: certificate SHA-256 digest: %s\n' "$digest" "$other" > "$tmp/conflict"
+          test "$(bash unified-shell/read_signer_digest.sh "$tmp/legacy")" = "$digest"
+          test "$(bash unified-shell/read_signer_digest.sh "$tmp/current")" = "$digest"
+          if bash unified-shell/read_signer_digest.sh "$tmp/multiple"; then exit 1; fi
+          if bash unified-shell/read_signer_digest.sh "$tmp/conflict"; then exit 1; fi
+          echo SIGNER_REPORT_PARSER=PASS
       - name: Build ARM64 native dependency and install SDK
         run: |
           set -euo pipefail

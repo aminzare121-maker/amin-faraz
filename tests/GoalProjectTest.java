@@ -10,8 +10,10 @@ public final class GoalProjectTest{
    var blank=GoalProject.parse(id,"=== blank.txt ===\n\nline\n");if(!blank.files().get(0).text().equals("\nline\n"))throw new AssertionError("lost line");
    var r=GoalProject.run(base,s,()->true,x->{});
    if(!GoalProject.complete(s,r)||!Files.readString(base.resolve(id).resolve("Main.java")).equals("class Main {}")||Files.readAllLines(base.resolve(id).resolve("manifest.sha256")).size()!=3)throw new AssertionError(r);
+   if(!GoalProject.review(base,id).contains("class Main {}"))throw new AssertionError("local review");
    r=GoalProject.run(base,s,()->true,x->{});if(!GoalProject.complete(s,r))throw new AssertionError("idempotent recovery");
    Files.writeString(base.resolve(id).resolve("Main.java"),"different");
+   try{GoalProject.review(base,id);throw new AssertionError("tampered project shown");}catch(java.io.IOException expected){}
    r=GoalProject.run(base,s,()->true,x->{});if(GoalProject.complete(s,r)||!Files.readString(base.resolve(id).resolve("Main.java")).equals("different"))throw new AssertionError("overwrote");
    try{GoalProject.parse(id,"=== ../escape ===\nno");throw new AssertionError();}catch(IllegalArgumentException expected){}
    try{GoalProject.parse(id,"=== A.txt ===\nx\n=== a.txt ===\ny");throw new AssertionError();}catch(IllegalArgumentException expected){}
