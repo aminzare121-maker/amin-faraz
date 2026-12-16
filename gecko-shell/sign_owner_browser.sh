@@ -26,7 +26,7 @@ unset JARVIS_RELEASE_KEYSTORE_B64
  --out "$tmp/signed.apk" "$tmp/aligned.apk"
 unset JARVIS_RELEASE_STORE_PASS JARVIS_RELEASE_KEY_PASS
 "$TOOLS/apksigner" verify --verbose --print-certs "$tmp/signed.apk" > "$tmp/verification.txt"
-actual="$(sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' "$tmp/verification.txt")"
+actual="$(bash "$(dirname "$0")/../unified-shell/read_signer_digest.sh" "$tmp/verification.txt")"
 [[ "$actual" == "$PIN" ]] || { echo "Owner signing certificate mismatch; artifact rejected" >&2; exit 1; }
 "$TOOLS/aapt" dump badging "$tmp/signed.apk" > "$tmp/badging.txt"
 cmp "$tmp/input.txt" "$tmp/badging.txt"
