@@ -49,7 +49,7 @@ func loadRequest(now int64)(Request,error){
  var q Request
  boot,err:=bootMillis()
  if err!=nil{return q,errors.New("suspend-aware clock unavailable")}
- if readLimited(requestPath,&q)!=nil||!idPattern.MatchString(q.ID)||(q.Kind!="task"&&q.Kind!="secretary_review"&&q.Kind!="local_self_test")||!utf8.ValidString(q.Text)||len(q.Text)==0||len(q.Text)>2048||q.Expires<=now||q.Expires>now+300000||!validBootWindow(q.BootIssued,q.BootExpires,boot,300000){return Request{},errors.New("no valid current request")}
+ if readLimited(requestPath,&q)!=nil||!idPattern.MatchString(q.ID)||(q.Kind!="task"&&q.Kind!="secretary_review"&&q.Kind!="local_self_test"&&q.Kind!="goal_project")||!utf8.ValidString(q.Text)||len(q.Text)==0||len(q.Text)>2048||q.Expires<=now||q.Expires>now+300000||!validBootWindow(q.BootIssued,q.BootExpires,boot,300000){return Request{},errors.New("no valid current request")}
  if q.Kind=="local_self_test"&&(!idPattern.MatchString(q.Text)||q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid local self-test")}
  if q.Kind=="secretary_review"&&(q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid secretary review deadline")}
  return q,nil

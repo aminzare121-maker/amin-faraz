@@ -46,7 +46,7 @@
  async function startSession(kind){
   if(!visible()){status.textContent="ابتدا گفتگوی مشخص ChatGPT را باز کنید.";return;}
   if(auto()){status.textContent="نشست همین گفتگو از قبل فعال است.";return;}
-  const disclosure=kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه ابزارهای فقط‌خواندنی و عیب‌یابی چندمرحله‌ای، و باز کردن صفحات رسمی تنظیمات، برنامه یا فروشگاه (فقط با تأیید جداگانه مالک) در همین گفتگو مبادله شوند؟ هیچ تنظیمی خودکار تغییر نمی‌کند.";
+  const disclosure=kind==="goal_project"?"نشست GOAL پروژه محلی: فقط متن هدف غیرحساس که مالک تأیید کرده به همین گفتگو ارسال می‌شود. پاسخ فقط به‌صورت طرح فایل‌های جدید به گوشی برمی‌گردد؛ هیچ فرمان گوشی، فایل، عکس، فیلم یا داده بانکی ارسال نمی‌شود.":kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه ابزارهای فقط‌خواندنی و عیب‌یابی چندمرحله‌ای، و باز کردن صفحات رسمی تنظیمات، برنامه یا فروشگاه (فقط با تأیید جداگانه مالک) در همین گفتگو مبادله شوند؟ هیچ تنظیمی خودکار تغییر نمی‌کند.";
   if(!confirm(disclosure))return;
   if(busy)return;
   const before=path();busy=true;
@@ -61,6 +61,7 @@
   }catch(e){status.textContent="فعال‌سازی نشست ناموفق.";}finally{busy=false;}
  }
  button("فعال‌سازی یکپارچه دستیار",()=>startSession("task"));
+ button("شروع نشست GOAL پروژه",()=>startSession("goal_project"));
  button("شروع نشست مستقل آزمون منشی",()=>startSession("secretary_review"));
  button("توقف نشست همین گفتگو",stop);
  async function transfer(automatic){
@@ -69,7 +70,7 @@
   try{
    const q=await send({op:"read"});
    if(path()!==before||!visible()||automatic&&(session!==grant||!auto())||!q?.ok||!JarvisProtocol.validId(q.id)||!Number.isSafeInteger(q.expires)||q.expires<=Date.now()){if(!automatic)status.textContent="درخواست یا اتصال موجود نیست.";return;}
-   if((q.kind??"task")!==(session?.kind??"task")||q.kind==="secretary_review"&&(!automatic||!auto()))return;
+   if((q.kind??"task")!==(session?.kind??"task")||["secretary_review","goal_project"].includes(q.kind)&&(!automatic||!auto()))return;
    if(automatic&&attempted.has(q.id))return;
    const text=JarvisProtocol.prompt(q),baseline=latest();
    attempted.add(q.id);
@@ -85,7 +86,7 @@
   const a=role(sel?.anchorNode),b=role(sel?.focusNode),text=sel?.toString();
   if(!a||a!==b||a===current.baseline||!text?.trim()||new TextEncoder().encode(text).length>4096){status.textContent="فقط متن پاسخ جدید دستیار را انتخاب کنید.";return;}
   const old=current;
-  if(old.kind==="secretary_review"){status.textContent="برای منشی فقط پاسخ ساختاریافته و منطبق با شناسه درخواست پذیرفته می‌شود.";return;}
+  if(["secretary_review","goal_project"].includes(old.kind)){status.textContent="فقط پاسخ ساختاریافته و منطبق با شناسه درخواست پذیرفته می‌شود.";return;}
   busy=true;
   try{
    const r=await send({op:"reply",id:old.id,text});
@@ -122,7 +123,7 @@
   const old=current,node=latest();
   if(!node||node===old.baseline)return;
   const raw=node.innerText||"",frame=JarvisProtocol.parse(raw,old.id);
-  if(!frame||old.kind==="secretary_review"&&frame.op!=="reply")return;
+  if(!frame||["secretary_review","goal_project"].includes(old.kind)&&frame.op!=="reply")return;
   if(old.marker!==raw){old.marker=raw;old.seenAt=Date.now();return;}
   if(Date.now()-old.seenAt<750)return;
   if(frame.op==="device_action"&&old.actionAttempted||frame.op==="reply"&&old.replyAttempted)return;

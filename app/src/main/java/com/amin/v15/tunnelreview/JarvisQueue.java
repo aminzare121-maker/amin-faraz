@@ -34,6 +34,13 @@ final class JarvisQueue {
  static synchronized String publish(File dir,String message)throws Exception{
   return publishKind(dir,message,"task",300000L);
  }
+ static synchronized String publishGoalProject(File dir,String message)throws Exception{
+  return publishKind(dir,message,"goal_project",300000L);
+ }
+ static synchronized void clearGoalProject(File dir,String id){
+  JSONObject q=read(new File(dir,REQUEST));
+  if(q!=null&&"goal_project".equals(q.optString("kind"))&&id!=null&&id.equals(q.optString("id")))clear(dir);
+ }
  /** Fixed synthetic text only; never publish actual caller audio or transcript here. */
  static synchronized String publishSecretaryReview(File dir)throws Exception{
   return publishKind(dir,"متن فرضی تماس‌گیرنده: برای هماهنگی مراجعه تماس گرفتم. لطفاً بگویید چه اطلاعاتی لازم است.","secretary_review",60000L);

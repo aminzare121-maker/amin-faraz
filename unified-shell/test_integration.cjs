@@ -60,3 +60,12 @@ assert.match(tunnel,/revokeOrdinaryDiagnostics\(\)\{ordinaryDiagnostics=false;lo
 assert.match(tunnel,/AMIN_LOCAL_PEER_DISCONNECTED"\)\&\&local\)\{localPeerConnected=false;JarvisQueue.clear\(getFilesDir\(\)\)/);
 assert.match(main,/!address.equals\(TunnelService.recoveryAddress\(\)\)/);
 console.log("LOCAL_RECONNECT_REVOKES_STALE_TASK=PASS (source assertions)");
+
+const goalService=read("app/src/main/java/com/amin/v15/tunnelreview/PhoneGoalService.java");
+const goalQueue=read("app/src/main/java/com/amin/v15/tunnelreview/JarvisQueue.java");
+const goalNative=read("native/device_action.go");
+assert.match(goalService,/GoalProject\.parse\(id,reply\.optString\("text"\)\)/);
+assert.match(goalQueue,/publishKind\(dir,message,"goal_project",300000L\)/);
+assert.match(goalNative,/return kind=="task"\|\|\(kind=="local_self_test"&&action=="battery"\)/);
+assert.doesNotMatch(goalService,/MAX_MS|elapsedRealtime\(\)<deadline/);
+console.log("GOAL_PLANNER_REPLY_ONLY_SOURCE_CONTRACT=PASS");

@@ -7,7 +7,8 @@ import java.util.*;
 public final class PhoneGoalActivity extends ProtectedReviewActivity {
  private TextView status;private EditText plan;
  private Button start,resume,project,projectResume;
- private EditText projectSpec;
+ private EditText projectSpec,goalText;
+ private Button planner;
  private boolean active;
  private final Handler h=new Handler(Looper.getMainLooper());
  private final Runnable refresh=new Runnable(){public void run(){render();if(active)h.postDelayed(this,500L);}};
@@ -22,6 +23,9 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   TextView pi=new TextView(this);pi.setText("هدف پروژه محلی: فهرست فایل‌ها و محتوای مورد تأیید مالک را وارد کنید. ساخت و بازخوانی موازی فایل‌های جدید و گزارش SHA-256؛ بدون اجرای کد یا انتقال داده.");l.addView(pi);
   projectSpec=new EditText(this);projectSpec.setSaveEnabled(false);projectSpec.setMinLines(4);projectSpec.setHint("=== README.md ===\nمتن پروژه\n=== Main.java ===\nکد مورد تأیید");l.addView(projectSpec);
   project=new Button(this);project.setText("اجرای کامل پروژه محلی");l.addView(project);project.setOnClickListener(v->launchProject());
+  TextView ai=new TextView(this);ai.setText("هدف آزاد کوچک: متن غیرحساس را برای طرح فایل‌ها به نشست GOAL در مرورگر داخلی بفرست. دریافت طرح معتبر، ایجاد و بررسی فایل‌ها خودکار است. ابتدا یک بار نشست GOAL پروژه را در گفتگوی مجاز مرورگر فعال کن.");l.addView(ai);
+  goalText=new EditText(this);goalText.setSaveEnabled(false);goalText.setHint("مثلاً ساخت یک برنامه محاسبه‌گر ساده با توضیح");l.addView(goalText);
+  planner=new Button(this);planner.setText("GOAL از یک دستور — ساخت پروژه متنی");l.addView(planner);planner.setOnClickListener(v->launchPlanner());
   projectResume=new Button(this);projectResume.setText("ادامه پروژه محلی ناتمام با همان فایل‌ها");l.addView(projectResume);projectResume.setOnClickListener(v->resumeProject());
   Button stop=new Button(this);stop.setText("توقف فوری GOAL");l.addView(stop);stop.setOnClickListener(v->{PhoneGoalService.cancel(this);render();});
  }
@@ -30,7 +34,7 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   GoalCheckpoint.Saved saved=PhoneGoalService.checkpoint(this);
   boolean running=PhoneGoalService.active();
   var unfinished=PhoneGoalService.pendingProject(this);
-  project.setEnabled(!running&&unfinished==null);projectResume.setEnabled(!running&&unfinished!=null);start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
+  planner.setEnabled(!running&&unfinished==null);project.setEnabled(!running&&unfinished==null);projectResume.setEnabled(!running&&unfinished!=null);start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
   StringBuilder s=new StringBuilder(PhoneGoalService.status());
   if(unfinished!=null)s.append("\nپروژه محلی ناتمام: ").append(unfinished.id()).append(" | ").append(unfinished.files().size()).append(" فایل");
   if(saved!=null){
@@ -42,6 +46,20 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
    s.append("\n").append(saved.phase()==GoalCheckpoint.Phase.COMPLETE?"تمام بررسی‌ها ثبت شده‌اند؛ نه اثبات رفع خرابی.":running?"در حال اجرا":"ناتمام؛ مجوز اجرا ذخیره نشده است.");
   }
   status.setText(s.toString());
+ }
+ private void launchPlanner(){
+  if(!active||!permitValid()||PhoneGoalService.active()||PhoneGoalService.pendingProject(this)!=null)return;
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);return;}
+  final String exact=goalText.getText().toString();
+  if(exact.isBlank()||exact.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>2048){status.setText("هدف متنی نامعتبر است.");return;}
+  if(!TunnelService.hasLocalPeer()){status.setText("پل مرورگر داخلی متصل نیست؛ ابتدا نشست GOAL را راه‌اندازی کن.");return;}
+  new AlertDialog.Builder(this).setTitle("مجوز یک‌باره همین هدف").setMessage("متن زیر به ChatGPT در گفتگوی مجاز ارسال می‌شود:\n"+exact+"\nبدون اطلاعات بانکی یا رمز. فقط طرح فایل‌های جدید اجرا می‌شود؛ بدون اجرای کد، نصب یا خروج فایل و عکس.").setNegativeButton("لغو",null).setPositiveButton("اجرای هدف",(d,w)->{
+   if(!active||!permitValid()||!exact.equals(goalText.getText().toString()))return;
+   try{
+    PhoneGoalService.launchPlanner(this,exact);
+    startActivity(new android.content.Intent().setClassName(this,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(android.content.Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));
+   }catch(Exception e){status.setText("شروع یا انتقال به مرورگر تأیید نشد.");}
+  }).show();
  }
  private void resumeProject(){
   if(!active||!permitValid()||PhoneGoalService.active())return;

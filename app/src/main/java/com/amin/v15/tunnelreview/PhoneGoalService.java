@@ -12,7 +12,7 @@ public final class PhoneGoalService extends Service {
  private static final String STOP="com.amin.jarvis.GOAL_STOP";
  private static final String STORE="jarvis_phone_goal",KEY="checkpoint",PROJECT="pending_local_project";
  private static final int NOTICE=248;
- private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project){}
+ private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project,String request){}
  private static Entry pending;
  private static volatile boolean active;
  private static volatile String status="هدف فعال نیست.";
@@ -23,6 +23,7 @@ public final class PhoneGoalService extends Service {
  private final Object lock=new Object();
  private volatile boolean running;
  private Thread worker;
+ private volatile String planningRequest;
  private GoalCheckpoint.Saved saved;
  private boolean receiverRegistered;
  private final Handler h=new Handler(Looper.getMainLooper());
@@ -42,7 +43,7 @@ public final class PhoneGoalService extends Service {
   if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline())pending=null;
   if(!owner.permitValid()||owner.isFinishing()||active||pending!=null)throw new IllegalStateException("no new goal permission");
   String token=UUID.randomUUID().toString();
-  pending=new Entry(token,GoalCheckpoint.join(plan),resume,SystemClock.elapsedRealtime()+15000L,null);
+  pending=new Entry(token,GoalCheckpoint.join(plan),resume,SystemClock.elapsedRealtime()+15000L,null,null);
   try{owner.startForegroundService(new Intent(owner,PhoneGoalService.class).putExtra("ticket",token));}
   catch(RuntimeException e){pending=null;throw e;}
  }
@@ -50,12 +51,21 @@ public final class PhoneGoalService extends Service {
   if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline())pending=null;
   if(!owner.permitValid()||owner.isFinishing()||active||pending!=null||project==null)throw new IllegalStateException("no new goal permission");
   String token=UUID.randomUUID().toString();
-  pending=new Entry(token,"",false,SystemClock.elapsedRealtime()+15000L,project);
+  pending=new Entry(token,"",false,SystemClock.elapsedRealtime()+15000L,project,null);
   try{owner.startForegroundService(new Intent(owner,PhoneGoalService.class).putExtra("ticket",token));}
   catch(RuntimeException e){pending=null;throw e;}
  }
+ static synchronized void launchPlanner(PhoneGoalActivity owner,String goal)throws Exception{
+  if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline())pending=null;
+  if(!owner.permitValid()||owner.isFinishing()||active||pending!=null||pendingProject(owner)!=null||!TunnelService.hasLocalPeer())throw new IllegalStateException("planner unavailable");
+  if(goal==null||goal.isBlank()||goal.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>2048)throw new IllegalArgumentException("goal text");
+  String id=JarvisQueue.publishGoalProject(owner.getFilesDir(),goal),token=UUID.randomUUID().toString();
+  pending=new Entry(token,"",false,SystemClock.elapsedRealtime()+15000L,null,id);
+  try{owner.startForegroundService(new Intent(owner,PhoneGoalService.class).putExtra("ticket",token));}
+  catch(RuntimeException e){pending=null;JarvisQueue.clearGoalProject(owner.getFilesDir(),id);throw e;}
+ }
  static void cancel(Context c){
-  synchronized(PhoneGoalService.class){pending=null;}
+  synchronized(PhoneGoalService.class){if(pending!=null&&pending.request()!=null)JarvisQueue.clearGoalProject(c.getFilesDir(),pending.request());pending=null;}
   PhoneGoalService service=instance;
   if(service!=null)service.pause("توقف توسط مالک؛ رسید مراحل محفوظ است.");
   c.stopService(new Intent(c,PhoneGoalService.class));
@@ -91,6 +101,10 @@ public final class PhoneGoalService extends Service {
   if(e==null||!unlocked()){stopSelf();return START_NOT_STICKY;}
   try{
    startForeground(NOTICE,notice());
+   if(e.request()!=null){
+    synchronized(lock){planningRequest=e.request();running=true;active=true;status="در انتظار طرح همین هدف از گفتگوی مجاز ChatGPT؛ هیچ نتیجه‌ای هنوز تأیید نشده.";}
+    worker=new Thread(()->awaitPlan(e.request()),"jarvis-goal-planner");worker.start();return START_NOT_STICKY;
+   }
    if(e.project()!=null){
     synchronized(lock){
      var previous=pendingProject(this);
@@ -124,6 +138,29 @@ public final class PhoneGoalService extends Service {
    case NETWORK->PhoneActions.connection(this);
    case APPS->PhoneActions.appState(this,SetupPlan.Dependency.CHATGPT)+" / "+PhoneActions.appState(this,SetupPlan.Dependency.GITHUB);
   };
+ }
+ private void awaitPlan(String id){
+  try{
+   while(permitted()){
+    var q=JarvisQueue.current(getFilesDir());
+    if(q==null||!id.equals(q.optString("id"))||!"goal_project".equals(q.optString("kind"))){
+     pause("درخواست طرح دیگر معتبر نیست؛ هدف انجام نشده. ارسال دوباره خودکار نیست.");break;
+    }
+    var reply=JarvisQueue.reply(getFilesDir(),q);
+    if(reply!=null){
+     // The reply is inert text, never an executable command or a new permission.
+     var spec=GoalProject.parse(id,reply.optString("text"));
+     synchronized(lock){
+      if(!permitted()||!id.equals(planningRequest)||pendingProject(this)!=null)break;
+      if(!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(PROJECT,GoalProject.encode(spec)).commit())throw new IllegalStateException("project checkpoint");
+      JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;
+     }
+     executeProject(spec);return;
+    }
+    Thread.sleep(500L);
+   }
+  }catch(Exception e){pause("طرح معتبر و قابل اجرا دریافت نشد؛ هیچ کد یا فرمان خارجی اجرا نشده است.");}
+  finally{JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;h.post(this::stopSelf);}
  }
  private void executeProject(GoalProject.Spec spec){
   try{
@@ -167,6 +204,7 @@ public final class PhoneGoalService extends Service {
  private void pause(String why){
   synchronized(lock){
    boolean wasRunning=running;running=false;
+   String request=planningRequest;planningRequest=null;if(request!=null)JarvisQueue.clearGoalProject(getFilesDir(),request);
    if(wasRunning&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE&&!persist(saved.phase(GoalCheckpoint.Phase.PAUSED)))status="ذخیره توقف تأیید نشد؛ آخرین رسید معتبر باقی می‌ماند.";
    else if(wasRunning||saved==null)status=why;
    if(worker!=null&&worker!=Thread.currentThread())worker.interrupt();

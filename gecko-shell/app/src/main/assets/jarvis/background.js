@@ -137,7 +137,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
  if(m?.op==="bind_session"){
   if(bound||task&&task.path!==path)return {ok:false};
   const kind=m.kind??"task";
-  if(!["task","secretary_review"].includes(kind))return {ok:false};
+  if(!["task","secretary_review","goal_project"].includes(kind))return {ok:false};
   const remaining=Math.floor(pairDeadline-performance.now());
   const duration=Math.min(remaining,kind==="secretary_review"?600000:86400000);
   if(duration<=0){close();return {ok:false};}
@@ -152,7 +152,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    const q=await call("read_request",{});
    if(ws!==connection||!ready||!nativeVisible||q.state!=="pending"||!/^[a-f0-9-]{36}$/.test(q.id)||typeof q.text!=="string"||!Number.isSafeInteger(q.expires_at_ms)||q.expires_at_ms<=Date.now())return {ok:false};
    const kind=q.kind??"task";
-   if(kind!==(bound?.kind??"task")||!["task","secretary_review"].includes(kind))return {ok:false};
+   if(kind!==(bound?.kind??"task")||!["task","secretary_review","goal_project"].includes(kind)||kind==="goal_project"&&!bound)return {ok:false};
    if(kind==="secretary_review"&&(!bound||q.expires_at_ms>Date.now()+60000))return {ok:false};
    if(task&&task.id===q.id&&(task.path!==path||task.kind!==kind))return {ok:false};
    if(!task||task.id!==q.id)task={id:q.id,path,kind,expires:q.expires_at_ms,action:null};
