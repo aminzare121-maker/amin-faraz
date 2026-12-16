@@ -35,6 +35,11 @@ public final class BrowserActivity extends Activity {
  private GeckoSession.PromptDelegate.FilePrompt filePrompt;
  private GeckoResult<GeckoSession.PromptDelegate.PromptResponse> fileResult;
  private String filePage;
+ private android.net.Uri[] pendingUpload;
+ private AlertDialog uploadConsent;
+ private boolean uploadPickerOpen;
+ private long uploadGeneration;
+ private final Runnable uploadExpiry=this::cancelUpload;
  static Intent uploadIntent(String[] mimeTypes,boolean multiple){
   Intent i=new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
   i.setType("*/*");
@@ -66,22 +71,65 @@ public final class BrowserActivity extends Activity {
   if(code==MIC_PERMISSION&&micStatus!=null)micStatus.setText(hasMicrophonePermission()?"مجوز اندروید آماده است؛ گزینه صوتی را در ChatGPT انتخاب کنید.":"مجوز میکروفون داده نشد.");
  }
  private void cancelUpload(){
+  uploadGeneration++;uploadPickerOpen=false;pendingUpload=null;timer.removeCallbacks(uploadExpiry);
+  var dialog=uploadConsent;uploadConsent=null;if(dialog!=null)dialog.dismiss();
   var p=filePrompt;var r=fileResult;filePrompt=null;fileResult=null;filePage=null;
   if(p!=null&&r!=null&&!p.isComplete())r.complete(p.dismiss());
+ }
+ private boolean uploadAllowed(long generation){
+  return generation==uploadGeneration&&active&&unlocked()&&!isFinishing()&&!isDestroyed()&&filePrompt!=null&&!filePrompt.isComplete()&&fileResult!=null&&pendingUpload!=null&&captureAllowedUrl(pageUrl)&&pageUrl.equals(filePage);
+ }
+ private String selectedName(android.net.Uri uri){
+  try(android.database.Cursor row=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+   if(row==null||!row.moveToFirst()||row.isNull(0))return null;
+   String name=row.getString(0).replaceAll("[\\p{Cc}\\p{Cf}]"," ").trim();
+   if(name.isEmpty()||name.length()>200)return null;
+   return name;
+  }catch(RuntimeException e){return null;}
+ }
+ private void showUploadConsent(){
+  if(pendingUpload==null||uploadConsent!=null||uploadPickerOpen||!active)return;
+  final long generation=uploadGeneration;
+  if(!uploadAllowed(generation)){cancelUpload();return;}
+  final android.net.Uri[] exact=pendingUpload.clone();
+  StringBuilder names=new StringBuilder("فایل‌ها یا عکس‌های زیر ممکن است به محض تحویل به صفحه وب، از گوشی خارج شوند.\nمقصد صفحه: chatgpt.com\n\n");
+  for(android.net.Uri uri:exact){
+   if(checkUriPermission(uri,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){cancelUpload();return;}
+   String name=selectedName(uri);if(name==null){cancelUpload();return;}
+   names.append("• ").append(name).append('\n');
+  }
+  names.append("\nفایل بانکی، رمز، کد تأیید یا اطلاعات حساس را تأیید نکنید. این مجوز فقط برای همین انتخاب و همین صفحه است؛ هیچ فایل دیگری مجاز نمی‌شود.");
+  uploadConsent=new AlertDialog.Builder(this).setTitle("اجازه جداگانه خروج فایل از گوشی")
+   .setMessage(names.toString()).setNegativeButton("رد و لغو",(d,w)->cancelUpload())
+   .setPositiveButton("اجازه ارسال همین فایل‌ها",(d,w)->{
+    if(!uploadAllowed(generation)||!java.util.Arrays.equals(exact,pendingUpload)){cancelUpload();return;}
+    for(android.net.Uri uri:exact)if(checkUriPermission(uri,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED){cancelUpload();return;}
+    var prompt=filePrompt;var result=fileResult;
+    uploadGeneration++;pendingUpload=null;uploadConsent=null;filePrompt=null;fileResult=null;filePage=null;timer.removeCallbacks(uploadExpiry);
+    try{result.complete(prompt.confirm(getApplicationContext(),exact));}
+    catch(RuntimeException e){if(!prompt.isComplete())result.complete(prompt.dismiss());Toast.makeText(this,"تحویل فایل ناموفق بود؛ ارسال تأیید نشده.",Toast.LENGTH_LONG).show();}
+   }).setOnCancelListener(d->cancelUpload()).create();
+  if(uploadConsent.getWindow()!=null)uploadConsent.getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  uploadConsent.show();
  }
  @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
   super.onActivityResult(requestCode,resultCode,data);
   if(requestCode!=PICK_UPLOAD)return;
-  var p=filePrompt;var r=fileResult;String expected=filePage;
-  filePrompt=null;fileResult=null;filePage=null;
-  if(p==null||r==null||p.isComplete())return;
-  if(resultCode!=RESULT_OK||data==null||!unlocked()||!captureAllowedUrl(pageUrl)||!pageUrl.equals(expected)){r.complete(p.dismiss());return;}
+  if(!uploadPickerOpen)return;
+  uploadPickerOpen=false;
+  var p=filePrompt;
+  if(p==null||fileResult==null||p.isComplete()||resultCode!=RESULT_OK||data==null||!unlocked()||!captureAllowedUrl(pageUrl)||!pageUrl.equals(filePage)){cancelUpload();return;}
   java.util.LinkedHashSet<android.net.Uri> selected=new java.util.LinkedHashSet<>();
-  if(data.getClipData()!=null)for(int n=0;n<data.getClipData().getItemCount()&&n<20;n++){android.net.Uri u=data.getClipData().getItemAt(n).getUri();if(u!=null)selected.add(u);}
+  if(data.getClipData()!=null){
+   if(data.getClipData().getItemCount()>20){cancelUpload();return;}
+   for(int n=0;n<data.getClipData().getItemCount();n++){
+    android.net.Uri u=data.getClipData().getItemAt(n).getUri();if(u==null){cancelUpload();return;}selected.add(u);
+   }
+  }
   if(data.getData()!=null)selected.add(data.getData());
-  if(selected.isEmpty()||selected.size()>20||(p.type==GeckoSession.PromptDelegate.FilePrompt.Type.SINGLE&&selected.size()!=1)||selected.stream().anyMatch(u->!"content".equals(u.getScheme()))){r.complete(p.dismiss());return;}
-  try{r.complete(p.confirm(getApplicationContext(),selected.toArray(new android.net.Uri[0])));}
-  catch(RuntimeException e){if(!p.isComplete())r.complete(p.dismiss());Toast.makeText(this,"انتخاب فایل ناموفق بود؛ یک فایل محلی را امتحان کنید.",Toast.LENGTH_LONG).show();}
+  if(selected.isEmpty()||selected.size()>20||(p.type==GeckoSession.PromptDelegate.FilePrompt.Type.SINGLE&&selected.size()!=1)||selected.stream().anyMatch(u->!"content".equals(u.getScheme()))){cancelUpload();return;}
+  pendingUpload=selected.toArray(new android.net.Uri[0]);
+  showUploadConsent();
  }
  static boolean captureAllowedUrl(String url){
   try{
@@ -192,7 +240,7 @@ public final class BrowserActivity extends Activity {
        (prompt.type!=GeckoSession.PromptDelegate.FilePrompt.Type.SINGLE&&prompt.type!=GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE)){
      result.complete(prompt.dismiss());return result;
     }
-    filePrompt=prompt;fileResult=result;filePage=pageUrl;
+    filePrompt=prompt;fileResult=result;filePage=pageUrl;uploadGeneration++;uploadPickerOpen=true;timer.removeCallbacks(uploadExpiry);timer.postDelayed(uploadExpiry,120000L);
     try{startActivityForResult(uploadIntent(prompt.mimeTypes,prompt.type==GeckoSession.PromptDelegate.FilePrompt.Type.MULTIPLE),PICK_UPLOAD);}
     catch(RuntimeException e){cancelUpload();Toast.makeText(BrowserActivity.this,"انتخاب‌گر فایل اندروید در دسترس نیست.",Toast.LENGTH_LONG).show();}
     return result;
@@ -262,7 +310,7 @@ public final class BrowserActivity extends Activity {
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);acceptInternalPairing(intent);setIntent(intent);}
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
  private void disconnect(){controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
- @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();}
- @Override protected void onPause(){active=false;stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
+ @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();showUploadConsent();}
+ @Override protected void onPause(){active=false;if(!uploadPickerOpen)cancelUpload();stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
  @Override protected void onDestroy(){cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
 }

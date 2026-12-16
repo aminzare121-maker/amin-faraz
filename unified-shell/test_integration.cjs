@@ -12,7 +12,7 @@ assert.match(browser,/setClassName\(this,"com\.amin\.v15\.tunnelreview\.MainActi
 assert.match(browser,/onNewIntent\(Intent intent\)\{super\.onNewIntent\(intent\);acceptInternalPairing\(intent\);setIntent\(intent\);\}/);
 assert.match(browser,/incoming\.removeExtra\("jarvis\.internal\.pair_address"\);/);
 assert.match(browser,/if\(!isUnified\(\)\|\|address==null\|\|!unlocked\(\)\)return;/);
-assert.match(browser,/onPause\(\)\{active=false;stopWebMicrophone\(\);refreshCaptureProtection\(\);publishVisibility\(\);if\(!unlocked\(\)\)disconnect\(\)/);
+assert.match(browser,/onPause\(\)\{active=false;if\(!uploadPickerOpen\)cancelUpload\(\);stopWebMicrophone\(\);refreshCaptureProtection\(\);publishVisibility\(\);if\(!unlocked\(\)\)disconnect\(\)/);
 assert.match(browser,/setPositiveButton\("اتصال"/);
 console.log("UNIFIED_NAVIGATION_SOURCE_CONTRACT=PASS (source assertions only)");
 
@@ -21,3 +21,11 @@ assert.match(browser,/callback\.grant\(\(MediaSource\)null,exact\)/);
 assert.match(browser,/!captureAllowedUrl\(uri\)/);
 assert.match(browser,/setPositiveButton\("اجازه همین گفتگو"/);
 console.log("UNIFIED_MICROPHONE_SOURCE_CONTRACT=PASS (not a live voice test)");
+
+assert.match(browser,/setTitle\("اجازه جداگانه خروج فایل از گوشی"\)/);
+assert.match(browser,/setPositiveButton\("اجازه ارسال همین فایل‌ها"/);
+assert.match(browser,/if\(!uploadAllowed\(generation\)\|\|!java\.util\.Arrays\.equals\(exact,pendingUpload\)\)/);
+assert.match(browser,/uploadGeneration\+\+;pendingUpload=null;uploadConsent=null;filePrompt=null;fileResult=null;filePage=null/);
+assert.match(browser,/timer\.postDelayed\(uploadExpiry,120000L\)/);
+assert.equal((browser.match(/prompt\.confirm\(getApplicationContext\(\),exact\)/g)||[]).length,1);
+console.log("FILE_EGRESS_EXPLICIT_CONSENT_SOURCE_CONTRACT=PASS (source assertions; device test required)");
