@@ -133,7 +133,7 @@
    status.textContent="همان نشست مجاز GOAL بازیابی شد.";
   }catch(e){}finally{resuming=false;}
  }
- function stop(){const old=session;session=null;current=null;attempted.clear();if(old)browser.runtime.sendMessage({op:"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
+ function stop(navigation=false){const old=session;session=null;current=null;attempted.clear();if(old)browser.runtime.sendMessage({op:navigation&&old.kind==="task"?"release_idle_conversation":"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
  async function startSession(kind){
   if(!visible()){status.textContent="ابتدا گفتگوی مشخص ChatGPT را باز کنید.";return;}
   if(auto()){status.textContent="نشست همین گفتگو از قبل فعال است.";return;}
@@ -155,7 +155,7 @@
  const extra=document.createElement("details");const extraTitle=document.createElement("summary");extraTitle.textContent="امکانات بیشتر";extra.append(extraTitle);wrap.append(extra);
  extra.append(button("شروع نشست GOAL پروژه",()=>startSession("goal_project")));
  extra.append(button("شروع نشست مستقل آزمون منشی",()=>startSession("secretary_review")));
- extra.append(button("توقف نشست همین گفتگو",stop));
+ extra.append(button("توقف نشست همین گفتگو",()=>stop()));
  button("همه امکانات گوشی، پروژه‌ها و تنظیمات",async()=>{
   if(!ordinaryPage())return;
   try{
@@ -272,6 +272,6 @@
  function refreshUi(){try{syncPluginEntry();}catch(e){status.textContent="نمایش افزونه در این صفحه تأیید نشد.";}try{brandConversationHeader();}catch(e){}}
  function startTimers(){if(timer!==null)return;refreshUi();uiTimer=setInterval(refreshUi,800);timer=setInterval(()=>{if(tickRunning)return;tickRunning=true;tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();}).finally(()=>{tickRunning=false;});},1500);}
  startTimers();
- window.addEventListener("pagehide",()=>{clearInterval(timer);clearInterval(uiTimer);timer=null;uiTimer=null;entry?.remove();entry=null;hideControls();if(session?.kind!=="goal_project")stop();});
+ window.addEventListener("pagehide",()=>{clearInterval(timer);clearInterval(uiTimer);timer=null;uiTimer=null;entry?.remove();entry=null;hideControls();if(session?.kind!=="goal_project")stop(true);});
  window.addEventListener("pageshow",startTimers);
 })();

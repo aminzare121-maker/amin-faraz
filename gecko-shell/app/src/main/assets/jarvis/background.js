@@ -146,6 +146,12 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   try{native.postMessage({state:m.op,path:path||"/",entry:m.op==="page_ui_ready"&&m.entry===true});return {ok:true};}catch(e){return {ok:false};}
  }
  if(!path||sender.frameId!==0)return {ok:false};
+ // On ordinary idle navigation, revoke the conversation grant but retain the
+ // already authorized local socket. Pending actions keep the prior fail-closed behavior.
+ if(m?.op==="release_idle_conversation"&&bound?.kind==="task"&&m.sessionId===bound.id&&path===bound.path){
+  if(busy||task){close();return {ok:true,bridgeRetained:false};}
+  bound=null;controlsRequest=null;notice("conversation_released");return {ok:true,bridgeRetained:true};
+ }
  if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id&&path===bound.path){close();return {ok:true};}
  if(!ready||!nativeVisible)return {ok:false};
  if(performance.now()>=pairDeadline||bound&&(bound.until<=Date.now()||performance.now()>=bound.deadline)){close();return {ok:false};}

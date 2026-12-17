@@ -32,7 +32,7 @@ public final class BrowserActivity extends Activity {
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
  private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
- private static final String EXT_VERSION="0.1.4";
+ private static final String EXT_VERSION="0.1.5";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -470,7 +470,7 @@ public final class BrowserActivity extends Activity {
       // A replaced extension port may already be closing in Gecko. Do not shut down its native dispatcher twice.
       WebExtension.Port previous=port;port=p;
       if(previous!=null&&previous!=p){localReady=false;try{previous.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}}
-      status.setText("در حال آماده‌سازی ارتباط گوشی…");
+      status.setText("افزونه داخلی آماده است؛ پل محلی متصل نیست.");
       p.setDelegate(new WebExtension.PortDelegate(){
        @Override public void onPortMessage(Object msg,WebExtension.Port from){
         if(port!=from||!active||!(msg instanceof JSONObject))return;
@@ -495,6 +495,7 @@ public final class BrowserActivity extends Activity {
          String path=((JSONObject)msg).optString("path");
          if(path.equals(conversationPath(pageUrl)))sendBroadcast(new Intent("com.amin.jarvis.GOAL_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));
         }
+        else if("conversation_released".equals(s)){offerConversation=true;status.setText("پل گوشی برقرار است؛ برای گفتگوی جدید اجازه همان گفتگو لازم است.");}
         else if("disconnected".equals(s)){localReady=false;status.setText(pendingPairAddress!=null?"در حال اتصال گوشی…":"پل قطع است.");}
         else if("error".equals(s)){localReady=false;status.setText("در حال بررسی اتصال گوشی…");if(pendingPairAddress!=null){timer.removeCallbacks(pairRetry);timer.postDelayed(pairRetry,1000L);}}
        }
