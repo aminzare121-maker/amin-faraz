@@ -114,12 +114,15 @@ jobs:
           export CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
           test -x "$CC"
           mkdir -p ../app/src/main/jniLibs/arm64-v8a
-          # Reuse the byte-verified ARM64 compatibility candidate build.
-          # Pin the original application source for the native executable only.
+          # Preserve the reviewed Go vDSO compatibility overlay, but compile the
+          # actual application source of this exact candidate, not an old binary.
           cd "$GITHUB_WORKSPACE"
-          EXPECTED_SOURCE=539de29ffc593ad151178dd14c77fdabadeedca6 LAB_CANDIDATE_NATIVE="$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so" bash qa/build_vdso_candidate.sh
-          printf '%s  %s\n' fc2a097ed1fd9187019bdc176d15a2d5071b3a1d31f2a50fdcdb8b16fdf73895 "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so" | sha256sum --check
-          echo VERIFIED_ARM64_NATIVE_CANDIDATE=PASS
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          EXPECTED_SOURCE="$GITHUB_SHA" LAB_CANDIDATE_NATIVE="$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so" bash qa/build_vdso_candidate.sh
+          test "$(cat lab-evidence/native-source-commit.txt)" = "$GITHUB_SHA"
+          sha256sum --check lab-evidence/candidate-native-sha256.txt
+          grep -F "vcs.revision=$GITHUB_SHA" lab-evidence/candidate-go-build.txt
+          echo VERIFIED_ARM64_NATIVE_CURRENT_SOURCE=PASS
       - name: Install build SDK
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
@@ -278,6 +281,10 @@ jobs:
           mkdir -p staged-release
           cp "$APK" staged-release/Jarvis-ARM64-UNSIGNED.apk
           cp staged-release-badging.txt unified-runtime.txt staged-release/
+          cp lab-evidence/native-source-commit.txt lab-evidence/candidate-go-build.txt lab-evidence/vdso-patch.txt staged-release/
+          test "$(cat staged-release/native-source-commit.txt)" = "$GITHUB_SHA"
+          sha256sum --check lab-evidence/candidate-native-sha256.txt
+          unzip -p "$APK" lib/arm64-v8a/libamin_tunnel.so | sha256sum > staged-release/native-payload-sha256.txt
           printf '%s\n' "$GITHUB_SHA" > staged-release/source-commit.txt
           (cd staged-release; sha256sum Jarvis-ARM64-UNSIGNED.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4

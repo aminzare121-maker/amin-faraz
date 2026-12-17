@@ -6,6 +6,9 @@ mkdir -p lab-evidence
 WORK="$(mktemp -d)"
 git worktree add --detach "$WORK/source" "$EXPECTED_SOURCE"
 trap 'git worktree remove --force "$WORK/source" || true; rm -rf "$WORK"' EXIT
+ACTUAL_SOURCE="$(git -C "$WORK/source" rev-parse HEAD)"
+test "$ACTUAL_SOURCE" = "$(git rev-parse "$EXPECTED_SOURCE^{commit}")"
+printf '%s\n' "$ACTUAL_SOURCE" > lab-evidence/native-source-commit.txt
 export GOTOOLCHAIN=local
 test "$(go env GOVERSION)" = go1.27.5
 GOROOT="$(go env GOROOT)"
