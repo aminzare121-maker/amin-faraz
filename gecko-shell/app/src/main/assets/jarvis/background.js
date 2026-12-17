@@ -70,7 +70,7 @@ function pair(address,durationMs=600000,resume=false){
   }catch(e){if(ws===s){close(true);notice("error");}}
  };
 }
-let nativeAttempts=0;
+let nativeAttempts=0,nativeRetry=null;
 async function localSelfTest(request){
  const validId=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
  const report=state=>{try{native.postMessage({state,request});}catch(e){}};
@@ -103,9 +103,10 @@ async function localSelfTest(request){
  finally{if(ws===connection)busy=false;}
 }
 function connectNative(){
- if(native)return;
- nativeAttempts=Math.min(nativeAttempts+1,12);
- const retry=()=>{if(!native)setTimeout(connectNative,Math.min(8000,500*nativeAttempts));};
+ nativeRetry=null;
+ if(native||nativeAttempts>=12)return;
+ nativeAttempts++;
+ const retry=()=>{if(!native&&nativeRetry===null&&nativeAttempts<12)nativeRetry=setTimeout(connectNative,Math.min(6000,750*nativeAttempts));};
  try{
   const p=browser.runtime.connectNative("jarvis_bridge");native=p;
   p.onMessage.addListener(m=>{
@@ -124,7 +125,8 @@ function connectNative(){
   });
  }catch(e){native=null;retry();}
 }
-connectNative();
+// Allow the native delegate to be registered after a built-in extension upgrade.
+nativeRetry=setTimeout(connectNative,1500);
 async function readActionResult(current,connection){
  const result=await call("read_device_action_result",{id:current.id});
  if(ws!==connection||!ready||!nativeVisible||task!==current||current.expires<=Date.now()||result.id!==current.id||result.action!==current.action)return {ok:false};

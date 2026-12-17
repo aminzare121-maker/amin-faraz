@@ -31,7 +31,7 @@ public final class BrowserActivity extends Activity {
  private Button shellMenu,shellTools;
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
- private void openInitialPage(){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
+ private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
  private static final String EXT_VERSION="0.1.4";
  private boolean captureSafePage;
  private String pageUrl="";
@@ -458,16 +458,18 @@ public final class BrowserActivity extends Activity {
     return result;
    }
   });
-  session.open(runtime);view.setSession(session);
+  // Upgrade the built-in extension and register its delegate before opening a page session.
   runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/jarvis/",EXT_ID).accept(
    ext->{
     if(isDestroyed())return;
-    if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)||ext.metaData==null||!EXT_VERSION.equals(ext.metaData.version)){status.setText("نسخه افزونه معتبر نیست؛ اتصال تأیید نشد.");extensionReceipt.setText("ناموفق");openInitialPage();return;}
+    if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)||ext.metaData==null||!EXT_VERSION.equals(ext.metaData.version)){status.setText("نسخه افزونه معتبر نیست؛ اتصال تأیید نشد.");extensionReceipt.setText("ناموفق");openInitialPage(view);return;}
     extensionReceipt.setText(ext.metaData.version);
     ext.setMessageDelegate(new WebExtension.MessageDelegate(){
      @Override public void onConnect(WebExtension.Port p){
       if(isDestroyed()||p.sender.environmentType!=WebExtension.MessageSender.ENV_TYPE_EXTENSION||p.sender.session!=null||!EXT_ID.equals(p.sender.webExtension.id)){p.disconnect();return;}
-      if(port!=null)port.disconnect();port=p;
+      // A replaced extension port may already be closing in Gecko. Do not shut down its native dispatcher twice.
+      WebExtension.Port previous=port;port=p;
+      if(previous!=null&&previous!=p){localReady=false;try{previous.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}}
       status.setText("در حال آماده‌سازی ارتباط گوشی…");
       p.setDelegate(new WebExtension.PortDelegate(){
        @Override public void onPortMessage(Object msg,WebExtension.Port from){
@@ -503,8 +505,8 @@ public final class BrowserActivity extends Activity {
      }
     },"jarvis_bridge");
     status.setText("در حال آماده‌سازی اتصال داخلی…");
-    openInitialPage();
-   },e->{if(!isDestroyed()){status.setText("بارگذاری افزونه داخلی ناموفق بود.");extensionReceipt.setText("ناموفق");openInitialPage();}});
+    openInitialPage(view);
+   },e->{if(!isDestroyed()){status.setText("بارگذاری افزونه داخلی ناموفق بود.");extensionReceipt.setText("ناموفق");openInitialPage(view);}});
   pair.setOnClickListener(v->{
    String a=pairing.getText().toString().trim();
    if(!active||!unlocked()||port==null||!a.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){status.setText("نشانی محلی معتبر یا افزونه آماده نیست.");return;}

@@ -155,7 +155,12 @@ assert.ok(browser.includes("copyDownload(in,out,512L*1024L*1024L)"));
 assert.ok(browser.includes("closeDownload(response)"));
 console.log("JARVIS_OWNER_DOWNLOAD_SOURCE_CONTRACT=PASS (live website test required)");
 
-assert.ok(browser.includes("openInitialPage();"));
+assert.ok(browser.includes("openInitialPage(view);"));
+assert.ok(browser.includes("session.open(runtime);view.setSession(session);session.loadUri"));
+assert.ok(browser.includes("WebExtension.Port previous=port;port=p;"));
+assert.ok(!browser.includes("if(port!=null)port.disconnect();port=p;"));
+assert.ok(pluginBackground.includes("nativeRetry===null&&nativeAttempts<12"));
+assert.ok(pluginBackground.includes("nativeRetry=setTimeout(connectNative,1500)"));
 assert.ok(browser.indexOf("p.setDelegate(new WebExtension.PortDelegate()")<browser.indexOf("publishVisibility();\n      tryInternalPairing();"));
 assert.ok(brandedContent.includes("window.addEventListener(\"pageshow\",startTimers)"));
 assert.ok(brandedContent.includes("uiTimer=setInterval(refreshUi,800)"));
