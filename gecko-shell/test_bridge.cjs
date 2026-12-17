@@ -162,6 +162,12 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.equal((await onRuntime({op:"device_action",sessionId:goal.sessionId,id:q.id,action:"battery"},owner)).ok,false);
  assert.ok(protocol.prompt(q).includes("معیارهای پذیرش در گوشی ثابت می‌مانند"));
  assert.equal((await onRuntime({op:"reply",sessionId:goal.sessionId,id:q.id,text:"=== main.js ===\nfunction solve(){return 1;}"},owner)).ok,true);
+ for(const round of ["2","3","4","100","100000000000000000000000000000"]){
+  q.id=require("node:crypto").randomUUID();q.text=parent+"|"+round+"|0|2";
+  assert.equal((await onRuntime({op:"read",sessionId:goal.sessionId},owner)).kind,"goal_repair");
+  assert.ok(protocol.prompt(q).includes("دور اصلاح "+round));
+  assert.equal((await onRuntime({op:"reply",sessionId:goal.sessionId,id:q.id,text:"=== main.js ===\nfunction solve(){return "+round+";}"},owner)).ok,true);
+ }
  q.id="adadadad-adad-adad-adad-adadadadadad";q.text="bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb|1|0|2";
  assert.equal((await onRuntime({op:"read",sessionId:goal.sessionId},owner)).ok,false);
  await onRuntime({op:"stop_session",sessionId:goal.sessionId},owner);

@@ -39,7 +39,7 @@ final class JarvisQueue {
  }
  static boolean goalKind(String kind){return "goal_project".equals(kind)||"goal_repair".equals(kind);}
  static synchronized String publishGoalRepair(File dir,String message)throws Exception{
-  if(!message.matches("[a-f0-9-]{36}\\|[12]\\|[0-9]{1,2}\\|[0-9]{1,2}"))throw new IOException("invalid repair receipt");
+  if(!message.matches("[a-f0-9-]{36}\\|[1-9][0-9]*\\|[0-9]{1,2}\\|[0-9]{1,2}"))throw new IOException("invalid repair receipt");
   return publishKind(dir,message,"goal_repair",300000L);
  }
  static synchronized void clearOnPeerLoss(File dir){

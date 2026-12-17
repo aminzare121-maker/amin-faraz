@@ -46,7 +46,7 @@ public final class PhoneGoalService extends Service {
  private volatile String planningRequest;
  // Memory-only identity of the original model plan, not a persisted external grant.
  private String remoteRoot;
- private int repairRound;
+ private java.math.BigInteger repairRound=java.math.BigInteger.ZERO;
  private GoalCheckpoint.Saved saved;
  private boolean receiverRegistered;
  private final Handler h=new Handler(Looper.getMainLooper());
@@ -228,7 +228,7 @@ public final class PhoneGoalService extends Service {
      synchronized(lock){
       if(!permitted()||!id.equals(planningRequest)||pendingProject(this)!=null)break;
       if(!saveLocal(this,spec))throw new IllegalStateException("project checkpoint");
-      JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;remoteRoot=id;repairRound=0;enterLocalOnly();
+      JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;remoteRoot=id;repairRound=java.math.BigInteger.ZERO;enterLocalOnly();
      }
      executeProject(spec);return;
     }
@@ -240,12 +240,13 @@ public final class PhoneGoalService extends Service {
  // Only counts and an opaque ID go back to the conversation that supplied the plan.
  // No local file, test contents, stack trace, customer data or device information is sent.
  private GoalProject.Spec requestRepair(GoalProject.Spec spec,GoalJsTestClient.Result result)throws Exception{
-  if(remoteRoot==null||!unlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!permitted()||!"failed".equals(result.state())||result.total()<1||result.total()>16||result.passed()<0||result.passed()>=result.total()||repairRound>=2)return null;
+  if(remoteRoot==null||!unlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!permitted()||!"failed".equals(result.state())||result.total()<1||result.total()>16||result.passed()<0||result.passed()>=result.total())return null;
   String id=null;
   try{
    synchronized(lock){
     if(!permitted()||!unlocked()||!TunnelService.ordinaryDiagnosticsEnabled())return null;
-    String receipt=remoteRoot+"|"+(++repairRound)+"|"+result.passed()+"|"+result.total();
+    repairRound=repairRound.add(java.math.BigInteger.ONE);
+    String receipt=remoteRoot+"|"+repairRound+"|"+result.passed()+"|"+result.total();
     id=JarvisQueue.publishGoalRepair(getFilesDir(),receipt);planningRequest=id;
     status="هدف ناموفق؛ در انتظار اصلاح مدل در همان نشست مجاز. فقط تعداد آزمون‌ها ارسال می‌شود.";
    }
@@ -274,9 +275,13 @@ public final class PhoneGoalService extends Service {
   }
   return null;
  }
- private void executeProject(GoalProject.Spec spec){executeProject(spec,true);}
- private void executeProject(GoalProject.Spec spec,boolean allowAlternatives){
+ private void executeProject(GoalProject.Spec initial){
   try{
+   GoalRevisionLoop.run(initial,this::permitted,this::executeProjectStep);
+  }catch(Exception e){disarm(this);pause("پروژه کامل تأیید نشد؛ آخرین نسخه و فایل‌های قبلی محفوظ هستند.");}
+  finally{h.post(this::stopSelf);}
+ }
+ private GoalProject.Spec executeProjectStep(GoalProject.Spec spec,boolean allowAlternatives)throws Exception{
    var receipts=GoalProject.run(new File(getFilesDir(),"goal-projects").toPath(),spec,this::permitted,r->{
     synchronized(lock){if(permitted())status="پروژه "+spec.id()+" | "+r.id()+" | "+r.state()+" | "+r.detail();}
    });
@@ -297,19 +302,18 @@ public final class PhoneGoalService extends Service {
      if(!candidateTests.verified())continue;
      var revision=GoalProject.revisedJs(spec,UUID.randomUUID().toString(),candidate);
      synchronized(lock){
-      if(!permitted())return;
+      if(!permitted())return null;
       var current=pendingProject(this);
       if(current==null||!current.equals(spec))throw new IllegalStateException("pending project changed");
       if(!store(this).edit().putString("revision_"+spec.id(),GoalProject.encode(spec)).putString(PROJECT,GoalProject.encode(revision)).putString(RECOVERY,GoalRecovery.pin(revision)).commit())throw new IllegalStateException("automatic revision checkpoint");
      }
-     // The new revision is materialized and independently tested again.
-     // Its primary source passed already; no recursive automatic retries.
-     executeProject(revision,false);return;
+     // Iterative execution independently verifies the new revision again.
+     return revision;
     }
    }
    if(materialized&&spec.testJs()&&tests!=null&&!tests.verified()&&"failed".equals(tests.state())&&permitted()){
     var repair=requestRepair(spec,tests);
-    if(repair!=null){executeProject(repair,false);return;}
+    if(repair!=null)return repair;
    }
    String manifestHash=materialized?GoalProject.manifestDigest(new File(getFilesDir(),"goal-projects").toPath(),spec):"";
    synchronized(lock){if(running){
@@ -319,8 +323,7 @@ public final class PhoneGoalService extends Service {
     status=complete?"پروژه محلی "+spec.id()+"؛ فایل‌ها و هش‌ها تأیید شدند."+(spec.testJs()?" آزمون منطق JS: "+tests.summary()+"؛ نه ساخت یا نصب APK.":" اجرای کد درخواست نشده."):"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده."+(spec.testJs()?" آزمون JS: "+(tests==null?"انجام نشده":tests.summary()):"");
     running=false;
    }}
-  }catch(Exception e){disarm(this);pause("پروژه "+spec.id()+" کامل تأیید نشد؛ فایل‌های قبلی دست‌نخورده هستند.");}
-  finally{h.post(this::stopSelf);}
+  return null;
  }
  private void execute(){
   try{

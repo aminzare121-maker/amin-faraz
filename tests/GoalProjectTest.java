@@ -17,6 +17,18 @@ public final class GoalProjectTest{
    for(String invalid:List.of("BLOCKED","=== goal-tests.json ===\n{}","=== main.js ===\nfunction solve(){return 1;}\n=== goal-tests.json ===\n{}")){
     try{GoalProject.repairedFromReply(js,UUID.randomUUID().toString(),invalid);throw new AssertionError("out of scope repair");}catch(IllegalArgumentException expected){}
    }
+   final int[] rounds={0};
+   GoalRevisionLoop.run(js,()->true,(current,first)->{
+    if(first!=(rounds[0]==0))throw new AssertionError("initial alternatives repeated");
+    if(!GoalProject.fileText(current,"goal-tests.json").equals(GoalProject.fileText(js,"goal-tests.json")))throw new AssertionError("acceptance changed");
+    int n=++rounds[0];
+    return n==10000?null:GoalProject.revisedJs(current,UUID.randomUUID().toString(),"function solve(){return "+n+";}");
+   });
+   if(rounds[0]!=10000)throw new AssertionError("revision loop stopped early");
+   final int[] stopped={0};
+   GoalRevisionLoop.run(js,()->stopped[0]<5,(current,first)->{stopped[0]++;return current;});
+   if(stopped[0]!=5)throw new AssertionError("owner stop not honored");
+   System.out.println("GOAL_ITERATIVE_REPAIR_10000=PASS; synthetic revisions, not live model calls");
    String recoveryPin=GoalRecovery.pin(js);
    if(!GoalRecovery.matches(js,recoveryPin)||GoalRecovery.matches(revision,recoveryPin)||GoalRecovery.matches(js,null))throw new AssertionError("recovery scope");
    var objective=new GoalRecovery.Objective("هدف آزمایشی",true);if(!GoalRecovery.Objective.decode(objective.encode()).equals(objective))throw new AssertionError("objective recovery");

@@ -44,7 +44,7 @@ jobs:
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/OwnerRecipe.java app/src/main/java/com/amin/v15/tunnelreview/GoalGraph.java app/src/main/java/com/amin/v15/tunnelreview/PhoneGoal.java tests/PhoneGoalTest.java tests/GoalGraphTest.java
           java -cp review-out com.amin.v15.tunnelreview.PhoneGoalTest
           java -cp review-out com.amin.v15.tunnelreview.GoalGraphTest
-          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/GoalProject.java app/src/main/java/com/amin/v15/tunnelreview/GoalRecovery.java tests/GoalProjectTest.java
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/GoalProject.java app/src/main/java/com/amin/v15/tunnelreview/GoalRecovery.java app/src/main/java/com/amin/v15/tunnelreview/GoalRevisionLoop.java tests/GoalProjectTest.java
           java -cp review-out com.amin.v15.tunnelreview.GoalProjectTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/GoalCheckpoint.java tests/GoalCheckpointTest.java
           java -cp review-out com.amin.v15.tunnelreview.GoalCheckpointTest

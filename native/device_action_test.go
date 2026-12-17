@@ -47,10 +47,13 @@ func TestGoalRepairReceiptAndIdempotence(t *testing.T){
  t.Chdir(t.TempDir());ctx:=context.Background()
  id:="dddddddd-dddd-dddd-dddd-dddddddddddd"
  parent:="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
- for _,bad:=range []string{parent+"|3|0|2",parent+"|1|2|2",parent+"|1|0|17",parent+"|1|-1|2",parent+"|1|01|2","other|1|0|2",parent+"|1|0|2|private text"}{
+ for _,bad:=range []string{parent+"|0|0|2",parent+"|01|0|2",parent+"|-3|0|2",parent+"|1|2|2",parent+"|1|0|17",parent+"|1|-1|2",parent+"|1|01|2","other|1|0|2",parent+"|1|0|2|private text"}{
   if validRepairReceipt(bad){t.Fatal("invalid receipt accepted")}
  }
- q:=testRequest(t,id,parent+"|1|0|2");q.Kind="goal_repair"
+ for _,round:=range []string{"1","2","3","100","100000000000000000000000000000000000000000000000"}{
+  if !validRepairReceipt(parent+"|"+round+"|0|2"){t.Fatal("valid repair round refused",round)}
+ }
+ q:=testRequest(t,id,parent+"|100|0|2");q.Kind="goal_repair"
  b,_:=json.Marshal(q);if e:=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
  if _,r,e:=readRequestTool(ctx,nil,struct{}{});e!=nil||r.Kind!="goal_repair"||r.ID!=id{t.Fatal(r,e)}
  if _,_,e:=proposeActionTool(ctx,nil,ActionArgs{ID:id,Action:"battery"});e==nil{t.Fatal("repair allowed device action")}

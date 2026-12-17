@@ -17,6 +17,7 @@ const requestPath="jarvis-request.json"
 const replyPath="jarvis-reply.json"
 var queueMu sync.Mutex
 var idPattern=regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
+var positiveRound=regexp.MustCompile("^[1-9][0-9]*$")
 type Request struct {
  ID string `json:"id"`
  Text string `json:"text"`
@@ -49,7 +50,7 @@ func validBootWindow(issued,expires,now,max int64)bool{
 }
 func validRepairReceipt(text string)bool{
  parts:=strings.Split(text,"|")
- if len(parts)!=4||!idPattern.MatchString(parts[0])||(parts[1]!="1"&&parts[1]!="2"){return false}
+ if len(parts)!=4||!idPattern.MatchString(parts[0])||!positiveRound.MatchString(parts[1]){return false}
  passed,e1:=strconv.Atoi(parts[2]);total,e2:=strconv.Atoi(parts[3])
  return e1==nil&&e2==nil&&passed>=0&&passed<total&&total<=16&&strconv.Itoa(passed)==parts[2]&&strconv.Itoa(total)==parts[3]
 }

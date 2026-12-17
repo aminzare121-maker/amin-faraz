@@ -75,10 +75,13 @@ assert.match(goalService,/permitted\(\)&&materialized&&\(!spec\.testJs\(\)\|\|te
 console.log("GOAL_JS_SCOPE_SOURCE_ASSERTIONS=PASS");
 
 assert.match(goalService,/if\(!localOnly\)\{pause\(/);
-assert.match(goalService,/JarvisQueue\.clearGoalProject\(getFilesDir\(\),id\);planningRequest=null;remoteRoot=id;repairRound=0;enterLocalOnly\(\)/);
+assert.match(goalService,/JarvisQueue\.clearGoalProject\(getFilesDir\(\),id\);planningRequest=null;remoteRoot=id;repairRound=java\.math\.BigInteger\.ZERO;enterLocalOnly\(\)/);
 assert.match(manifest,/android:name="android.permission.WAKE_LOCK"/);
 console.log("LOCAL_ONLY_PROJECT_SCREEN_OFF_SCOPE=PASS (source assertions)");
 
 assert.match(goalService,/GoalProject\.repairedFromReply\(spec,UUID\.randomUUID\(\)\.toString\(\),raw\)/);
-assert.ok(goalService.includes('remoteRoot+"|"+(++repairRound)+"|"+result.passed()+"|"+result.total()'));
+assert.ok(goalService.includes('remoteRoot+"|"+repairRound+"|"+result.passed()+"|"+result.total()'));
+assert.ok(goalService.includes('GoalRevisionLoop.run(initial,this::permitted,this::executeProjectStep)'));
+assert.doesNotMatch(goalService,/repairRound\s*(?:>=|==|>|<=)/);
+
 console.log("GOAL_REPAIR_COUNTS_ONLY_SOURCE=PASS");
