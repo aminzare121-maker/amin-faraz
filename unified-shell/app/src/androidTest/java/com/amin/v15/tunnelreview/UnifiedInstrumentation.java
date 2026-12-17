@@ -196,12 +196,18 @@ public final class UnifiedInstrumentation extends Instrumentation {
    if(wrong.verified()||!"failed".equals(wrong.state()))throw new AssertionError("incorrect result accepted");
    var denied=GoalJsTestClient.run(c,"function solve(a,b){return java.lang.System.getProperty('user.home');}",cases,()->true);
    if(denied.verified())throw new AssertionError("host Java access accepted");
+   var syntax=GoalJsTestClient.run(c,"function solve( {",cases,()->true);
+   if(!"failed".equals(syntax.state())||syntax.total()!=2||syntax.passed()!=0)throw new AssertionError("source syntax not repairable: "+syntax.summary());
+   var missing=GoalJsTestClient.run(c,null,cases,()->true);
+   if(!"failed".equals(missing.state())||missing.total()!=2)throw new AssertionError("missing source not repairable");
+   var invalid=GoalJsTestClient.run(c,"function solve(){return 5;}","{\"cases\":[{\"args\":[],\"expected\":5},{\"args\":[]}]}",()->true);
+   if(!"blocked".equals(invalid.state()))throw new AssertionError("invalid acceptance suite not held");
    testMonthlyMerchant(c);
    testProjectRevision(c);
    testAutomaticAlternative(c);
    testLocalRecovery(c);
    testInstalledUpdateIdentity(c);
-   out.putString("stream","\nUNIFIED_ANDROID_UPDATE_IDENTITY=PASS (actual installed archive; no install)\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   out.putString("stream","\nUNIFIED_ANDROID_UPDATE_IDENTITY=PASS (actual installed archive; no install)\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_REPAIR_CLASSIFICATION=PASS\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}

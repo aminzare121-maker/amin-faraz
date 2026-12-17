@@ -35,6 +35,20 @@ public final class GoalProjectTest{
    var approved=new GoalRecovery.Objective("same objective",true);
    var plan=GoalRecovery.Plan.create(id,"/c/fixture-one",approved);
    if(!GoalRecovery.Plan.decode(plan.encode()).equals(plan)||!plan.matches(approved,"/c/fixture-one")||plan.matches(approved,"/c/other")||plan.matches(new GoalRecovery.Objective("changed",true),"/c/fixture-one"))throw new AssertionError("initial goal provenance");
+   var missing=GoalProject.parse(id,"=== goal-tests.json ===\n{}\n=== main.alt1.js ===\nfunction solve(){return 1;}",true);
+   var filled=GoalProject.revisedJs(missing,UUID.randomUUID().toString(),"function solve(){return 1;}");
+   if(!"{}".equals(GoalProject.fileText(filled,"goal-tests.json"))||GoalProject.fileText(filled,"main.js")==null)throw new AssertionError("missing source");
+   for(var entry:Map.of("failed",GoalRepairPolicy.Route.REPAIR_SOURCE,"retry",GoalRepairPolicy.Route.RETRY_RUNTIME,"blocked",GoalRepairPolicy.Route.WAIT_OWNER,"security",GoalRepairPolicy.Route.SECURITY_HOLD,"passed",GoalRepairPolicy.Route.VERIFY).entrySet()){
+    var decision=GoalRepairPolicy.decide(true,true,entry.getKey(),true);
+    if(decision.route()!=entry.getValue())throw new AssertionError("wrong repair route");
+    var receipt=new GoalRepairPolicy.Receipt(GoalRecovery.pin(js),decision);
+    if(!GoalRepairPolicy.Receipt.decode(receipt.encode()).equals(receipt))throw new AssertionError("receipt recovery");
+   }
+   if(GoalRepairPolicy.decide(true,true,"passed",false).route()!=GoalRepairPolicy.Route.OWNER_STOP)throw new AssertionError("owner stop");
+   if(GoalRepairPolicy.decide(false,true,"passed",true).route()!=GoalRepairPolicy.Route.WAIT_OWNER)throw new AssertionError("unverified files passed");
+   long delay=500;for(int n=0;n<10000;n++)delay=GoalRepairPolicy.nextDelay(delay);
+   if(delay!=30000)throw new AssertionError("retry interval");
+   System.out.println("GOAL_REPAIR_POLICY_ROUTES=PASS");
    String recoveryPin=GoalRecovery.pin(js);
    if(!GoalRecovery.matches(js,recoveryPin)||GoalRecovery.matches(revision,recoveryPin)||GoalRecovery.matches(js,null))throw new AssertionError("recovery scope");
    var objective=new GoalRecovery.Objective("هدف آزمایشی",true);if(!GoalRecovery.Objective.decode(objective.encode()).equals(objective))throw new AssertionError("objective recovery");

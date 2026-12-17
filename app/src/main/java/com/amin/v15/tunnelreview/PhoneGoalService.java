@@ -83,6 +83,15 @@ public final class PhoneGoalService extends Service {
  private PowerManager.WakeLock localWake;
  private Thread worker;
  private volatile String planningRequest;
+ private long runtimeDelay=500L;
+ private static final String REPAIR_RECEIPT="last_repair_decision";
+ static String repairDecision(Context c){
+  try{var r=GoalRepairPolicy.Receipt.decode(store(c).getString(REPAIR_RECEIPT,null));return r.decision().basis()+" / "+r.decision().route();}catch(RuntimeException e){return "";}
+ }
+ private void decision(GoalProject.Spec spec,GoalRepairPolicy.Basis basis,GoalRepairPolicy.Route route)throws Exception{
+  var receipt=new GoalRepairPolicy.Receipt(GoalRecovery.pin(spec),new GoalRepairPolicy.Decision(basis,route));
+  if(!store(this).edit().putString(REPAIR_RECEIPT,receipt.encode()).commit())throw new IllegalStateException("repair decision checkpoint");
+ }
  // Memory-only identity of the original model plan, not a persisted external grant.
  private volatile String remoteRoot,remotePath;
  private volatile java.math.BigInteger repairRound=java.math.BigInteger.ZERO;
@@ -332,7 +341,14 @@ public final class PhoneGoalService extends Service {
      if("BLOCKED".equals(raw.trim())){disarmRemote(this);return null;}
      if(remotePath!=null&&!remotePath.equals(reply.optString("conversation"))){disarmRemote(this);return null;}
      GoalProject.Spec revision;
-     try{revision=GoalProject.repairedFromReply(spec,UUID.randomUUID().toString(),raw);}catch(IllegalArgumentException ex){disarmRemote(this);throw ex;}
+     try{
+      var response=GoalProject.parse(UUID.randomUUID().toString(),raw,true);
+      if(response.files().size()==1&&"main.js".equals(response.files().get(0).name())&&response.files().get(0).text().equals(GoalProject.fileText(spec,"main.js"))){
+       // Repeated source is no progress, not successful repair or a security bypass.
+       decision(spec,GoalRepairPolicy.Basis.DEFECT,GoalRepairPolicy.Route.REPAIR_SOURCE);return spec;
+      }
+      revision=GoalProject.repairedFromReply(spec,UUID.randomUUID().toString(),raw);
+     }catch(IllegalArgumentException ex){disarmRemote(this);throw ex;}
      synchronized(lock){
       if(!permitted()||!unlocked()||!id.equals(planningRequest))return null;
       var current=pendingProject(this);
@@ -366,6 +382,17 @@ public final class PhoneGoalService extends Service {
     status="در حال اجرای آزمون واقعی منطق جاوااسکریپت در فرایند جداگانه";
     tests=GoalJsTestClient.run(this,GoalProject.fileText(spec,"main.js"),GoalProject.fileText(spec,"goal-tests.json"),this::permitted);
    }
+   var route=GoalRepairPolicy.decide(materialized,spec.testJs(),tests==null?"blocked":tests.verified()?"passed":tests.state(),permitted());
+   if(permitted())decision(spec,route.basis(),route.route());
+   if(route.route()==GoalRepairPolicy.Route.RETRY_RUNTIME&&permitted()){
+    status="محیط آزمون موقتاً در دسترس نیست؛ همان پروژه بدون تغییر آزمون دوباره بررسی می‌شود.";
+    long wait=runtimeDelay;runtimeDelay=GoalRepairPolicy.nextDelay(runtimeDelay);
+    long until=SystemClock.elapsedRealtime()+wait;
+    while(permitted()&&SystemClock.elapsedRealtime()<until)Thread.sleep(100L);
+    return permitted()?spec:null;
+   }
+   runtimeDelay=500L;
+   if(route.route()==GoalRepairPolicy.Route.SECURITY_HOLD){disarmRemote(this);}
    // If the original code fails, try only candidates included in the initial
    // owner-approved plan, under exactly the same isolated acceptance tests.
    // Preserve the original and commit a new revision before executing it.
@@ -389,12 +416,14 @@ public final class PhoneGoalService extends Service {
    if(materialized&&spec.testJs()&&tests!=null&&!tests.verified()&&"failed".equals(tests.state())&&permitted()){
     var repair=requestRepair(spec,tests);
     if(repair!=null)return repair;
+    if(permitted()&&remote(this)!=null)decision(spec,GoalRepairPolicy.Basis.MISSION,GoalRepairPolicy.Route.WAIT_CONNECTION);
    }
    String manifestHash=materialized?GoalProject.manifestDigest(new File(getFilesDir(),"goal-projects").toPath(),spec):"";
    synchronized(lock){if(running){
     boolean complete=permitted()&&materialized&&(!spec.testJs()||tests!=null&&tests.verified());
     if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(LAST_PROJECT,spec.id()).putString(LAST_MANIFEST,spec.id()+"|"+manifestHash).putString(LAST_TEST,spec.id()+"|"+(spec.testJs()?tests.summary():"not_requested")).remove(PROJECT).remove(RECOVERY).remove(REMOTE).commit())complete=false;
-    if(!complete)disarm(this); // deterministic failure remains pending for correction, not a crash loop
+    if(complete)decision(spec,GoalRepairPolicy.Basis.TARGET,GoalRepairPolicy.Route.COMPLETE);
+    else disarm(this); // deterministic failure remains pending for correction, not a crash loop
     status=complete?"پروژه محلی "+spec.id()+"؛ فایل‌ها و هش‌ها تأیید شدند."+(spec.testJs()?" آزمون منطق JS: "+tests.summary()+"؛ نه ساخت یا نصب APK.":" اجرای کد درخواست نشده."):"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده."+(spec.testJs()?" آزمون JS: "+(tests==null?"انجام نشده":tests.summary()):"");
     running=false;
    }}

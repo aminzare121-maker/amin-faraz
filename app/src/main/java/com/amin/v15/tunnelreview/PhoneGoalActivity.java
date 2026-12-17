@@ -43,8 +43,9 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   GoalCheckpoint.Saved saved=PhoneGoalService.checkpoint(this);
   boolean running=PhoneGoalService.active();
   var unfinished=PhoneGoalService.pendingProject(this);
-  viewProject.setEnabled(!running&&!PhoneGoalService.lastProject(this).isEmpty());planner.setEnabled(!running&&unfinished==null);project.setEnabled(!running&&unfinished==null);projectResume.setEnabled(!running&&unfinished!=null);reviseProject.setEnabled(!running&&unfinished!=null&&unfinished.testJs()&&GoalProject.fileText(unfinished,"main.js")!=null&&GoalProject.fileText(unfinished,"goal-tests.json")!=null);start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
+  viewProject.setEnabled(!running&&!PhoneGoalService.lastProject(this).isEmpty());planner.setEnabled(!running&&unfinished==null);project.setEnabled(!running&&unfinished==null);projectResume.setEnabled(!running&&unfinished!=null);reviseProject.setEnabled(!running&&unfinished!=null&&unfinished.testJs()&&GoalProject.fileText(unfinished,"goal-tests.json")!=null);start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
   StringBuilder s=new StringBuilder(PhoneGoalService.status());
+  String reason=PhoneGoalService.repairDecision(this);if(!reason.isEmpty())s.append("\\nمسیر آخر خوداصلاحی: ").append(reason);
   var objective=PhoneGoalService.pendingObjective(this);
   if(objective!=null&&unfinished==null&&!running)s.append("\\nهدف متنی ناتمام محفوظ است؛ بازیابی نشست مجاز برای ارسال دوباره لازم است.");
   if(unfinished!=null)s.append("\nپروژه محلی ناتمام: ").append(unfinished.id()).append(" | ").append(unfinished.files().size()).append(" فایل");
@@ -96,7 +97,8 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   var prior=PhoneGoalService.pendingProject(this);
   if(prior==null||!prior.testJs())return;
   String source=GoalProject.fileText(prior,"main.js");
-  if(source==null||GoalProject.fileText(prior,"goal-tests.json")==null)return;
+  if(GoalProject.fileText(prior,"goal-tests.json")==null)return;
+  if(source==null)source="";
   EditText edit=new EditText(this);edit.setSaveEnabled(false);edit.setMinLines(5);edit.setText(source);
   new AlertDialog.Builder(this).setTitle("اصلاح محلی کد، بدون تغییر آزمون‌های قبلی").setMessage("فقط main.js اصلاح می‌شود؛ همه فایل‌های قبلی و معیارهای پذیرش در نسخه قبلی محفوظ‌اند. هیچ داده‌ای خارج نمی‌شود.").setView(edit).setNegativeButton("لغو",null).setPositiveButton("اصلاح و آزمون",(d,w)->{
    if(!active||!permitValid()||PhoneGoalService.active())return;

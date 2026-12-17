@@ -67,9 +67,10 @@ final class GoalProject {
  }
  /** Revise source only, under a new ID. Acceptance cases and all other files are immutable. */
  static Spec revisedJs(Spec prior,String nextId,String source){
-  if(prior==null||!prior.testJs()||prior.id().equals(nextId)||fileText(prior,"goal-tests.json")==null||fileText(prior,"main.js")==null||source==null||source.isBlank()||source.equals(fileText(prior,"main.js")))throw new IllegalArgumentException("revision");
+  if(prior==null||!prior.testJs()||prior.id().equals(nextId)||fileText(prior,"goal-tests.json")==null||source==null||source.isBlank()||source.equals(fileText(prior,"main.js")))throw new IllegalArgumentException("revision");
   List<FileSpec> files=new ArrayList<>();
   for(FileSpec f:prior.files())files.add(f.name().equals("main.js")?new FileSpec(f.name(),source):f);
+  if(fileText(prior,"main.js")==null)files.add(new FileSpec("main.js",source));
   return new Spec(nextId,files,true);
  }
  static String manifestDigest(Path base,Spec spec)throws Exception{
@@ -88,7 +89,7 @@ final class GoalProject {
   return revisedJs(prior,nextId,response.files().get(0).text());
  }
  static List<String> alternatives(Spec spec){
-  if(!spec.testJs()||fileText(spec,"main.js")==null||fileText(spec,"goal-tests.json")==null)return List.of();
+  if(!spec.testJs()||fileText(spec,"goal-tests.json")==null)return List.of();
   List<String> values=new ArrayList<>();
   for(String name:List.of("main.alt1.js","main.alt2.js")){
    String value=fileText(spec,name);
