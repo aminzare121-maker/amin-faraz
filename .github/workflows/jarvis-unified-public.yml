@@ -186,6 +186,7 @@ jobs:
           adb shell am instrument -w -r com.amin.v15.jarvisreview.unified.emulatortest.test/com.amin.v15.tunnelreview.UnifiedInstrumentation | tee unified-runtime.txt
           grep -F UNIFIED_ANDROID_BUILTIN_EXTENSION_UPGRADE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_ORDINARY_CAPTURE_POLICY=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_DOWNLOAD_STREAM=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_NONCE_RECEIPT=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_REVOKE=PASS unified-runtime.txt

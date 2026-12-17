@@ -148,3 +148,9 @@ assert.ok(browser.includes("pairing.hasFocus()||pairing.length()>0"));
 assert.ok(browser.includes("pairing.addTextChangedListener"));
 assert.ok(browser.includes("captureSafePage&&captureAllowedUrl(pageUrl)&&controls!=null"));
 console.log("JARVIS_ORDINARY_PANEL_CAPTURE_POLICY_SOURCE=PASS");
+
+assert.ok(browser.includes("onExternalResponse(GeckoSession source,WebResponse response)"));
+assert.ok(browser.includes("Intent.ACTION_CREATE_DOCUMENT"));
+assert.ok(browser.includes("copyDownload(in,out,512L*1024L*1024L)"));
+assert.ok(browser.includes("closeDownload(response)"));
+console.log("JARVIS_OWNER_DOWNLOAD_SOURCE_CONTRACT=PASS (live website test required)");

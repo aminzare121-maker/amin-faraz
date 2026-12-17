@@ -72,6 +72,11 @@ public final class BrowserActivity extends Activity {
  private String filePage;
  private android.net.Uri[] pendingUpload;
  private AlertDialog uploadConsent;
+ private static final int SAVE_DOWNLOAD=76;
+ private WebResponse pendingDownload;
+ private String downloadPage;
+ private boolean downloadPickerOpen;
+ private boolean savingDownload;
  private boolean uploadPickerOpen;
  private long uploadGeneration;
  private final Runnable uploadExpiry=this::cancelUpload;
@@ -195,6 +200,7 @@ public final class BrowserActivity extends Activity {
  }
  @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
   super.onActivityResult(requestCode,resultCode,data);
+  if(requestCode==SAVE_DOWNLOAD){finishDownload(resultCode,data);return;}
   if(requestCode!=PICK_UPLOAD)return;
   if(!uploadPickerOpen)return;
   uploadPickerOpen=false;
@@ -211,6 +217,63 @@ public final class BrowserActivity extends Activity {
   if(selected.isEmpty()||selected.size()>20||(p.type==GeckoSession.PromptDelegate.FilePrompt.Type.SINGLE&&selected.size()!=1)||selected.stream().anyMatch(u->!"content".equals(u.getScheme()))){cancelUpload();return;}
   pendingUpload=selected.toArray(new android.net.Uri[0]);
   showUploadConsent();
+ }
+ // The browser supplies the authenticated response stream. Never re-fetch a signed URL,
+ // export cookies, or automatically install an executable. The owner selects the destination.
+ private static void closeDownload(WebResponse r){
+  if(r!=null&&r.body!=null)try{r.body.close();}catch(java.io.IOException ignored){}
+ }
+ private void cancelDownload(){
+  WebResponse r=pendingDownload;pendingDownload=null;downloadPage=null;downloadPickerOpen=false;closeDownload(r);
+ }
+ public static String safeDownloadName(String suggested){
+  String name=suggested==null?"download":suggested.replaceAll("[\\p{Cntrl}/\\\\:]","_").replaceAll("[\\u202A-\\u202E\\u2066-\\u2069]","");
+  name=name.trim();
+  if(name.isEmpty()||name.equals(".")||name.equals(".."))name="download";
+  if(name.length()>180)name=name.substring(0,180);
+  return name;
+ }
+ public static long copyDownload(java.io.InputStream in,java.io.OutputStream out,long max)throws java.io.IOException{
+  byte[] buffer=new byte[65536];long count=0;int n;
+  while((n=in.read(buffer))!=-1){if(n==0)continue;if(count>max-n)throw new java.io.IOException("download size limit");out.write(buffer,0,n);count+=n;}
+  out.flush();return count;
+ }
+ private void offerDownload(GeckoSession source,WebResponse response){
+  if(response==null)return;
+  if(source!=session||!active||!unlocked()||!captureAllowedUrl(pageUrl)||pendingDownload!=null||savingDownload||response.body==null||response.statusCode<200||response.statusCode>=300){
+   closeDownload(response);
+   if(active&&source==session)Toast.makeText(this,"دریافت فایل از مرورگر کامل نشد.",Toast.LENGTH_LONG).show();
+   return;
+  }
+  String type=response.headers.get("content-type");
+  if(type==null)type="application/octet-stream";
+  type=type.split(";",2)[0].trim();
+  if(!type.matches("[A-Za-z0-9!# static boolean captureAllowedUrl(String url){^_.+-]+/[A-Za-z0-9!# static boolean captureAllowedUrl(String url){^_.+-]+"))type="application/octet-stream";
+  String name=safeDownloadName(android.webkit.URLUtil.guessFileName(response.uri,response.headers.get("content-disposition"),type));
+  pendingDownload=response;downloadPage=pageUrl;downloadPickerOpen=true;
+  // ACTION_CREATE_DOCUMENT is the user's explicit save confirmation; no storage permission or auto-install.
+  Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE,name);
+  try{startActivityForResult(save,SAVE_DOWNLOAD);}catch(RuntimeException e){cancelDownload();Toast.makeText(this,"انتخاب محل ذخیره در دسترس نیست.",Toast.LENGTH_LONG).show();}
+ }
+ private void finishDownload(int resultCode,Intent data){
+  WebResponse response=pendingDownload;String page=downloadPage;
+  boolean authorized=downloadPickerOpen&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme())&&unlocked()&&page!=null&&page.equals(pageUrl)&&captureAllowedUrl(pageUrl);
+  pendingDownload=null;downloadPage=null;downloadPickerOpen=false;
+  if(!authorized||response==null){closeDownload(response);return;}
+  android.net.Uri target=data.getData();savingDownload=true;
+  Toast.makeText(this,"در حال ذخیره فایل…",Toast.LENGTH_SHORT).show();
+  new Thread(()->{
+   boolean complete=false;
+   try(java.io.InputStream in=response.body;java.io.OutputStream out=getContentResolver().openOutputStream(target,"w")){
+    if(out==null)throw new java.io.IOException("no output");
+    long count=copyDownload(in,out,512L*1024L*1024L);
+    String len=response.headers.get("content-length"),enc=response.headers.get("content-encoding");
+    if(len!=null&&(enc==null||"identity".equalsIgnoreCase(enc))&&count!=Long.parseLong(len))throw new java.io.IOException("incomplete download");
+    complete=true;
+   }catch(Exception ignored){try{android.provider.DocumentsContract.deleteDocument(getContentResolver(),target);}catch(Exception ignoredAgain){}}
+   final boolean ok=complete;
+   runOnUiThread(()->{savingDownload=false;if(!isDestroyed())Toast.makeText(this,ok?"فایل ذخیره شد؛ نصب خودکار انجام نمی‌شود.":"ذخیره فایل ناموفق بود؛ فایل کامل تأیید نشد.",Toast.LENGTH_LONG).show();});
+  },"jarvis-owner-download").start();
  }
  static boolean captureAllowedUrl(String url){
   try{
@@ -330,7 +393,9 @@ public final class BrowserActivity extends Activity {
   viewShot.setOnClickListener(v->{setControlsVisible(false);timer.postDelayed(()->captureConversationView(view),300L);});
   if(runtime==null)runtime=GeckoRuntime.create(getApplicationContext());
   session=new GeckoSession();
-  session.setContentDelegate(new GeckoSession.ContentDelegate(){});
+  session.setContentDelegate(new GeckoSession.ContentDelegate(){
+   @Override public void onExternalResponse(GeckoSession source,WebResponse response){offerDownload(source,response);}
+  });
   session.setPermissionDelegate(new GeckoSession.PermissionDelegate(){
    @Override public void onAndroidPermissionsRequest(GeckoSession source,String[] permissions,Callback callback){
     if(source!=session||!active||!unlocked()||!captureAllowedUrl(pageUrl)||permissions==null||permissions.length!=1||!android.Manifest.permission.RECORD_AUDIO.equals(permissions[0])||!hasMicrophonePermission()){callback.reject();return;}
@@ -479,5 +544,5 @@ public final class BrowserActivity extends Activity {
  private void disconnect(){pendingPairAddress=null;localReady=false;offerConversation=false;timer.removeCallbacks(pairRetry);controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
  @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();tryInternalPairing();if(offerConversation&&localReady&&conversationPath(pageUrl)!=null)requestConversationControls();showUploadConsent();if(!selfTestId.isEmpty())timer.postDelayed(this::runSelfTest,400L);}
  @Override protected void onPause(){active=false;cancelViewImage();if(!uploadPickerOpen)cancelUpload();stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
- @Override protected void onDestroy(){cancelViewImage();cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
+ @Override protected void onDestroy(){cancelDownload();cancelViewImage();cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
 }
