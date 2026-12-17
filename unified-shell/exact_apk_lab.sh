@@ -127,6 +127,29 @@ PY
     a shell uiautomator dump /sdcard/jarvis-lab.xml >/dev/null
     a pull /sdcard/jarvis-lab.xml "$OUT/ui-$n.xml" >/dev/null
   fi
+  # The app offers local pairing on first launch. Cancel this exact dialog
+  # for the home smoke test. Pairing is exercised separately by instrumentation.
+  # Never accept a real owner's grant or modify a physical device.
+  POINT="$(python3 - "$OUT/ui-$n.xml" <<'PY'
+import sys,re,xml.etree.ElementTree as ET
+nodes=list(ET.parse(sys.argv[1]).getroot().iter('node'))
+pkg='com.amin.v15.jarvisreview.unified'
+if not any(n.get('package')==pkg and n.get('text')=='مجوز یکپارچه پل محلی جارویس' and n.get('resource-id')=='android:id/alertTitle' for n in nodes):
+    sys.exit(0)
+buttons=[n for n in nodes if n.get('package')==pkg and n.get('resource-id')=='android:id/button2' and n.get('text')=='لغو']
+assert len(buttons)==1
+x1,y1,x2,y2=map(int,re.findall(r'\d+',buttons[0].get('bounds')))
+print((x1+x2)//2,(y1+y2)//2)
+PY
+)"
+  if [[ -n "$POINT" ]]; then
+    cp "$OUT/ui-$n.xml" "$OUT/local-consent-dialog-$n.xml"
+    read -r x y <<< "$POINT"
+    a shell input tap "$x" "$y"
+    sleep 2
+    a shell uiautomator dump /sdcard/jarvis-lab.xml >/dev/null
+    a pull /sdcard/jarvis-lab.xml "$OUT/ui-$n.xml" >/dev/null
+  fi
   python3 - "$OUT/ui-$n.xml" <<'PY'
 import sys,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
