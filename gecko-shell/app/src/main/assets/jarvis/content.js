@@ -139,9 +139,16 @@
   }catch(e){}finally{resuming=false;}
  }
  function stop(navigation=false){const old=session;session=null;current=null;attempted.clear();if(old)browser.runtime.sendMessage({op:navigation&&old.kind==="task"?"release_idle_conversation":"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
+ // The native toolbar can issue fresh one-use approval for an idle ordinary
+ // conversation, even if this content page still remembers the old grant.
+ // Never replace a live request or a GOAL/secretary session.
+ function canAcceptNativeTask(){
+  return !busy&&(!session||(session.kind==="task"&&session.path===path()&&(!current||!valid(current))));
+ }
  async function startSession(kind,nativeAuthorization){
   if(!visible()){status.textContent="ابتدا گفتگوی مشخص ChatGPT را باز کنید.";return;}
-  if(auto()){status.textContent="نشست همین گفتگو از قبل فعال است.";return;}
+  if(nativeAuthorization!==undefined&&(kind!=="task"||!canAcceptNativeTask()))return;
+  if(auto()&&nativeAuthorization===undefined){status.textContent="نشست همین گفتگو از قبل فعال است.";return;}
   const disclosure=kind==="goal_project"?"نشست GOAL پروژه محلی: فقط متن هدف غیرحساس تأییدشده و شناسه و تعداد آزمون‌های ناموفق برای اصلاح آن به همین گفتگو ارسال می‌شوند. پاسخ فقط به‌صورت طرح فایل‌های جدید به گوشی برمی‌گردد؛ هیچ فرمان گوشی، فایل، عکس، فیلم یا داده بانکی ارسال نمی‌شود.":kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"آزمون اولیه خواندن شارژ باتری و بازگشت یک شناسه تصادفی به همین گفتگو انجام شود؟ سپس تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه ابزارهای فقط‌خواندنی و عیب‌یابی چندمرحله‌ای، و باز کردن صفحات رسمی تنظیمات، برنامه یا فروشگاه (فقط با تأیید جداگانه مالک) در همین گفتگو مبادله شوند؟ هیچ تنظیمی خودکار تغییر نمی‌کند.";
   if(nativeAuthorization===undefined&&!confirm(disclosure))return;
   if(busy)return;
@@ -280,9 +287,9 @@
   if(controlPolling||!visible())return;
   const before=path();controlPolling=true;
   try{
-   if(!session&&!busy){
+   if(canAcceptNativeTask()){
     const a=await browser.runtime.sendMessage({op:"poll_native_task"});
-    if(a?.ok&&JarvisProtocol.validId(a.request)&&visible()&&before===path()){
+    if(a?.ok&&JarvisProtocol.validId(a.request)&&visible()&&before===path()&&canAcceptNativeTask()){
      await startSession("task",a.request);return;
     }
    }

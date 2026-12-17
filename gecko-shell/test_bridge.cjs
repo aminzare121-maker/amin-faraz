@@ -310,12 +310,12 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  console.log("GOAL_PLANNER_RECONNECT_SAME_GRANT=PASS (mock transport)");
  console.log("GOAL_PLANNER_BRIDGE_REPLY_ONLY=PASS (mock transport)");
  // Exercise the real content script even when ChatGPT's composer/anchor is not present.
- let contentListener,pollId="12345678-1234-1234-1234-123456789abc",ack=0,binds=0,intervals=[],host;
+ let contentListener,pollId="12345678-1234-1234-1234-123456789abc",ack=0,binds=0,intervals=[],host,nativeTicket=null;
  const makeNode=()=>({style:{},isConnected:false,children:[],append(n){this.children.push(n);n.isConnected=true;},attachShadow(){return makeNode();},addEventListener(){},setAttribute(){},remove(){this.isConnected=false;}});
  const doc={visibilityState:"visible",title:"ChatGPT",documentElement:makeNode(),createElement:()=>{const n=makeNode();if(!host)host=n;return n;},querySelectorAll:()=>[],querySelector:()=>null,getElementById:()=>null};
  const loc={origin:"https://chatgpt.com",pathname:"/c/fixture-one"};
- const runtime={id:"fixture",onMessage:{addListener:f=>contentListener=f},sendMessage:async m=>{if(m.op==="poll_controls")return pollId?{ok:true,request:pollId}:{ok:false};if(m.op==="controls_opened"){assert.equal(m.request,pollId);ack++;pollId=null;return {ok:true};}if(m.op==="bind_session")binds++;return {ok:false};}};
- const ui=vm.createContext({document:doc,location:loc,window:{addEventListener(){}},browser:{runtime},performance:require("node:perf_hooks").performance,Date,Set,Map,TextEncoder,innerWidth:400,innerHeight:800,setInterval:(fn,ms)=>{intervals.push({fn,ms});return intervals.length;},clearInterval(){},setTimeout,clearTimeout,console});
+ const runtime={id:"fixture",onMessage:{addListener:f=>contentListener=f},sendMessage:async m=>{if(m.op==="poll_controls")return pollId?{ok:true,request:pollId}:{ok:false};if(m.op==="controls_opened"){assert.equal(m.request,pollId);ack++;pollId=null;return {ok:true};}if(m.op==="poll_native_task")return nativeTicket?{ok:true,request:nativeTicket}:{ok:false};if(m.op==="bind_session"){binds++;if(nativeTicket&&m.kind==="task"&&m.nativeAuthorization===nativeTicket){nativeTicket=null;return {ok:true,sessionId:"fixture-bound-"+binds,until:Date.now()+60000};}}return {ok:false};}};
+ const ui=vm.createContext({JarvisProtocol:protocol,document:doc,location:loc,window:{addEventListener(){}},browser:{runtime},performance:require("node:perf_hooks").performance,Date,Set,Map,TextEncoder,innerWidth:400,innerHeight:800,setInterval:(fn,ms)=>{intervals.push({fn,ms});return intervals.length;},clearInterval(){},setTimeout,clearTimeout,console});
  vm.runInContext(fs.readFileSync(path.join(__dirname,"app/src/main/assets/jarvis/content.js"),"utf8"),ui);
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(ack,1);assert.equal(host.style.display,"block");
@@ -327,6 +327,19 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.equal(ack,2);assert.equal(binds,0,"showing controls must never grant permission");
  loc.pathname="/account";intervals.find(x=>x.ms===800).fn();assert.equal(host.style.display,"none");
  console.log("GECKO_CONTENT_PANEL_WITHOUT_COMPOSER_ANCHOR=PASS (isolated DOM fixture)");
+ // Integration regression: an existing content session must not suppress a
+ // later one-use approval from the native toolbar for the same idle chat.
+ loc.pathname="/c/fixture-one";
+ const poll=intervals.find(x=>x.ms===500).fn;
+ nativeTicket="12121212-1212-1212-1212-121212121212";await poll();
+ assert.equal(binds,1);assert.equal(nativeTicket,null);
+ nativeTicket="34343434-3434-3434-3434-343434343434";await poll();
+ assert.equal(binds,2);assert.equal(nativeTicket,null);
+ await poll();assert.equal(binds,2);
+ loc.pathname="/c/other";nativeTicket="56565656-5656-5656-5656-565656565656";await poll();
+ assert.equal(binds,2);assert.equal(nativeTicket,"56565656-5656-5656-5656-565656565656");
+ loc.pathname="/account";await poll();assert.equal(binds,2);
+ console.log("V30_CONTENT_RECEIVES_EXPLICIT_IDLE_REBIND=PASS (isolated DOM fixture)");
  // Actual rendered response shape: ChatGPT may expose code-toolbar text
  // alongside the JSON. Do not treat arbitrary prose or multiple blocks as commands.
  const frameId="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
