@@ -60,6 +60,46 @@ jobs:
           java -cp review-out com.amin.v15.tunnelreview.ProjectAccessPassTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/UpdateRules.java tests/UpdateRulesTest.java
           java -cp review-out com.amin.v15.tunnelreview.UpdateRulesTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/JarvisIntent.java tests/JarvisIntentTest.java
+          java -cp review-out JarvisIntentTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/OwnerAuthGate.java tests/OwnerAuthGateTest.java
+          java -cp review-out com.amin.v15.tunnelreview.OwnerAuthGateTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/OwnerSession.java tests/OwnerSessionTest.java
+          java -cp review-out com.amin.v15.tunnelreview.OwnerSessionTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/PrivateScreenGate.java tests/PrivateScreenGateTest.java
+          java -cp review-out com.amin.v15.tunnelreview.PrivateScreenGateTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/LocalReadGate.java tests/LocalReadGateTest.java
+          java -cp review-out com.amin.v15.tunnelreview.LocalReadGateTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/TunnelLifetime.java tests/TunnelLifetimeTest.java
+          java -cp review-out com.amin.v15.tunnelreview.TunnelLifetimeTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SecretaryPolicy.java tests/SecretaryPolicyTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SecretaryPolicyTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SecretaryScript.java tests/SecretaryScriptTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SecretaryScriptTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/SecretarySession.java tests/SecretarySessionTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SecretarySessionTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SetupPlan.java tests/SetupPlanTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SetupPlanTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/CapabilityGuide.java tests/CapabilityGuideTest.java
+          java -cp review-out com.amin.v15.tunnelreview.CapabilityGuideTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/FolderRules.java tests/FolderRulesTest.java
+          java -cp review-out com.amin.v15.tunnelreview.FolderRulesTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/FileSharePolicy.java tests/FileSharePolicyTest.java
+          java -cp review-out com.amin.v15.tunnelreview.FileSharePolicyTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/PersianModelPolicy.java tests/PersianModelPolicyTest.java
+          java -cp review-out com.amin.v15.tunnelreview.PersianModelPolicyTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/JarvisIntent.java app/src/main/java/com/amin/v15/tunnelreview/VoicePhraseChallenge.java tests/VoicePhraseChallengeTest.java
+          java -cp review-out com.amin.v15.tunnelreview.VoicePhraseChallengeTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/WorkProcedure.java tests/WorkProcedureTest.java
+          java -cp review-out com.amin.v15.tunnelreview.WorkProcedureTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/VoiceSampleQuality.java tests/VoiceSampleQualityTest.java
+          java -cp review-out com.amin.v15.tunnelreview.VoiceSampleQualityTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/LocalCommand.java app/src/main/java/com/amin/v15/tunnelreview/LocalFileDigest.java tests/LocalCommandTest.java
+          java -cp review-out com.amin.v15.tunnelreview.LocalCommandTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/MessengerProtocol.java tests/MessengerProtocolTest.java
+          java -cp review-out com.amin.v15.tunnelreview.MessengerProtocolTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/ProcedureMatcher.java tests/ProcedureMatcherTest.java
+          java -cp review-out com.amin.v15.tunnelreview.ProcedureMatcherTest
       - name: Build and test Android native tunnel
         working-directory: native
         run: |
@@ -126,33 +166,34 @@ jobs:
       - name: Checkout previous installed version for real upgrade test
         uses: actions/checkout@v4
         with:
-          ref: 343863eaf708421d6337103801702778af8a5119
+          ref: 180c8630ae620ac35b87797317c4c25f28509e7e
           path: previous-jarvis
           persist-credentials: false
       - name: Build previous version and seed-only instrumentation
         run: |
           set -euo pipefail
           mkdir -p previous-jarvis/app/src/main/jniLibs/x86_64
-          cp app/src/main/jniLibs/x86_64/libamin_tunnel.so previous-jarvis/app/src/main/jniLibs/x86_64/
+          NDK="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
+          export CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
+          test -x "$CC"
+          (cd previous-jarvis/native; go mod tidy; CGO_ENABLED=1 GOOS=android GOARCH=amd64 go build -buildmode=pie -trimpath -o ../app/src/main/jniLibs/x86_64/libamin_tunnel.so .)
           python3 - <<'PY'
           from pathlib import Path
-          p=Path("previous-jarvis/gecko-shell/app/src/main/java/com/amin/jarvis/browserreview/BrowserActivity.java")
-          s=p.read_text()
-          old='if(!ext.isBuiltIn||!EXT_ID.equals(ext.id))'
-          assert old in s
-          p.write_text(s.replace(old,'if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)||ext.metaData==null||!"0.1.2".equals(ext.metaData.version))',1))
           p=Path("previous-jarvis/unified-shell/app/src/androidTest/java/com/amin/v15/tunnelreview/UnifiedInstrumentation.java")
           s=p.read_text()
-          start=s.index('   // Exercise the new service')
+          old='   if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v21",false))throw new AssertionError("previous APK profile not seeded");'
+          assert s.count(old)==1
+          s=s.replace(old,'',1)
+          start=s.index('   // Verify the same-app binding')
           end=s.index('  }catch(Throwable e)',start)
-          s=s[:start]+'''   if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()!=21L)throw new AssertionError("previous version");
-             if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).edit().putBoolean("previous_paired_v21",true).commit())throw new AssertionError("seed persistence");
+          s=s[:start]+'''   if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()!=30L)throw new AssertionError("previous version");
+             if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).edit().putBoolean("previous_paired_v30",true).commit())throw new AssertionError("seed persistence");
              out.putString("stream","\\nJARVIS_PREVIOUS_PROFILE_SEEDED=PASS\\n");
              finish(Activity.RESULT_OK,out);
           '''+s[end:]
           p.write_text(s)
           PY
-          (cd previous-jarvis/unified-shell; bash "$GITHUB_WORKSPACE/previous-jarvis/scripts/gradle_maven_retry.sh" -PjarvisUnifiedEmulatorTest=true -PjarvisReleaseVersionCode=21 :app:assembleDebug :app:assembleDebugAndroidTest)
+          (cd previous-jarvis/unified-shell; bash "$GITHUB_WORKSPACE/previous-jarvis/scripts/gradle_maven_retry.sh" -PjarvisUnifiedEmulatorTest=true -PjarvisReleaseVersionCode=30 :app:assembleDebug :app:assembleDebugAndroidTest)
       - name: Run unified Android 13 acceptance on disposable emulator
         run: |
           set -euo pipefail
@@ -223,7 +264,7 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" > staged-release-badging.txt
           grep -F "package: name='com.amin.v15.jarvisreview.unified'" staged-release-badging.txt
           grep -F "versionCode='31'" staged-release-badging.txt
-          grep -F "versionName='0.1.30-unified-review-patch3'" staged-release-badging.txt
+          grep -F "versionName='0.1.30-unified-review-patch7'" staged-release-badging.txt
           unzip -p "$APK" lib/arm64-v8a/libamin_tunnel.so | cmp - app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so
           unzip -l "$APK" | grep -F 'lib/arm64-v8a/libxul.so'
           for f in manifest.json background.js content.js protocol.js; do

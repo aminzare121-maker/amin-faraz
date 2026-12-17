@@ -5,7 +5,7 @@ def releaseCode = providers.gradleProperty('jarvisReleaseVersionCode').map { v -
  return v.toInteger()
 }.getOrElse(31)
 // Keep the owner-facing V30 name; internal revision must advance for an in-place signed update.
-def patchDisplayVersion = providers.gradleProperty('jarvisReleaseVersionCode').isPresent() ? "0.1.${releaseCode}-unified-review" : '0.1.30-unified-review-patch3'
+def patchDisplayVersion = providers.gradleProperty('jarvisReleaseVersionCode').isPresent() ? "0.1.${releaseCode}-unified-review" : '0.1.30-unified-review-patch7'
 // Optional public issuer key only. Never include a private key in an APK.
 def subscriptionIssuer = providers.gradleProperty('jarvisSubscriptionPublicKey').getOrElse('')
 if (!subscriptionIssuer.isEmpty()) {
