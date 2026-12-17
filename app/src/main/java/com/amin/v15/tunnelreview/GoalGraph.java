@@ -15,7 +15,9 @@ final class GoalGraph {
    after=Set.copyOf(after);
   }
  }
- enum State{VERIFIED,BLOCKED,DEPENDENCY_BLOCKED,STOPPED}
+ enum State{VERIFIED,BLOCKED,DEPENDENCY_BLOCKED,STOPPED,RETRY_WAIT}
+ /** A worker explicitly identifies a temporary, retry-safe failure. */
+ static final class Retryable extends Exception {Retryable(String message){super(message);}}
  record Receipt(String id,State state,int attempts,String detail){}
  interface Work{String execute(String id)throws Exception;}
  private final Map<String,Node> nodes;
@@ -39,6 +41,8 @@ final class GoalGraph {
   for(String id:checkpoint)if(!checkpoint.containsAll(nodes.get(id).after()))throw new IllegalArgumentException("checkpoint dependency");
   Set<String> verified=new HashSet<>(checkpoint),failed=new HashSet<>(),inFlight=new HashSet<>();
   List<Receipt> receipts=new ArrayList<>();
+  Map<String,Integer> attempts=new HashMap<>();Map<String,Long> retryAt=new HashMap<>();
+  Map<String,Long> delayMs=new HashMap<>();
   ExecutorService pool=Executors.newFixedThreadPool(Math.min(4,nodes.size()));
   CompletionService<Receipt> queue=new ExecutorCompletionService<>(pool);
   try{
@@ -53,32 +57,40 @@ final class GoalGraph {
     for(Node n:nodes.values()){
      if(!permit.getAsBoolean()||inFlight.size()>=4)break;
      if(verified.contains(n.id())||failed.contains(n.id())||inFlight.contains(n.id())||!verified.containsAll(n.after()))continue;
-     inFlight.add(n.id());queue.submit(()->attempt(n.id(),permit,work));
+     if(System.nanoTime()<retryAt.getOrDefault(n.id(),Long.MIN_VALUE))continue;
+     inFlight.add(n.id());int count=attempts.compute(n.id(),(k,v)->v==null?1:v==Integer.MAX_VALUE?v:v+1);queue.submit(()->attempt(n.id(),count,permit,work));
     }
-    if(inFlight.isEmpty())break;
+    if(inFlight.isEmpty()){
+     if(retryAt.keySet().stream().noneMatch(id->!verified.contains(id)&&!failed.contains(id)))break;
+     Thread.sleep(50L);continue;
+    }
     Future<Receipt> done=queue.poll(250,TimeUnit.MILLISECONDS);
     if(done==null)continue;
     Receipt r;
     try{r=done.get();}catch(ExecutionException e){throw new IllegalStateException("worker failed",e);}
     inFlight.remove(r.id());
     if(!permit.getAsBoolean())break;
+    if(r.state()==State.RETRY_WAIT){
+     long delay=delayMs.getOrDefault(r.id(),150L);
+     retryAt.put(r.id(),System.nanoTime()+TimeUnit.MILLISECONDS.toNanos(delay));
+     delayMs.put(r.id(),Math.min(30000L,delay*2));progress.accept(r);continue;
+    }
+    retryAt.remove(r.id());delayMs.remove(r.id());
     if(r.state()==State.VERIFIED)verified.add(r.id());else failed.add(r.id());
     receipts.add(r);progress.accept(r);
    }
    return List.copyOf(receipts);
   }finally{pool.shutdownNow();}
  }
- private static Receipt attempt(String id,BooleanSupplier permit,Work work)throws InterruptedException{
-  int n=0;
-  while(n<2&&permit.getAsBoolean()&&!Thread.currentThread().isInterrupted()){
-   n++;
-   try{
-    String result=work.execute(id);
-    if(!permit.getAsBoolean()||Thread.currentThread().isInterrupted())break;
-    if(result==null||result.isBlank()||result.length()>2500)throw new IllegalStateException("no verified result");
-    return new Receipt(id,State.VERIFIED,n,result);
-   }catch(InterruptedException e){throw e;}catch(Exception e){if(n==1&&permit.getAsBoolean())Thread.sleep(150L);}
-  }
-  return new Receipt(id,permit.getAsBoolean()?State.BLOCKED:State.STOPPED,n,"");
+ private static Receipt attempt(String id,int n,BooleanSupplier permit,Work work)throws InterruptedException{
+  if(!permit.getAsBoolean()||Thread.currentThread().isInterrupted())return new Receipt(id,State.STOPPED,n,"");
+  try{
+   String result=work.execute(id);
+   if(!permit.getAsBoolean()||Thread.currentThread().isInterrupted())return new Receipt(id,State.STOPPED,n,"");
+   if(result==null||result.isBlank()||result.length()>2500)return new Receipt(id,State.BLOCKED,n,"no verified result");
+   return new Receipt(id,State.VERIFIED,n,result);
+  }catch(InterruptedException e){throw e;}
+  catch(Retryable e){return new Receipt(id,State.RETRY_WAIT,n,"temporary failure; retry pending");}
+  catch(Exception e){return new Receipt(id,State.BLOCKED,n,e instanceof SecurityException?"security hold":"unclassified or permanent failure");}
  }
 }
