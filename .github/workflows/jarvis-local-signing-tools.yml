@@ -1,0 +1,30 @@
+name: Jarvis local owner signing tools transfer
+on:
+  push:
+    branches: [jarvis-public-build-20261216]
+    paths: ['.github/workflows/jarvis-local-signing-tools.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  tools:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Obtain official SDK build tools (no owner secrets)
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
+          "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'build-tools;37.0.0'
+          TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          "$TOOLS/apksigner" version
+          mkdir -p transfer/build-tools/37.0.0
+          cp -a "$TOOLS/apksigner" "$TOOLS/zipalign" "$TOOLS/aapt" "$TOOLS/lib" "$TOOLS/source.properties" transfer/build-tools/37.0.0/
+          if [ -d "$TOOLS/lib64" ]; then cp -a "$TOOLS/lib64" transfer/build-tools/37.0.0/; fi
+          (cd transfer; find build-tools -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+          tar -C transfer -czf jarvis-signing-tools-linux.tar.gz .
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-local-signing-tools-private
+          path: jarvis-signing-tools-linux.tar.gz
+          retention-days: 1
