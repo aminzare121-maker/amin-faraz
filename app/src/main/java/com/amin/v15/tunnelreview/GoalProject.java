@@ -82,6 +82,11 @@ final class GoalProject {
  }
  /** Candidate sources are part of the original approved plan, not new external data.
   * Only the source file changes; the original acceptance suite is never replaced. */
+ static Spec repairedFromReply(Spec prior,String nextId,String text){
+  Spec response=parse(nextId,text,true);
+  if(response.files().size()!=1||!"main.js".equals(response.files().get(0).name()))throw new IllegalArgumentException("repair may only replace main.js");
+  return revisedJs(prior,nextId,response.files().get(0).text());
+ }
  static List<String> alternatives(Spec spec){
   if(!spec.testJs()||fileText(spec,"main.js")==null||fileText(spec,"goal-tests.json")==null)return List.of();
   List<String> values=new ArrayList<>();

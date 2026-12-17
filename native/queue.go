@@ -6,6 +6,8 @@ import (
  "io"
  "os"
  "regexp"
+ "strconv"
+ "strings"
  "sync"
  "time"
  "unicode/utf8"
@@ -45,13 +47,19 @@ func bootMillis()(int64,error){
 func validBootWindow(issued,expires,now,max int64)bool{
  return issued>=0&&expires>issued&&expires-issued<=max&&now>=issued&&now<expires
 }
+func validRepairReceipt(text string)bool{
+ parts:=strings.Split(text,"|")
+ if len(parts)!=4||!idPattern.MatchString(parts[0])||(parts[1]!="1"&&parts[1]!="2"){return false}
+ passed,e1:=strconv.Atoi(parts[2]);total,e2:=strconv.Atoi(parts[3])
+ return e1==nil&&e2==nil&&passed>=0&&passed<total&&total<=16&&strconv.Itoa(passed)==parts[2]&&strconv.Itoa(total)==parts[3]
+}
 func loadRequest(now int64)(Request,error){
  var q Request
  boot,err:=bootMillis()
  if err!=nil{return q,errors.New("suspend-aware clock unavailable")}
  if readLimited(requestPath,&q)!=nil||!idPattern.MatchString(q.ID)||(q.Kind!="task"&&q.Kind!="secretary_review"&&q.Kind!="local_self_test"&&q.Kind!="goal_project"&&q.Kind!="goal_repair")||!utf8.ValidString(q.Text)||len(q.Text)==0||len(q.Text)>2048||q.Expires<=now||q.Expires>now+300000||!validBootWindow(q.BootIssued,q.BootExpires,boot,300000){return Request{},errors.New("no valid current request")}
  if q.Kind=="local_self_test"&&(!idPattern.MatchString(q.Text)||q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid local self-test")}
- if q.Kind=="goal_repair"&&!regexp.MustCompile(`^[a-f0-9-]{36}\|[12]\|[0-9]{1,2}\|[0-9]{1,2}$`).MatchString(q.Text){return Request{},errors.New("invalid repair receipt")}
+ if q.Kind=="goal_repair"&&!validRepairReceipt(q.Text){return Request{},errors.New("invalid repair receipt")}
  if q.Kind=="secretary_review"&&(q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid secretary review deadline")}
  return q,nil
 }

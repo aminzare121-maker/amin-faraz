@@ -12,6 +12,11 @@ public final class GoalProjectTest{
    var options=GoalProject.parse(id,"=== main.js ===\nfunction solve(a,b){return 0;}\n=== goal-tests.json ===\n{}\n=== main.alt1.js ===\nfunction solve(a,b){return a+b;}\n=== main.alt2.js ===\nfunction solve(a,b){return a+b;}",true);
    if(!GoalProject.alternatives(options).equals(List.of("function solve(a,b){return a+b;}")))throw new AssertionError("candidate selection");
    var revision=GoalProject.revisedJs(js,UUID.randomUUID().toString(),"function solve(a,b){return Number(a)+Number(b);}");
+   var repair=GoalProject.repairedFromReply(js,UUID.randomUUID().toString(),"=== main.js ===\nfunction solve(a,b){return Number(a)+Number(b);}");
+   if(!GoalProject.fileText(repair,"goal-tests.json").equals(GoalProject.fileText(js,"goal-tests.json")))throw new AssertionError("repair changed acceptance");
+   for(String invalid:List.of("BLOCKED","=== goal-tests.json ===\n{}","=== main.js ===\nfunction solve(){return 1;}\n=== goal-tests.json ===\n{}")){
+    try{GoalProject.repairedFromReply(js,UUID.randomUUID().toString(),invalid);throw new AssertionError("out of scope repair");}catch(IllegalArgumentException expected){}
+   }
    String recoveryPin=GoalRecovery.pin(js);
    if(!GoalRecovery.matches(js,recoveryPin)||GoalRecovery.matches(revision,recoveryPin)||GoalRecovery.matches(js,null))throw new AssertionError("recovery scope");
    var objective=new GoalRecovery.Objective("هدف آزمایشی",true);if(!GoalRecovery.Objective.decode(objective.encode()).equals(objective))throw new AssertionError("objective recovery");

@@ -42,3 +42,21 @@ func TestGoalProjectReplyOnly(t *testing.T){
  if _,r,e:=replyRequestTool(ctx,nil,Reply{ID:id,Text:"=== README.md ===\ntext"});e!=nil||r.State!="reply_written"{t.Fatal(r,e)}
  if _,e:=os.Stat(actionPath);!os.IsNotExist(e){t.Fatal("unexpected action file")}
 }
+
+func TestGoalRepairReceiptAndIdempotence(t *testing.T){
+ t.Chdir(t.TempDir());ctx:=context.Background()
+ id:="dddddddd-dddd-dddd-dddd-dddddddddddd"
+ parent:="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa"
+ for _,bad:=range []string{parent+"|3|0|2",parent+"|1|2|2",parent+"|1|0|17",parent+"|1|-1|2",parent+"|1|01|2","other|1|0|2",parent+"|1|0|2|private text"}{
+  if validRepairReceipt(bad){t.Fatal("invalid receipt accepted")}
+ }
+ q:=testRequest(t,id,parent+"|1|0|2");q.Kind="goal_repair"
+ b,_:=json.Marshal(q);if e:=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,r,e:=readRequestTool(ctx,nil,struct{}{});e!=nil||r.Kind!="goal_repair"||r.ID!=id{t.Fatal(r,e)}
+ if _,_,e:=proposeActionTool(ctx,nil,ActionArgs{ID:id,Action:"battery"});e==nil{t.Fatal("repair allowed device action")}
+ reply:=Reply{ID:id,Text:"=== main.js ===\nfunction solve(){return 1;}"}
+ if _,r,e:=replyRequestTool(ctx,nil,reply);e!=nil||r.State!="reply_written"{t.Fatal(r,e)}
+ if _,r,e:=replyRequestTool(ctx,nil,reply);e!=nil||r.State!="already_answered_exact"{t.Fatal(r,e)}
+ if _,r,e:=replyRequestTool(ctx,nil,Reply{ID:id,Text:"changed"});e!=nil||r.State!="already_answered"{t.Fatal(r,e)}
+ var saved Reply;if e:=readLimited(replyPath,&saved);e!=nil||saved!=reply{t.Fatal("original reply changed")}
+}

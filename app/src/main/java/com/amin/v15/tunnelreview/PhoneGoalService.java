@@ -256,8 +256,8 @@ public final class PhoneGoalService extends Service {
     if(reply!=null){
      if(!id.equals(reply.optString("id"))||!permitted()||!unlocked())return null;
      String raw=reply.optString("text");
-     if(!raw.startsWith("=== main.js ===\n")||raw.indexOf("\n=== ",16)>=0)return null;
-     var revision=GoalProject.revisedJs(spec,UUID.randomUUID().toString(),raw.substring(16));
+     if("BLOCKED".equals(raw.trim()))return null;
+     var revision=GoalProject.repairedFromReply(spec,UUID.randomUUID().toString(),raw);
      synchronized(lock){
       if(!permitted()||!unlocked()||!id.equals(planningRequest))return null;
       var current=pendingProject(this);
