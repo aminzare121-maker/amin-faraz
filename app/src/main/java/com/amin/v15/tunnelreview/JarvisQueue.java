@@ -78,6 +78,13 @@ final class JarvisQueue {
  static synchronized String publishSecretaryReview(File dir)throws Exception{
   return publishKind(dir,"متن فرضی تماس‌گیرنده: برای هماهنگی مراجعه تماس گرفتم. لطفاً بگویید چه اطلاعاتی لازم است.","secretary_review",60000L);
  }
+ /** A new challenge scoped to one owner-approved conversation, not a local-only test. */
+ static synchronized String publishConnectionProbe(File dir,String nonce,String path)throws Exception{
+  if(!nonce.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")||!GoalRecovery.conversation(path))throw new IOException("invalid connection challenge");
+  JSONObject current=current(dir);
+  if(current!=null&&reply(dir,current)==null)throw new IOException("pending request");
+  return publishKind(dir,nonce,"connection_probe",180000L,path);
+ }
  static synchronized String publishLocalSelfTest(File dir,String nonce)throws Exception{
   if(!nonce.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw new IOException("invalid nonce");
   return publishKind(dir,nonce,"local_self_test",60000L);

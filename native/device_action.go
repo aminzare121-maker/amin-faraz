@@ -24,7 +24,7 @@ type DeviceActionResult struct{
  State string `json:"state"`
  Text string `json:"text,omitempty"`
 }
-func actionKindAllowed(kind,action string)bool{return kind=="task"||(kind=="local_self_test"&&action=="battery")}
+func actionKindAllowed(kind,action string)bool{return kind=="task"||((kind=="local_self_test"||kind=="connection_probe")&&action=="battery")}
 func allowedAction(a string)bool{return a=="status"||a=="battery"||a=="storage"||a=="connection"||a=="open_wifi_settings"||a=="open_jarvis_settings"||a=="diagnose"||a=="open_chatgpt"||a=="open_github"||a=="store_chatgpt"||a=="store_github"}
 func actionResult(v DeviceActionResult)(*mcp.CallToolResult,DeviceActionResult,error){
  b,e:=json.Marshal(v);if e!=nil{return nil,DeviceActionResult{},e}
@@ -65,7 +65,7 @@ func proposeActionTool(ctx context.Context,_ *mcp.CallToolRequest,a ActionArgs)(
 func readActionTool(ctx context.Context,_ *mcp.CallToolRequest,a struct{ID string `json:"id"`})(*mcp.CallToolResult,DeviceActionResult,error){
  queueMu.Lock();defer queueMu.Unlock()
  q,e:=loadRequest(time.Now().UnixMilli())
- if ctx.Err()!=nil||e!=nil||q.ID!=a.ID||(q.Kind!="task"&&q.Kind!="local_self_test"){return nil,DeviceActionResult{},errors.New("task not current")}
+ if ctx.Err()!=nil||e!=nil||q.ID!=a.ID||(q.Kind!="task"&&q.Kind!="local_self_test"&&q.Kind!="connection_probe"){return nil,DeviceActionResult{},errors.New("task not current")}
  var p ActionProposal
  if readLimited(actionPath,&p)!=nil||p.ID!=q.ID||!allowedAction(p.Action)||!actionKindAllowed(q.Kind,p.Action){return actionResult(DeviceActionResult{ID:q.ID,State:"not_proposed"})}
  var r DeviceActionResult

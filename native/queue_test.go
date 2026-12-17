@@ -46,3 +46,19 @@ func TestSecretaryReviewCannotUseDeviceActions(t *testing.T){
  q.BootExpires=q.BootIssued+120000;b,_=json.Marshal(q);if e=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
  _,s,e=readRequestTool(ctx,nil,struct{}{});if e!=nil||s.State!="empty_or_expired"{t.Fatal("excessive review lifetime accepted",s,e)}
 }
+
+func TestChatBoundConnectionProof(t *testing.T){
+ t.Chdir(t.TempDir());ctx:=context.Background()
+ q:=testRequest(t,"12121212-1212-1212-1212-121212121212","34343434-3434-3434-3434-343434343434");q.Kind="connection_probe";q.Conversation="/c/fixture-one"
+ b,_:=json.Marshal(q);if e:=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,r,e:=readRequestTool(ctx,nil,struct{}{});e!=nil||r.Kind!=q.Kind||r.Conversation!=q.Conversation{t.Fatal(r,e)}
+ if _,_,e:=proposeActionTool(ctx,nil,ActionArgs{ID:q.ID,Action:"storage"});e==nil{t.Fatal("probe may only read battery")}
+ reply:=Reply{ID:q.ID,Text:q.Text,Conversation:q.Conversation}
+ if _,_,e:=replyRequestTool(ctx,nil,reply);e==nil{t.Fatal("false proof without device receipt")}
+ if _,_,e:=proposeActionTool(ctx,nil,ActionArgs{ID:q.ID,Action:"battery"});e!=nil{t.Fatal(e)}
+ a:=DeviceActionResult{ID:q.ID,Action:"battery",State:"completed",Text:"شارژ باتری: 75٪"}
+ b,_=json.Marshal(a);if e:=os.WriteFile(actionResultPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,_,e:=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:"wrong",Conversation:q.Conversation});e==nil{t.Fatal("wrong nonce")}
+ if _,_,e:=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:q.Text,Conversation:"/c/other"});e==nil{t.Fatal("wrong conversation")}
+ if _,r,e:=replyRequestTool(ctx,nil,reply);e!=nil||r.State!="reply_written"{t.Fatal(r,e)}
+}

@@ -137,13 +137,20 @@
  async function startSession(kind){
   if(!visible()){status.textContent="ابتدا گفتگوی مشخص ChatGPT را باز کنید.";return;}
   if(auto()){status.textContent="نشست همین گفتگو از قبل فعال است.";return;}
-  const disclosure=kind==="goal_project"?"نشست GOAL پروژه محلی: فقط متن هدف غیرحساس تأییدشده و شناسه و تعداد آزمون‌های ناموفق برای اصلاح آن به همین گفتگو ارسال می‌شوند. پاسخ فقط به‌صورت طرح فایل‌های جدید به گوشی برمی‌گردد؛ هیچ فرمان گوشی، فایل، عکس، فیلم یا داده بانکی ارسال نمی‌شود.":kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه ابزارهای فقط‌خواندنی و عیب‌یابی چندمرحله‌ای، و باز کردن صفحات رسمی تنظیمات، برنامه یا فروشگاه (فقط با تأیید جداگانه مالک) در همین گفتگو مبادله شوند؟ هیچ تنظیمی خودکار تغییر نمی‌کند.";
+  const disclosure=kind==="goal_project"?"نشست GOAL پروژه محلی: فقط متن هدف غیرحساس تأییدشده و شناسه و تعداد آزمون‌های ناموفق برای اصلاح آن به همین گفتگو ارسال می‌شوند. پاسخ فقط به‌صورت طرح فایل‌های جدید به گوشی برمی‌گردد؛ هیچ فرمان گوشی، فایل، عکس، فیلم یا داده بانکی ارسال نمی‌شود.":kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"آزمون اولیه خواندن شارژ باتری و بازگشت یک شناسه تصادفی به همین گفتگو انجام شود؟ سپس تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه ابزارهای فقط‌خواندنی و عیب‌یابی چندمرحله‌ای، و باز کردن صفحات رسمی تنظیمات، برنامه یا فروشگاه (فقط با تأیید جداگانه مالک) در همین گفتگو مبادله شوند؟ هیچ تنظیمی خودکار تغییر نمی‌کند.";
   if(!confirm(disclosure))return;
   if(busy)return;
   const before=path();busy=true;
   try{
    const r=await browser.runtime.sendMessage({op:"bind_session",kind});
-   if(!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)){status.textContent="ابتدا اتصال محلی را برقرار کنید.";return;}
+   if(!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)){
+    if(r?.reason==="local_not_ready"&&path()===before&&visible()){
+     status.textContent="در حال باز کردن راه‌انداز اتصال محلی گوشی؛ مجوز مالک لازم است.";
+     const opened=await browser.runtime.sendMessage({op:"open_native_connection"});
+     if(!opened?.ok)status.textContent="راه‌انداز محلی در دسترس نیست؛ از امکانات گوشی وارد شوید.";
+    }else status.textContent="اتصال این گفتگو تأیید نشد؛ وضعیت نشست را بررسی کنید.";
+    return;
+   }
    if(path()!==before||!visible()){browser.runtime.sendMessage({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
    const remaining=Math.min(r.until-Date.now(),kind==="secretary_review"?600000:86400000);
    if(remaining<=0){browser.runtime.sendMessage({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
@@ -169,7 +176,7 @@
   try{
    const q=await send({op:"read"});
    if(path()!==before||!visible()||automatic&&(session!==grant||!auto())||!q?.ok||!JarvisProtocol.validId(q.id)||!Number.isSafeInteger(q.expires)||q.expires<=Date.now()){if(!automatic)status.textContent="درخواست یا اتصال موجود نیست.";return;}
-   if((q.kind==="goal_repair"?"goal_project":q.kind??"task")!==(session?.kind??"task")||["secretary_review","goal_project","goal_repair"].includes(q.kind)&&(!automatic||!auto()))return;
+   if((q.kind==="connection_probe"?"task":q.kind==="goal_repair"?"goal_project":q.kind??"task")!==(session?.kind??"task")||["secretary_review","goal_project","goal_repair","connection_probe"].includes(q.kind)&&(!automatic||!auto()))return;
    if(automatic&&attempted.has(q.id)&&!q.claimed)return;
    const text=JarvisProtocol.prompt(q),baseline=latest();
    if(["goal_project","goal_repair"].includes(q.kind)){
@@ -253,7 +260,7 @@
    const r=await send(frame);
    if(current!==old||!valid(old))return;
    if(!r?.ok){if(frame.op==="reply"&&["goal_project","goal_repair"].includes(old.kind)){old.replyAttempted=false;old.retryAt=Date.now()+5000;status.textContent="در انتظار بازیابی اتصال برای تحویل همان پاسخ.";}else status.textContent="فرمان یا پاسخ تأیید نشد؛ تکرار خودکار انجام نمی‌شود.";return;}
-   if(frame.op==="reply"){current=null;status.textContent="پاسخ همان درخواست به گوشی تحویل شد.";return;}
+   if(frame.op==="reply"){current=null;status.textContent=r.connectionVerified?"آزمون واقعی اتصال: پاسخ و رسید باتری به گوشی تحویل شد.":"پاسخ همان درخواست به گوشی تحویل شد.";if(r.connectionVerified)showControls();return;}
    if(r.state==="awaiting_owner"){status.textContent="در انتظار تأیید/نتیجه همین فرمان؛ برای فرمان تنظیمات به دستیار جارویس برگردید.";return;}
    old.waitingAction=null;
    old.pendingResult=JSON.stringify({jarvis_result:{id:old.id,action:r.action,state:r.state,text:r.text}});

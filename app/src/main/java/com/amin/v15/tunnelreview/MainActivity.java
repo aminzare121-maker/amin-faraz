@@ -661,11 +661,16 @@ public final class MainActivity extends Activity {
  @Override protected void onStop(){foreground=false;resumed=false;if(!filePickerPending&&pendingDigest==null)cancelLocalRead();cancelOwnerAuth();super.onStop();}
  @Override protected void onDestroy(){closeReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();JarvisQueue.clear(getFilesDir());cancelOwnerAuth();destroyRecognizer();if(receiverRegistered){unregisterReceiver(screenLock);receiverRegistered=false;}super.onDestroy();}
  @Override protected void onResume(){super.onResume();resumed=true;PhoneGoalService.recoverLocal(this);updateSessionStatus();consumeDigest();SubscriptionNotice.check(this);updateSubscriptionStatus();h.post(refresh);}
+ @Override protected void onNewIntent(Intent incoming){super.onNewIntent(incoming);setIntent(incoming);}
  @Override protected void onPostResume(){
   super.onPostResume();
   // Prompt once on first use; skipping is not a readiness or account attestation.
   var prefs=getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE);
   if(simpleMode){
+   if(getIntent()!=null&&getIntent().getBooleanExtra("jarvis.internal.connect_requested",false)){
+    getIntent().removeExtra("jarvis.internal.connect_requested");
+    h.post(()->{if(foreground&&deviceUnlocked()&&!isFinishing())simpleConnection();});return;
+   }
    if(!getPackageName().endsWith(".emulatortest")&&!prefs.getBoolean("simple_offered_v22",false)&&!isFinishing()){
     prefs.edit().putBoolean("simple_offered_v22",true).apply();
     h.post(()->{if(foreground&&deviceUnlocked()&&!isFinishing())simpleConnection();});

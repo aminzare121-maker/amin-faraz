@@ -32,7 +32,7 @@ public final class BrowserActivity extends Activity {
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
  private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
- private static final String EXT_VERSION="0.1.5";
+ private static final String EXT_VERSION="0.1.6";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -480,7 +480,12 @@ public final class BrowserActivity extends Activity {
          if(!isUnified()||!unlocked()||!captureAllowedUrl(pageUrl)||!(requested.equals(exact)||("/".equals(requested)&&("https://chatgpt.com/".equals(pageUrl)||"https://chatgpt.com".equals(pageUrl)))))return;
          boolean ready=((JSONObject)msg).optBoolean("entry",false);if(pageUiReady!=ready){pageUiReady=ready;refreshShellChrome();}return;
         }
-        if("open_native_tools".equals(s)){
+        if("open_native_connection".equals(s)){
+          String requested=((JSONObject)msg).optString("path");
+          if(isUnified()&&unlocked()&&captureAllowedUrl(pageUrl)&&requested.equals(conversationPath(pageUrl)))startActivity(new Intent().setClassName(BrowserActivity.this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra("jarvis.internal.connect_requested",true));
+          return;
+         }
+         if("open_native_tools".equals(s)){
          String requested=((JSONObject)msg).optString("path");
          String exact=conversationPath(pageUrl);
          if(!isUnified()||!unlocked()||!captureAllowedUrl(pageUrl)||!(requested.equals(exact)||("/".equals(requested)&&("https://chatgpt.com/".equals(pageUrl)||"https://chatgpt.com".equals(pageUrl)))))return;
@@ -491,7 +496,12 @@ public final class BrowserActivity extends Activity {
         else if(("self_test_pass".equals(s)||"self_test_fail".equals(s))&&!selfTestId.isEmpty()&&selfTestId.equals(((JSONObject)msg).optString("request"))){if(selfTestStatus!=null)selfTestStatus.setText("self_test_pass".equals(s)?"آزمون داخلی: رفت‌وبرگشت پل و باتری انجام شد؛ برای رسید به دستیار برگردید.":"آزمون داخلی ناموفق؛ اتصال یا نتیجه باتری تأیید نشد.");selfTestId="";}
         else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);offerConversation=false;status.setText("برای فعال‌سازی JARVIS AMIN، اجازه همین گفتگو را تأیید کنید.");setControlsVisible(false);}
         else if("select_chat".equals(s)){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("اتصال گفتگو تأیید نشد؛ یک گفتگوی مشخص را باز کنید.");}
-        else if("goal_session_bound".equals(s)&&isUnified()&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
+        else if("task_session_bound".equals(s)&&isUnified()&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
+          String path=((JSONObject)msg).optString("path");
+          if(path.equals(conversationPath(pageUrl))){sendBroadcast(new Intent("com.amin.jarvis.TASK_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));status.setText("در انتظار آزمون واقعی باتری در همین گفتگو.");}
+         }
+         else if("connection_probe_pass".equals(s)&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()&&((JSONObject)msg).optString("path").equals(conversationPath(pageUrl))){status.setText("آزمون ارتباط واقعی: پاسخ و رسید باتری ثبت شد.");}
+         else if("goal_session_bound".equals(s)&&isUnified()&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
          String path=((JSONObject)msg).optString("path");
          if(path.equals(conversationPath(pageUrl)))sendBroadcast(new Intent("com.amin.jarvis.GOAL_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));
         }

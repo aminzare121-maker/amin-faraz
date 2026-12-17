@@ -139,7 +139,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
  const path=validPath(sender.url);
  // Navigation to Jarvis' own local tools is not a device command or an authorization.
  // It is accepted only from the visible top-frame official conversation/home page.
- if(m?.op==="open_native_tools"||m?.op==="page_ui_ready"){
+ if(m?.op==="open_native_tools"||m?.op==="open_native_connection"||m?.op==="page_ui_ready"){
   if(sender.frameId!==0||!nativeVisible||!native)return {ok:false};
   let u;try{u=new URL(sender.url);}catch(e){return {ok:false};}
   if(u.origin!=="https://chatgpt.com"||(!path&&u.pathname!=="/")||u.search||u.hash)return {ok:false};
@@ -153,7 +153,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   bound=null;controlsRequest=null;notice("conversation_released");return {ok:true,bridgeRetained:true};
  }
  if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id&&path===bound.path){close();return {ok:true};}
- if(!ready||!nativeVisible)return {ok:false};
+ if(!ready||!nativeVisible)return {ok:false,reason:"local_not_ready"};
  if(performance.now()>=pairDeadline||bound&&(bound.until<=Date.now()||performance.now()>=bound.deadline)){close();return {ok:false};}
  if(m?.op==="poll_controls"){
   const c=controlsRequest;
@@ -184,6 +184,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   if(duration<=0){close();return {ok:false};}
   bound={id:crypto.randomUUID(),path,kind,until:Date.now()+duration,deadline:performance.now()+duration};
   if(kind==="goal_project")try{native.postMessage({state:"goal_session_bound",path});}catch(e){}
+  if(kind==="task")try{native.postMessage({state:"task_session_bound",path});}catch(e){}
   return {ok:true,sessionId:bound.id,until:bound.until};
  }
  if(bound&&(path!==bound.path||m?.sessionId!==bound.id))return {ok:false};
@@ -199,7 +200,9 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    const q=await call("read_request",{});
    if(ws!==connection||!ready||!nativeVisible||q.state!=="pending"||!/^[a-f0-9-]{36}$/.test(q.id)||typeof q.text!=="string"||!Number.isSafeInteger(q.expires_at_ms)||q.expires_at_ms<=Date.now())return {ok:false};
    const kind=q.kind??"task";
-   if(kind==="goal_repair"){
+   if(kind==="connection_probe"){
+    if(!bound||bound.kind!=="task"||bound.path!==path||q.conversation!==path||!/^[a-f0-9-]{36}$/.test(q.text)||q.expires_at_ms>Date.now()+180000)return {ok:false};
+   }else if(kind==="goal_repair"){
     const m=/^([a-f0-9-]{36})\|([1-9][0-9]*)\|([0-9]{1,2})\|([0-9]{1,2})$/.exec(q.text);
     if(!m||bound?.kind!=="goal_project"||(q.conversation?typeof q.conversation!=="string"||q.conversation!==path:bound.lastGoal!==m[1])||Number(m[4])<1||Number(m[4])>16||Number(m[3])>=Number(m[4]))return {ok:false};
    }else if(kind!==(bound?.kind??"task")||!["task","secretary_review","goal_project"].includes(kind)||kind==="goal_project"&&!bound)return {ok:false};
@@ -210,9 +213,9 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    else if(["goal_project","goal_repair"].includes(kind))task.expires=q.expires_at_ms;
    return {ok:true,id:q.id,text:q.text,kind,expires:q.expires_at_ms,claimed:task.claimed===true};
   }
-  if(m?.op==="device_action"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.expires>Date.now()){
+  if(m?.op==="device_action"&&task&&["task","connection_probe"].includes(task.kind)&&task.path===path&&task.id===m.id&&task.expires>Date.now()){
    const allowed=["status","battery","storage","connection","open_wifi_settings","open_jarvis_settings","diagnose","open_chatgpt","open_github","store_chatgpt","store_github"];
-   if(!allowed.includes(m.action)||task.action&&task.action!==m.action)return {ok:false};
+   if(!allowed.includes(m.action)||task.kind==="connection_probe"&&m.action!=="battery"||task.action&&task.action!==m.action)return {ok:false};
    const current=task;
    const proposal=await call("propose_device_action",{id:current.id,action:m.action});
    if(ws!==connection||task!==current||proposal.id!==current.id||proposal.action!==m.action||!["awaiting_owner","already_proposed"].includes(proposal.state))return {ok:false};
@@ -220,16 +223,17 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    if(!nativeVisible)return {ok:false};
    return await readActionResult(current,connection);
   }
-  if(m?.op==="device_action_result"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.action===m.action&&task.expires>Date.now()){
+  if(m?.op==="device_action_result"&&task&&["task","connection_probe"].includes(task.kind)&&task.path===path&&task.id===m.id&&task.action===m.action&&task.expires>Date.now()){
    return await readActionResult(task,connection);
   }
   if(m?.op==="reply"&&task&&task.path===path&&task.id===m.id&&task.expires>Date.now()&&typeof m.text==="string"&&m.text.trim()&&new TextEncoder().encode(m.text).length<=4096){
    const current=task,args={id:current.id,text:m.text};
-   if(["goal_project","goal_repair"].includes(current.kind))args.conversation=path;
+   if(["goal_project","goal_repair","connection_probe"].includes(current.kind))args.conversation=path;
    const r=await call("reply_request",args);
    if(ws!==connection||!nativeVisible||task!==current||!(r.state==="reply_written"||["goal_project","goal_repair"].includes(current.kind)&&r.state==="already_answered_exact")||r.id!==current.id)return {ok:false};
    if(current.kind==="goal_project"&&bound?.kind==="goal_project")bound.lastGoal=current.id;
-   task=null;return {ok:true};
+   if(current.kind==="connection_probe")try{native.postMessage({state:"connection_probe_pass",path,id:current.id});}catch(e){}
+   task=null;return {ok:true,connectionVerified:current.kind==="connection_probe"};
   }
   return {ok:false};
  }catch(e){return {ok:false};}

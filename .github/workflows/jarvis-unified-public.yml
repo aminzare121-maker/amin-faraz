@@ -189,6 +189,7 @@ jobs:
           grep -F UNIFIED_ANDROID_DOWNLOAD_STREAM=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_NONCE_RECEIPT=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_CHAT_BOUND_PROBE_QUEUE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_REVOKE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_SERVICE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_PROJECT=PASS unified-runtime.txt

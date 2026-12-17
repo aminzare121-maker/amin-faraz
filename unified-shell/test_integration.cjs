@@ -66,7 +66,7 @@ const goalQueue=read("app/src/main/java/com/amin/v15/tunnelreview/JarvisQueue.ja
 const goalNative=read("native/device_action.go");
 assert.match(goalService,/GoalProject\.parse\(id,reply\.optString\("text"\),testJs\)/);
 assert.match(goalQueue,/publishKind\(dir,message,"goal_project",300000L\)/);
-assert.match(goalNative,/return kind=="task"\|\|\(kind=="local_self_test"&&action=="battery"\)/);
+assert.ok(goalNative.includes('return kind=="task"||((kind=="local_self_test"||kind=="connection_probe")&&action=="battery")'));
 assert.doesNotMatch(goalService,/MAX_MS|elapsedRealtime\(\)<deadline/);
 console.log("GOAL_PLANNER_REPLY_ONLY_SOURCE_CONTRACT=PASS");
 
@@ -127,7 +127,7 @@ console.log("JARVIS_SINGLE_PLUGIN_ENTRY_AND_LOCAL_MENU_SCOPE=PASS (source assert
 
 const currentExtension=JSON.parse(read("gecko-shell/app/src/main/assets/jarvis/manifest.json"));
 const previousExtension=JSON.parse(read("unified-shell/fixtures/previous-extension/jarvis-old/manifest.json"));
-assert.equal(currentExtension.version,"0.1.5");assert.equal(previousExtension.version,"0.1.2");
+assert.equal(currentExtension.version,"0.1.6");assert.equal(previousExtension.version,"0.1.2");
 assert.equal(currentExtension.browser_specific_settings.gecko.id,previousExtension.browser_specific_settings.gecko.id);
 assert.ok(browser.includes('!EXT_VERSION.equals(ext.metaData.version)'));
 assert.ok(browser.includes('boolean fallback=false;'));
@@ -167,3 +167,8 @@ assert.ok(brandedContent.includes("uiTimer=setInterval(refreshUi,800)"));
 assert.ok(pluginBackground.includes("nativeAttempts=0;nativeVisible"));
 assert.ok(browser.includes("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+"));
 console.log("JARVIS_BOOT_ORDER_NO_STRIP_UI_RECOVERY_SOURCE=PASS (owner phone proof pending)");
+
+assert.ok(brandedContent.includes('op:"open_native_connection"'));
+assert.ok(browser.includes('"com.amin.jarvis.TASK_SESSION_BOUND"'));
+assert.ok(pluginBackground.includes('current.kind==="connection_probe"'));
+console.log("JARVIS_CHAT_BOUND_CONNECTION_PROBE_SOURCE=PASS (live phone pending)");
