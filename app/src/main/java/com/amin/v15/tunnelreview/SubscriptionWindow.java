@@ -9,7 +9,7 @@ import java.util.UUID;
  * Server verification and device/account binding are still required for production enforcement.
  */
 final class SubscriptionWindow {
- static final long DAY_MS=86400000L, TERM_MS=365L*DAY_MS;
+ static final long DAY_MS=86400000L, TERM_MS=30L*DAY_MS, LEGACY_TERM_MS=365L*DAY_MS;
  final UUID id;
  final long starts, expires;
  private SubscriptionWindow(UUID id,long starts,long expires){
@@ -25,11 +25,12 @@ final class SubscriptionWindow {
    check.initVerify(key);check.update(body);
    if(!check.verify(sig))throw new GeneralSecurityException("signature");
    String[] fields=new String(body,StandardCharsets.UTF_8).split("\\|",-1);
-   if(fields.length!=4||!fields[0].equals("jarvis-sub-v1"))throw new GeneralSecurityException("format");
+   if(fields.length!=4||(!fields[0].equals("jarvis-sub-v1")&&!fields[0].equals("jarvis-sub-v2")))throw new GeneralSecurityException("format");
+   long term=fields[0].equals("jarvis-sub-v1")?LEGACY_TERM_MS:TERM_MS;
    UUID id=UUID.fromString(fields[1]);
    if(!id.toString().equals(fields[1]))throw new GeneralSecurityException("id");
    long starts=Long.parseLong(fields[2]), expires=Long.parseLong(fields[3]);
-   if(starts<0||expires<=starts||(expires-starts)%TERM_MS!=0)throw new GeneralSecurityException("duration");
+   if(starts<0||expires<=starts||(expires-starts)%term!=0)throw new GeneralSecurityException("duration");
    return new SubscriptionWindow(id,starts,expires);
   }catch(IllegalArgumentException ex){throw new GeneralSecurityException("invalid token",ex);}
  }

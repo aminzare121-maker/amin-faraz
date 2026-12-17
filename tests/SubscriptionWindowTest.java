@@ -18,17 +18,20 @@ public final class SubscriptionWindowTest {
  public static void main(String[] args)throws Exception{
   KeyPairGenerator gen=KeyPairGenerator.getInstance("RSA");gen.initialize(2048);KeyPair k=gen.generateKeyPair();
   long start=1797379200000L,end=start+SubscriptionWindow.TERM_MS;
-  String prefix="jarvis-sub-v1|12345678-1234-1234-1234-123456789abc|"+start+"|";
+  String prefix="jarvis-sub-v2|12345678-1234-1234-1234-123456789abc|"+start+"|";
   String t=sign(prefix+end,k.getPrivate());
   SubscriptionWindow w=SubscriptionWindow.verify(t,k.getPublic());
-  check(w.daysLeft(start)==365);check(w.daysLeft(start+SubscriptionWindow.DAY_MS)==364);
+  check(w.daysLeft(start)==30);check(w.daysLeft(start+SubscriptionWindow.DAY_MS)==29);
   check(!w.active(start-1));check(w.active(start));check(w.daysLeft(end-1)==1);
   check(!w.expired(end-1));check(w.expired(end));check(!w.active(end));check(w.daysLeft(end)==0);
   reject(t,null);reject(t,gen.generateKeyPair().getPublic());
   reject(t.substring(0,t.indexOf('.'))+".AAAA",k.getPublic());
   reject(sign(prefix+(end+1),k.getPrivate()),k.getPublic());
   reject(sign(prefix+start,k.getPrivate()),k.getPublic());
-  check(SubscriptionWindow.verify(sign(prefix+(end+SubscriptionWindow.TERM_MS),k.getPrivate()),k.getPublic()).daysLeft(start)==730);
+  check(SubscriptionWindow.verify(sign(prefix+(end+SubscriptionWindow.TERM_MS),k.getPrivate()),k.getPublic()).daysLeft(start)==60);
+  String legacy=prefix.replace("jarvis-sub-v2","jarvis-sub-v1");
+  check(SubscriptionWindow.verify(sign(legacy+(start+SubscriptionWindow.LEGACY_TERM_MS),k.getPrivate()),k.getPublic()).daysLeft(start)==365);
+  reject(sign(prefix+(start+SubscriptionWindow.LEGACY_TERM_MS),k.getPrivate()),k.getPublic());
   System.out.println("SUBSCRIPTION_WINDOW_TESTS="+n+"; ephemeral test key only, no real entitlement or physical notification tested");
  }
 }

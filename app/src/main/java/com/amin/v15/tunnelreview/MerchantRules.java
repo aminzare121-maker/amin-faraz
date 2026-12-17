@@ -1,8 +1,29 @@
 package com.amin.v15.tunnelreview;
 import java.text.Normalizer;
 final class MerchantRules {
- static final int PRICE_USD=7;
- static final long TERM_MS=365L*86400000L, QUOTE_MS=86400000L;
+ static final int PRICE_USD=4, TERM_DAYS=30;
+ static final long TERM_MS=TERM_DAYS*86400000L, QUOTE_MS=86400000L, MAX_RATE_AGE_MS=120000L;
+ static final String RATE_SOURCE="abantether_ask";
+ // price_buy is what the exchange charges a buyer (the exchange's sell/ask).
+ record RateQuote(long askMinor,long bidMinor,long observedAt){
+  RateQuote{
+   if(askMinor<100||askMinor>100000000000L||bidMinor<100||bidMinor>askMinor||observedAt<=0)throw new IllegalArgumentException("rate");
+  }
+  boolean fresh(long now){return now>=observedAt&&now-observedAt<=MAX_RATE_AGE_MS;}
+  long amount(){return (Math.multiplyExact(askMinor,PRICE_USD)+99L)/100L;}
+  String toman(){return java.math.BigDecimal.valueOf(askMinor,2).stripTrailingZeros().toPlainString();}
+ }
+ static long rateMinor(String rate){
+  String s=digits(rate).trim();
+  if(!s.matches("[0-9]{1,10}(\\.[0-9]{1,12})?"))throw new IllegalArgumentException("rate");
+  try{
+   long value=new java.math.BigDecimal(s).movePointRight(2).longValueExact();
+   if(value<100||value>100000000000L)throw new IllegalArgumentException("rate");
+   return value;
+  }catch(ArithmeticException e){throw new IllegalArgumentException("invalid rate precision",e);}
+ }
+ static RateQuote observed(String ask,String bid,long observedAt){return new RateQuote(rateMinor(ask),rateMinor(bid),observedAt);}
+
  static String digits(String s){
   if(s==null)return "";
   StringBuilder b=new StringBuilder();
@@ -20,11 +41,7 @@ final class MerchantRules {
   return p;
  }
  static long amount(String rate){
-  String s=digits(rate).trim();
-  if(!s.matches("[0-9]{1,10}"))throw new IllegalArgumentException("rate");
-  long r=Long.parseLong(s);
-  if(r<1||r>1000000000L)throw new IllegalArgumentException("rate");
-  return PRICE_USD*r;
+  return (Math.multiplyExact(rateMinor(rate),PRICE_USD)+99L)/100L;
  }
  static boolean compatible(int sdk,String abi,boolean chatgpt){
   return sdk>=31&&"arm64-v8a".equals(abi)&&chatgpt;

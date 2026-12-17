@@ -20,6 +20,7 @@ public final class MerchantActivity extends Activity {
  }
  private final Handler h=new Handler(Looper.getMainLooper());
  private boolean active,authorized,registered;private long expires;
+ private volatile boolean loadingRate;private Thread rateWorker;
  private MerchantLedger ledger;private LinearLayout root,entries;private TextView status;
  private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))revoke();}};
  private void revoke(){authorized=false;active=false;finish();}
@@ -36,7 +37,7 @@ public final class MerchantActivity extends Activity {
   ledger=new MerchantLedger(this);
   ScrollView sc=new ScrollView(this);root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
   int pad=(int)(16*getResources().getDisplayMetrics().density);root.setPadding(pad,pad,pad,pad);sc.addView(root);setContentView(sc);
-  label(root,"دفتر مشترک مشتریان جارویس — آزمایشی\nثبت محلی درخواست‌های واقعی با تأیید مالک؛ بله و روبیکا در یک دفتر. قیمت ۷ دلار، مدت ۳۶۵ روز. مبلغ آزمایشی از نرخ دستی، نه نرخ زنده. خرید و پرداخت واقعی غیرفعال است.");
+  label(root,"دفتر مشترک مشتریان جارویس — آزمایشی\nثبت محلی درخواست‌های واقعی با تأیید مالک؛ بله و روبیکا در یک دفتر. قیمت ۴ دلار برای ۳۰ روز. مبلغ تومان از نرخ فروش تتر آبان‌تتر به خریدار در زمان استعلام؛ بدون نرخ دستی یا حدسی. خرید و پرداخت واقعی غیرفعال است.");
   status=label(root,"");
   button(root,"ثبت مشتری متقاضی",this::register);
   entries=new LinearLayout(this);entries.setOrientation(1);root.addView(entries);
@@ -75,19 +76,38 @@ public final class MerchantActivity extends Activity {
   }catch(Exception e){status.setText("خواندن دفتر ناموفق بود.");}
  }
  private void quote(String id){
-  LinearLayout l=form();EditText model=field(l,"مدل گوشی",InputType.TYPE_CLASS_TEXT),sdk=field(l,"API اندروید (مثلاً ۳۳)",InputType.TYPE_CLASS_NUMBER),rate=field(l,"نرخ دستی دلار به تومان",InputType.TYPE_CLASS_NUMBER);
+  if(loadingRate){status.setText("استعلام قبلی هنوز پایان نیافته است.");return;}
+  LinearLayout l=form();EditText model=field(l,"مدل گوشی",InputType.TYPE_CLASS_TEXT),sdk=field(l,"API اندروید (مثلاً ۳۳)",InputType.TYPE_CLASS_NUMBER);
   CheckBox arm=check(l,"معماری ARM64 تأیید شده"),chat=check(l,"ChatGPT نصب و قابل استفاده است");
-  new AlertDialog.Builder(this).setTitle("پیش‌فاکتور آزمایشی — بدون دریافت وجه").setView(l).setNegativeButton("لغو",null).setPositiveButton("ثبت",(d,w)->safe(()->{
-   ledger.quote(id,model.getText().toString(),Integer.parseInt(MerchantRules.digits(sdk.getText().toString())),arm.isChecked()?"arm64-v8a":"unknown",chat.isChecked(),rate.getText().toString());
-   status.setText("پیش‌فاکتور آزمایشی ثبت شد؛ پرداخت و صدور مجوز واقعی فعال نیست.");
-  })).show();
+  label(l,"تعرفه: ۴ دلار / ۳۰ روز. نرخ فروش یک تتر آبان‌تتر به خریدار × ۴. هیچ داده مشتری برای استعلام ارسال نمی‌شود.");
+  new AlertDialog.Builder(this).setTitle("استعلام نرخ و پیش‌فاکتور — بدون دریافت وجه").setView(l).setNegativeButton("لغو",null).setPositiveButton("استعلام و محاسبه",(d,w)->{
+   if(!allowed()||loadingRate)return;
+   final String device=model.getText().toString();final int api;
+   try{api=Integer.parseInt(MerchantRules.digits(sdk.getText().toString()));}catch(RuntimeException e){status.setText("نسخه اندروید معتبر نیست.");return;}
+   final String abi=arm.isChecked()?"arm64-v8a":"unknown";final boolean hasChat=chat.isChecked();
+   if(device.trim().isEmpty()||device.length()>128||!MerchantRules.compatible(api,abi,hasChat)){status.setText("مشخصات یا سازگاری گوشی تأیید نشده.");return;}
+   loadingRate=true;status.setText("در حال دریافت نرخ عمومی آبان‌تتر...");
+   rateWorker=new Thread(()->{
+    try{
+     final MerchantRules.RateQuote rate=AbanRateSource.fetch();
+     h.post(()->{loadingRate=false;if(!allowed())return;
+      if(!rate.fresh(System.currentTimeMillis())){status.setText("نرخ منقضی شده؛ دوباره استعلام کنید.");return;}
+      String amount=java.text.NumberFormat.getIntegerInstance(java.util.Locale.forLanguageTag("fa-IR")).format(rate.amount());
+      new AlertDialog.Builder(this).setTitle("پیش‌فاکتور ماهانه جارویس").setMessage("نرخ فروش صرافی به خریدار: "+rate.toman()+" تومان برای هر تتر\n۴ × نرخ = "+amount+" تومان\nزمان دریافت نرخ: "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(rate.observedAt()))+"\nمدت: ۳۰ روز؛ اعتبار پیش‌فاکتور پس از ثبت: ۲۴ ساعت. بدون دریافت وجه.").setNegativeButton("لغو",null).setPositiveButton("ثبت مبلغ",(x,y)->safe(()->{
+       ledger.quote(id,device,api,abi,hasChat,rate);status.setText("پیش‌فاکتور "+amount+" تومان ثبت شد؛ پرداخت واقعی فعال نیست.");
+      })).show();
+     });
+    }catch(Exception e){h.post(()->{loadingRate=false;if(allowed())status.setText("نرخ معتبر آبان‌تتر دریافت نشد؛ پیش‌فاکتور صادر نشد. دوباره استعلام کنید.");});}
+   },"jarvis-aban-rate");rateWorker.start();
+  }).show();
  }
  private void showQuotes(String id){
   LinearLayout l=form();
   try(Cursor c=ledger.quotes(id)){
    while(c.moveToNext()){
     String q=c.getString(0),state=c.getString(4);boolean expired=c.getLong(3)<=System.currentTimeMillis();
-    label(l,c.getString(1)+" | "+c.getLong(2)+" تومان\\n"+state+(expired?" | منقضی":""));
+    String source=c.getString(7).equals(MerchantRules.RATE_SOURCE)?"نرخ فروش آبان‌تتر":"نرخ دستی قدیمی";
+    label(l,c.getString(1)+" | "+c.getLong(2)+" تومان\n"+c.getInt(5)+" دلار / "+c.getInt(6)+" روز | "+source+" | "+java.math.BigDecimal.valueOf(c.getLong(8),2).stripTrailingZeros().toPlainString()+" تومان\n"+state+(expired?" | منقضی":""));
     if(state.equals("review_quote")&&!expired)button(l,"ثبت شناسه ادعای رسید (نه تأیید واریز)",()->{
      LinearLayout f=form();EditText ref=field(f,"شناسه آزمایشی رسید",InputType.TYPE_CLASS_TEXT);
      new AlertDialog.Builder(this).setTitle("رسید به معنای پرداخت نیست").setView(f).setNegativeButton("لغو",null).setPositiveButton("ثبت",(d,w)->safe(()->ledger.receipt(q,ref.getText().toString()))).show();
@@ -100,5 +120,5 @@ public final class MerchantActivity extends Activity {
  @Override protected void onResume(){super.onResume();active=authorized;if(active)refresh();}
  @Override protected void onPause(){active=false;super.onPause();}
  @Override protected void onStop(){revoke();super.onStop();}
- @Override protected void onDestroy(){authorized=false;active=false;if(registered)unregisterReceiver(locked);if(ledger!=null)ledger.close();super.onDestroy();}
+ @Override protected void onDestroy(){authorized=false;active=false;if(rateWorker!=null)rateWorker.interrupt();h.removeCallbacksAndMessages(null);if(registered)unregisterReceiver(locked);if(ledger!=null)ledger.close();super.onDestroy();}
 }

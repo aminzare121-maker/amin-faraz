@@ -61,7 +61,7 @@ public final class SubscriptionNotice extends BroadcastReceiver {
   PendingIntent click=PendingIntent.getActivity(c,366,open,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
   Notification n=new Notification.Builder(c,CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
    .setContentTitle("اعتبار اشتراک جارویس به پایان رسید")
-   .setContentText("برای ادامه استفاده، اشتراک ۳۶۵ روزه خود را تمدید کنید.")
+   .setContentText("برای تمدید، تعرفه جدید ۴ دلار برای ۳۰ روز است.")
    .setContentIntent(click).setAutoCancel(true).build();
   nm.notify(NOTICE_ID,n);prefs(c).edit().putString("last_notice",marker).apply();
  }

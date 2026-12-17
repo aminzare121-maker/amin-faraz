@@ -131,7 +131,7 @@ public final class MainActivity extends Activity {
   if(subscriptionStatus==null)return;
   SubscriptionWindow w=SubscriptionNotice.current(this);
   long now=System.currentTimeMillis();
-  if(w==null){subscriptionStatus.setText("اشتراک تجاری فعال نشده؛ نسخه آزمایشی، بدون مجوز پرداخت معتبر.");return;}
+  if(w==null){subscriptionStatus.setText("تعرفه جدید: ۴ دلار / ۳۰ روز، معادل تومان بر اساس فروش تتر آبان‌تتر. اشتراک تجاری و پرداخت واقعی هنوز فعال نیست.");return;}
   if(w.expired(now)){subscriptionStatus.setText("اعتبار اشتراک پایان یافته است — برای تمدید اقدام کنید.");return;}
   if(!w.active(now)){subscriptionStatus.setText("اعتبار اشتراک هنوز آغاز نشده است.");return;}
   subscriptionStatus.setText("روزهای باقی‌مانده اشتراک: "+w.daysLeft(now)+"\nتاریخ پایان: "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(w.expires)));
