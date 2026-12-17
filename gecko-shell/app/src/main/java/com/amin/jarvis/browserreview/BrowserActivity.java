@@ -29,7 +29,7 @@ public final class BrowserActivity extends Activity {
  private LinearLayout shellToolbar;
  private TextView shellOrigin,shellBrand,extensionReceipt;
  private Button shellMenu,shellTools;
- private boolean pageUiReady=false,initialPageLoaded=false;
+ private boolean pageUiReady=false;
  private static final String EXT_VERSION="0.1.3";
  private boolean captureSafePage;
  private String pageUrl="";
@@ -376,11 +376,11 @@ public final class BrowserActivity extends Activity {
    }
   });
   session.open(runtime);view.setSession(session);
-  Runnable installCurrentExtension=()->runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/jarvis/",EXT_ID).accept(
+  runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/jarvis/",EXT_ID).accept(
    ext->{
     if(isDestroyed())return;
-    if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)||ext.metaData==null||!EXT_VERSION.equals(ext.metaData.version)){status.setText("نسخه افزونه معتبر نیست؛ اتصال تأیید نشد.");extensionReceipt.setText("ناموفق");loadInitialPage();return;}
-    extensionReceipt.setText((getPackageName().endsWith(".emulatortest")&&getIntent().getBooleanExtra("jarvis.upgrade_fixture",false)?"0.1.2 → ":"")+ext.metaData.version);
+    if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)||ext.metaData==null||!EXT_VERSION.equals(ext.metaData.version)){status.setText("نسخه افزونه معتبر نیست؛ اتصال تأیید نشد.");extensionReceipt.setText("ناموفق");return;}
+    extensionReceipt.setText(ext.metaData.version);
     ext.setMessageDelegate(new WebExtension.MessageDelegate(){
      @Override public void onConnect(WebExtension.Port p){
       if(isDestroyed()||p.sender.environmentType!=WebExtension.MessageSender.ENV_TYPE_EXTENSION||p.sender.session!=null||!EXT_ID.equals(p.sender.webExtension.id)){p.disconnect();return;}
@@ -394,7 +394,7 @@ public final class BrowserActivity extends Activity {
         if("page_ui_ready".equals(s)){
          String requested=((JSONObject)msg).optString("path");String exact=conversationPath(pageUrl);
          if(!isUnified()||!unlocked()||!captureAllowedUrl(pageUrl)||!(requested.equals(exact)||("/".equals(requested)&&("https://chatgpt.com/".equals(pageUrl)||"https://chatgpt.com".equals(pageUrl)))))return;
-         pageUiReady=((JSONObject)msg).optBoolean("entry",false);refreshShellChrome();return;
+         boolean ready=((JSONObject)msg).optBoolean("entry",false);if(pageUiReady!=ready){pageUiReady=ready;refreshShellChrome();}return;
         }
         if("open_native_tools".equals(s)){
          String requested=((JSONObject)msg).optString("path");
@@ -419,15 +419,8 @@ public final class BrowserActivity extends Activity {
       tryInternalPairing();
      }
     },"jarvis_bridge");
-    status.setText("در حال آماده‌سازی اتصال داخلی…");loadInitialPage();
-   },e->{if(!isDestroyed()){status.setText("بارگذاری افزونه داخلی ناموفق بود.");extensionReceipt.setText("ناموفق");loadInitialPage();}});
-  // Only the isolated emulator may preinstall the exact previous bundled extension.
-  // This tests the same-ID upgrade in a real Gecko profile; production contains no fixture.
-  if(getPackageName().endsWith(".emulatortest")&&getIntent().getBooleanExtra("jarvis.upgrade_fixture",false)){
-   runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/jarvis-old/",EXT_ID).accept(
-    old->{if(isDestroyed())return;if(old.isBuiltIn&&EXT_ID.equals(old.id)&&old.metaData!=null&&"0.1.2".equals(old.metaData.version))installCurrentExtension.run();else{extensionReceipt.setText("previous version invalid");loadInitialPage();}},
-    e->{if(!isDestroyed()){extensionReceipt.setText("previous install failed");loadInitialPage();}});
-  }else installCurrentExtension.run();
+    status.setText("در حال آماده‌سازی اتصال داخلی…");
+   },e->{if(!isDestroyed()){status.setText("بارگذاری افزونه داخلی ناموفق بود.");extensionReceipt.setText("ناموفق");}});
   pair.setOnClickListener(v->{
    String a=pairing.getText().toString().trim();
    if(!active||!unlocked()||port==null||!a.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){status.setText("نشانی محلی معتبر یا افزونه آماده نیست.");return;}
@@ -440,10 +433,7 @@ public final class BrowserActivity extends Activity {
   back.setOnClickListener(v->session.goBack());
   setControlsVisible(false);
   acceptInternalPairing(getIntent());acceptSelfTest(getIntent());
- }
- private void loadInitialPage(){
-  if(initialPageLoaded||isDestroyed()||session==null)return;
-  initialPageLoaded=true;session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
+  session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
  }
  private boolean isUnified(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest");}
  private void acceptInternalPairing(Intent incoming){

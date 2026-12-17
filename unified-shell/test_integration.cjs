@@ -138,3 +138,7 @@ console.log("JARVIS_UPGRADE_VERSION_AND_FALLBACK_CONTRACT=PASS (source assertion
 assert.ok(browser.includes('int width=fallback?android.view.ViewGroup.LayoutParams.WRAP_CONTENT'));
 assert.ok(brandedContent.includes('["بپرس از ChatGPT","از JARVIS AMIN بپرس"]'));
 console.log("JARVIS_FALLBACK_LABEL_AND_COMPOSER_BRAND_SOURCE=PASS");
+
+assert.ok(brandedContent.includes('if(tickRunning)return;'));
+assert.ok(brandedContent.includes('key!==uiReceipt||performance.now()-uiReceiptAt>=10000'));
+console.log("JARVIS_NO_OVERLAPPING_TICKS_OR_REPEATED_UI_REFRESH=PASS");

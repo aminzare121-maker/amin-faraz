@@ -203,9 +203,16 @@
    if(current===old&&r?.ok){current=null;status.textContent="پاسخ تحویل شد.";}else status.textContent="تحویل تأیید نشد.";
   }catch(e){status.textContent="ارتباط ناموفق.";}finally{busy=false;}
  });
+ let uiReceipt="",uiReceiptAt=0,tickRunning=false;
  async function tick(){
   brandConversationHeader();syncPluginEntry();
-  if(ordinaryPage())try{await browser.runtime.sendMessage({op:"page_ui_ready",entry:!!(entry?.isConnected&&entry.getBoundingClientRect().width>0&&entry.getBoundingClientRect().height>0)});}catch(e){}
+  if(ordinaryPage()){
+   const shown=!!(entry?.isConnected&&entry.getBoundingClientRect().width>0&&entry.getBoundingClientRect().height>0),key=path()+"|"+shown;
+   if(key!==uiReceipt||performance.now()-uiReceiptAt>=10000)try{
+    const r=await browser.runtime.sendMessage({op:"page_ui_ready",entry:shown});
+    if(r?.ok){uiReceipt=key;uiReceiptAt=performance.now();}
+   }catch(e){}
+  }else uiReceipt="";
   if(visible())try{const p=await browser.runtime.sendMessage({op:"poll_controls"});if(p?.ok&&typeof p.request==="string"&&visible()){showControls();await browser.runtime.sendMessage({op:"controls_opened",request:p.request});}}catch(e){}
   if(session&&!auto()){stop();return;}
   if(!session&&visible())await resumeGoal();
@@ -262,6 +269,6 @@
   showControls();return {ok:true};
  });
  syncPluginEntry();
- const timer=setInterval(()=>{tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();});},1500);
+ const timer=setInterval(()=>{if(tickRunning)return;tickRunning=true;tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();}).finally(()=>{tickRunning=false;});},1500);
  window.addEventListener("pagehide",()=>{clearInterval(timer);entry?.remove();if(session?.kind!=="goal_project")stop();},{once:true});
 })();

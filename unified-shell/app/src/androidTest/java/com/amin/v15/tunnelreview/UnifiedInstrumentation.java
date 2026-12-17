@@ -150,17 +150,19 @@ public final class UnifiedInstrumentation extends Instrumentation {
   try{
    Context c=getTargetContext();
    if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");
+   if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v21",false))throw new AssertionError("previous APK profile not seeded");
+   if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()!=22L)throw new AssertionError("unexpected installed upgrade version");
    c.getSharedPreferences("jarvis_setup_entry",Context.MODE_PRIVATE).edit().putBoolean("offered",true).commit();
    main=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    final Activity owner=main;
    String token="a".repeat(64);
    runOnMainSync(()->owner.startForegroundService(new Intent(c,TunnelService.class).putExtra("id","").putExtra("key",token).putExtra("mode","local_ws").putExtra("minutes",10).putExtra("ordinary_diagnostics",true)));
    await("native listener not ready",20000,TunnelService::isReady);
-   web=startActivitySync(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("jarvis.upgrade_fixture",true).putExtra("jarvis.internal.pair_address","ws://127.0.0.1:18765/?token="+token));
+   web=startActivitySync(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("jarvis.internal.pair_address","ws://127.0.0.1:18765/?token="+token));
    final Activity target=web;
    // Owner-authorized internal handoff must pair without copy, paste or a second local pairing prompt.
    await("simple home missing",5000,()->{AtomicReference<Boolean> found=new AtomicReference<>(false);runOnMainSync(()->found.set(tagged(owner,"jarvis-simple-connect")!=null&&tagged(owner,"jarvis-advanced")!=null));return found.get();});
-   await("same-id built-in extension upgrade did not verify",45000,()->"0.1.2 → 0.1.3".equals(label(target,"jarvis-extension-version")));
+   await("same-id built-in extension upgrade did not verify",45000,()->"0.1.3".equals(label(target,"jarvis-extension-version")));
    await("browser/real native listener not connected",25000,()->TunnelService.hasLocalPeer()&&label(target,"jarvis-bridge-status").contains("پل محلی آماده"));
    String nonce=RoundTripProbe.nonce(),id=JarvisQueue.publishLocalSelfTest(c.getFilesDir(),nonce);
    runOnMainSync(()->target.startActivity(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("jarvis.internal.self_test_id",id)));
