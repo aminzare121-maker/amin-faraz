@@ -185,7 +185,7 @@ public final class PhoneGoalService extends Service {
   if(billable&&!ProjectBilling.allows(this))creditInterrupted=true;
   return !creditInterrupted;
  }
- private boolean awaitingCredit(){return creditInterrupted||(billable&&!ProjectBilling.allows(this));}
+ private boolean awaitingCredit(){if(billable&&!ProjectBilling.allows(this))creditInterrupted=true;return creditInterrupted;}
  static synchronized void creditRenewed(Context c){
   if(!ProjectBilling.allows(c))return;
   if(active){renewalPending=true;return;}

@@ -89,7 +89,7 @@ public final class MainActivity extends Activity {
   Button revoke=new Button(this);revoke.setText("پایان مجوز مالک و لغو درخواست");l.addView(revoke);
   revoke.setOnClickListener(v->{PhoneGoalService.cancel(this);stopReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();JarvisQueue.clear(getFilesDir());updateSessionStatus();refreshQueue();});
   updateSessionStatus();
-  TextView voiceInfo=new TextView(this);voiceInfo.setText("پس از یک تأیید زیست‌سنجی، دستورهای نوشتاری عادی در نشست حداکثر ۱۰ دقیقه‌ای بدون تأیید تکراری ثبت می‌شوند. تا تکمیل تشخیص صدای مالک، هر فرمان گفتاری به تأیید هویت نیاز دارد. فایل و عکس فقط از بخش انتخاب و تحویل جداگانه به برنامه رسمی ChatGPT آماده می‌شوند؛ ارسال خودکار وجود ندارد. میکروفون فقط با زدن دکمه و در همین صفحه روشن می‌شود. بگویید «جارویس، بیا صحبت کنیم» یا «جارویس، پروژه رادار را بررسی کن». تشخیص گفتار فقط روی دستگاه، اگر فارسی پشتیبانی شود. صف MCP پیام جدید چت را به خودی خود شروع نمی‌کند.");l.addView(voiceInfo);
+  TextView voiceInfo=new TextView(this);voiceInfo.setText("پس از یک تأیید زیست‌سنجی، دستورهای نوشتاری عادی در نشست حداکثر ۱۰ دقیقه‌ای بدون تأیید تکراری ثبت می‌شوند. تا تکمیل تشخیص صدای مالک، هر فرمان گفتاری به تأیید هویت نیاز دارد. فایل و عکس فقط از بخش انتخاب و تحویل جداگانه به برنامه رسمی ChatGPT آماده می‌شوند؛ ارسال خودکار وجود ندارد. میکروفون فقط با زدن دکمه یا انتخاب صریح یک نوبت گفتار بعد از پخش و در همین صفحه روشن می‌شود. بگویید «جارویس، بیا صحبت کنیم» یا «جارویس، پروژه رادار را بررسی کن». تشخیص گفتار فقط روی دستگاه، اگر فارسی پشتیبانی شود. صف MCP پیام جدید چت را به خودی خود شروع نمی‌کند.");l.addView(voiceInfo);
   Button enrollment=new Button(this);enrollment.setText("ثبت امن صدای مالک (۵ نمونه)");l.addView(enrollment);
   enrollment.setOnClickListener(v->prepareEnrollment());
   Button listen=new Button(this);listen.setText("گوش کن، جارویس (محلی)");l.addView(listen);listen.setOnClickListener(v->listen());
@@ -121,8 +121,9 @@ public final class MainActivity extends Activity {
   queueStatus=new TextView(this);queueStatus.setTextIsSelectable(true);l.addView(queueStatus);
   replySpeechStatus=new TextView(this);replySpeechStatus.setText("پخش پاسخ صوتی محلی؛ فقط پاسخ انتخابی مالک.");l.addView(replySpeechStatus);
   Button prepareSpeech=new Button(this);prepareSpeech.setText("آماده‌سازی صدای فارسی پاسخ دستیار");l.addView(prepareSpeech);prepareSpeech.setOnClickListener(v->{if(resumed&&deviceUnlocked()&&replySpeech==null){replySpeech=new SecretarySpeech(this,t->{if(resumed&&replySpeechStatus!=null)replySpeechStatus.setText(t);});}});
-  Button speakReply=new Button(this);speakReply.setText("خواندن صوتی پاسخ همین درخواست");l.addView(speakReply);speakReply.setOnClickListener(v->confirmSpeakReply());
-  Button stopReply=new Button(this);stopReply.setText("توقف پخش پاسخ");l.addView(stopReply);stopReply.setOnClickListener(v->stopReplySpeech());
+  Button speakReply=new Button(this);speakReply.setText("خواندن صوتی پاسخ همین درخواست");l.addView(speakReply);speakReply.setOnClickListener(v->confirmSpeakReply(false));
+  Button followup=new Button(this);followup.setText("خواندن پاسخ و شنیدن نوبت بعدی (محلی)");l.addView(followup);followup.setOnClickListener(v->confirmSpeakReply(true));
+  Button stopReply=new Button(this);stopReply.setText("توقف پخش و گفتار محلی");l.addView(stopReply);stopReply.setOnClickListener(v->{stopReplySpeech();destroyRecognizer();});
   actionStatus=new TextView(this);l.addView(actionStatus);
   approveAction=new Button(this);approveAction.setText("تأیید اجرای فرمان مشخص و ارسال همین نتیجه");l.addView(approveAction);approveAction.setOnClickListener(v->reviewDeviceAction(true));
   declineAction=new Button(this);declineAction.setText("رد درخواست اجرای گوشی");l.addView(declineAction);declineAction.setOnClickListener(v->reviewDeviceAction(false));
@@ -352,16 +353,22 @@ public final class MainActivity extends Activity {
  }
  private void stopReplySpeech(){speakingReplyId=null;if(replySpeech!=null)replySpeech.stop();}
  private void closeReplySpeech(){stopReplySpeech();if(replySpeech!=null){replySpeech.close();replySpeech=null;}}
- private void confirmSpeakReply(){
+ private void confirmSpeakReply(boolean followup){
   if(!resumed||!deviceUnlocked()||!TunnelService.isReady()||replySpeech==null)return;
   org.json.JSONObject q=JarvisQueue.current(getFilesDir()),r=JarvisQueue.reply(getFilesDir(),q);
   if(q==null||r==null||!AssistantReplySpeech.valid(q.optString("id"),q.optString("kind"),r.optString("id"),r.optString("text"))){replySpeechStatus.setText("پاسخ معتبر و جاری برای پخش وجود ندارد.");return;}
   final String id=q.optString("id"),kind=q.optString("kind"),exact=r.optString("text");
-  new AlertDialog.Builder(this).setTitle("پاسخ همین گفتگو از بلندگوی گوشی خوانده شود؟").setMessage("پاسخ به موتور گفتار فارسی آفلاین گوشی داده می‌شود. مطمئن شوید افراد اطراف اجازه شنیدن آن را دارند. هیچ فرمانی از محتوای پاسخ اجرا نمی‌شود.").setNegativeButton("لغو",null).setPositiveButton("پخش همین پاسخ",(d,w)->{
+  new AlertDialog.Builder(this).setTitle(followup?"پخش پاسخ و یک نوبت گفتار محلی بعد از آن؟":"پاسخ همین گفتگو از بلندگوی گوشی خوانده شود؟").setMessage("پاسخ به موتور گفتار فارسی آفلاین گوشی داده می‌شود. مطمئن شوید افراد اطراف اجازه شنیدن آن را دارند. هیچ فرمانی از محتوای پاسخ اجرا نمی‌شود."+(followup?" پس از گزارش پایان واقعی پخش، فقط در همین صفحه و با مجوز میکروفون، یک نوبت گفتار محلی به متن تبدیل می‌شود. ارسال یا اجرای آن خودکار نیست.":"")).setNegativeButton("لغو",null).setPositiveButton("پخش همین پاسخ",(d,w)->{
    if(!resumed||!deviceUnlocked()||replySpeech==null||!TunnelService.isReady())return;
    var current=JarvisQueue.current(getFilesDir());var reply=JarvisQueue.reply(getFilesDir(),current);
    if(current==null||reply==null||!id.equals(current.optString("id"))||!exact.equals(reply.optString("text"))||!AssistantReplySpeech.valid(id,current.optString("kind"),reply.optString("id"),exact))return;
-   destroyRecognizer();speakingReplyId=id;replySpeech.approvedReply(id,kind,reply.optString("id"),exact);
+   destroyRecognizer();speakingReplyId=id;
+   replySpeech.approvedReply(id,kind,reply.optString("id"),exact,followup?()->{
+    var q2=JarvisQueue.current(getFilesDir());var r2=JarvisQueue.reply(getFilesDir(),q2);
+    if(!resumed||!deviceUnlocked()||!TunnelService.isReady()||!id.equals(speakingReplyId)||q2==null||r2==null||!id.equals(q2.optString("id"))||!exact.equals(r2.optString("text")))return;
+    if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){replySpeechStatus.setText("برای نوبت گفتار بعدی مجوز میکروفون لازم است؛ ضبط آغاز نشد.");return;}
+    listen(true);
+   }:null);
   }).show();
  }
  private void refreshQueue(){
@@ -419,7 +426,8 @@ public final class MainActivity extends Activity {
    default:voiceStatus.setText("نام جارویس در ابتدای گفتار تشخیص داده نشد.");
   }
  }
- private void listen(){
+ private void listen(){listen(false);}
+ private void listen(boolean draftOnly){
   stopReplySpeech();cancelOwnerAuth();
   if(!resumed||!deviceUnlocked())return;
   if(Build.VERSION.SDK_INT<31||!SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){voiceStatus.setText("تشخیص گفتار محلی در این گوشی در دسترس نیست؛ از ورودی متن استفاده کنید. ضبط ابری انجام نمی‌شود.");return;}
@@ -430,7 +438,7 @@ public final class MainActivity extends Activity {
    final SpeechRecognizer current=recognizer;
    current.setRecognitionListener(new RecognitionListener(){
     private boolean valid(){return recognizer==current&&resumed&&deviceUnlocked()&&!isFinishing()&&!isDestroyed();}
-    public void onReadyForSpeech(Bundle p){if(valid())voiceStatus.setText("در حال گوش دادن محلی؛ نام جارویس و درخواست را بگویید.");}
+    public void onReadyForSpeech(Bundle p){if(valid())voiceStatus.setText(draftOnly?"نوبت گفتار محلی؛ متن برای بررسی شما ثبت می‌شود.":"در حال گوش دادن محلی؛ نام جارویس و درخواست را بگویید.");}
     public void onBeginningOfSpeech(){} public void onRmsChanged(float v){} public void onBufferReceived(byte[] b){}
     public void onEndOfSpeech(){} public void onPartialResults(Bundle b){} public void onEvent(int t,Bundle b){}
     public void onError(int e){if(!valid())return;voiceStatus.setText("تشخیص محلی ناموفق: "+e+"؛ مدل فارسی ممکن است در دسترس نباشد.");destroyRecognizer();}
@@ -438,7 +446,7 @@ public final class MainActivity extends Activity {
      if(!valid())return;
      ArrayList<String> r=b==null?null:b.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
      destroyRecognizer();
-     if(r!=null&&!r.isEmpty()&&r.get(0)!=null){settingVoiceText=true;try{utterance.setText(r.get(0));voiceOrigin=true;}finally{settingVoiceText=false;}route(true);}
+     if(r!=null&&!r.isEmpty()&&r.get(0)!=null){settingVoiceText=true;try{utterance.setText(r.get(0));voiceOrigin=true;}finally{settingVoiceText=false;}if(draftOnly)voiceStatus.setText("متن نوبت بعدی آماده است؛ برای ارسال یا اجرا جداگانه اقدام کنید.");else route(true);}
      else voiceStatus.setText("گفتار مشخص نشد.");
     }
    });
