@@ -249,14 +249,23 @@ public final class BrowserActivity extends Activity {
   }
   super.onBackPressed();
  }
+ // Ordinary owner-visible tools may be captured. Private connection input,
+ // non-conversation origins, locked/background windows and sensitive dialogs stay protected.
+ public static boolean ordinaryCaptureAllowed(boolean foreground,boolean conversation,boolean unlocked,boolean sensitive){
+  return foreground&&conversation&&unlocked&&!sensitive;
+ }
  private void refreshCaptureProtection(){
   refreshShellChrome();
-  if(active&&captureSafePage&&controls!=null&&controls.getVisibility()==android.view.View.GONE&&unlocked())getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  boolean expanded=controls!=null&&controls.getVisibility()==android.view.View.VISIBLE;
+  boolean secret=expanded&&(pairing==null||pairing.hasFocus()||pairing.length()>0);
+  boolean sensitive=secret||pendingMic!=null||filePrompt!=null||viewImageDialog!=null||uploadConsent!=null;
+  if(ordinaryCaptureAllowed(active,captureSafePage&&captureAllowedUrl(pageUrl)&&controls!=null,unlocked(),sensitive))getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
   else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
  }
  private void setControlsVisible(boolean show){
   if(show)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   controls.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);
+  if(show&&pairing!=null&&pairing.length()==0)controls.requestFocus();
   refreshCaptureProtection();
  }
  private long pairedUntil;
@@ -285,7 +294,7 @@ public final class BrowserActivity extends Activity {
   if(isUnified()){
    selfTestStatus=new TextView(this);selfTestStatus.setVisibility(android.view.View.GONE);root.addView(selfTestStatus);
   }
-  controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
+  controls=new LinearLayout(this);controls.setOrientation(1);controls.setFocusableInTouchMode(true);root.addView(controls);
   extensionReceipt=new TextView(this);extensionReceipt.setTag("jarvis-extension-version");extensionReceipt.setText("در انتظار بررسی نسخه افزونه");controls.addView(extensionReceipt);
   if(isUnified()){
    Button assistant=new Button(this);assistant.setText("دستیار و پروژه‌ها");assistant.setTag("jarvis-return-assistant");controls.addView(assistant);
@@ -295,6 +304,12 @@ public final class BrowserActivity extends Activity {
   menu.setOnClickListener(v->setControlsVisible(controls.getVisibility()!=android.view.View.VISIBLE));
   status=new TextView(this);status.setTag("jarvis-bridge-status");status.setText("در صورت نیاز، وارد حساب ChatGPT شوید.");status.setTextSize(12);status.setGravity(android.view.Gravity.CENTER);root.addView(status);
   pairing=new EditText(this);pairing.setTag("jarvis-pairing");pairing.setSingleLine(true);pairing.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);pairing.setHint("نشانی خصوصی پل از جارویس");pairing.setSaveEnabled(false);controls.addView(pairing);
+  pairing.setOnFocusChangeListener((v,focused)->refreshCaptureProtection());
+  pairing.addTextChangedListener(new android.text.TextWatcher(){
+   public void beforeTextChanged(CharSequence s,int start,int count,int after){}
+   public void onTextChanged(CharSequence s,int start,int before,int count){refreshCaptureProtection();}
+   public void afterTextChanged(android.text.Editable s){}
+  });
   Button pair=new Button(this);pair.setTag("jarvis-pair");pair.setText("اتصال محلی");controls.addView(pair);
   Button cut=new Button(this);cut.setTag("jarvis-disconnect");cut.setText("قطع اتصال جارویس");controls.addView(cut);
   Button home=new Button(this);home.setText("گفتگوی جدید");controls.addView(home);

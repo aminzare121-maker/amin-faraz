@@ -142,3 +142,9 @@ console.log("JARVIS_FALLBACK_LABEL_AND_COMPOSER_BRAND_SOURCE=PASS");
 assert.ok(brandedContent.includes('if(tickRunning)return;'));
 assert.ok(brandedContent.includes('key!==uiReceipt||performance.now()-uiReceiptAt>=10000'));
 console.log("JARVIS_NO_OVERLAPPING_TICKS_OR_REPEATED_UI_REFRESH=PASS");
+
+assert.ok(browser.includes("return foreground&&conversation&&unlocked&&!sensitive;"));
+assert.ok(browser.includes("pairing.hasFocus()||pairing.length()>0"));
+assert.ok(browser.includes("pairing.addTextChangedListener"));
+assert.ok(browser.includes("captureSafePage&&captureAllowedUrl(pageUrl)&&controls!=null"));
+console.log("JARVIS_ORDINARY_PANEL_CAPTURE_POLICY_SOURCE=PASS");
