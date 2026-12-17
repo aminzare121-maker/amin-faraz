@@ -568,6 +568,15 @@ public final class BrowserActivity extends Activity {
          setControlsVisible(true);
          return;
         }
+        if("local_not_ready_snapshot".equals(s)){
+         if(localReady){localReady=false;offerConversation=false;controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("پل محلی آماده نیست؛ اتصال گوشی باید بازیابی شود.");}
+         return;
+        }
+        if("local_ready_snapshot".equals(s)){
+         // A snapshot is not owner authorization and cannot renew a deadline.
+         if(localReady||!unlocked()||pairedUntil<=SystemClock.elapsedRealtime())return;
+         s="ready";
+        }
         if("ready".equals(s)){localReady=true;pendingPairAddress=null;timer.removeCallbacks(pairRetry);pairing.setText("");offerConversation=true;status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");setControlsVisible(false);if(conversationPath(pageUrl)!=null)requestConversationControls();}
         else if(("self_test_pass".equals(s)||"self_test_fail".equals(s))&&!selfTestId.isEmpty()&&selfTestId.equals(((JSONObject)msg).optString("request"))){if(selfTestStatus!=null)selfTestStatus.setText("self_test_pass".equals(s)?"آزمون داخلی: رفت‌وبرگشت پل و باتری انجام شد؛ برای رسید به دستیار برگردید.":"آزمون داخلی ناموفق؛ اتصال یا نتیجه باتری تأیید نشد.");selfTestId="";}
         else if("task_authorization_rejected".equals(s)&&!taskAuthorization.isEmpty()&&taskAuthorization.equals(((JSONObject)msg).optString("request"))){taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);status.setText("اتصال تازه پذیرفته نشد؛ نشست یا درخواست دیگری فعال است.");Toast.makeText(BrowserActivity.this,"اتصال تازه پذیرفته نشد؛ وضعیت نشست را بررسی کنید.",Toast.LENGTH_LONG).show();}

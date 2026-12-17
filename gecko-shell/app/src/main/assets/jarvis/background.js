@@ -111,7 +111,16 @@ function connectNative(){
   const p=browser.runtime.connectNative("jarvis_bridge");native=p;
   p.onMessage.addListener(m=>{
    if(native!==p)return;
-   if(m?.op==="visibility"){nativeAttempts=0;nativeVisible=m.visible===true;if(!nativeVisible){controlsRequest=null;nativeTaskAuthorization=null;}else if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();return;}
+   if(m?.op==="visibility"){
+    nativeAttempts=0;nativeVisible=m.visible===true;
+    if(!nativeVisible){controlsRequest=null;nativeTaskAuthorization=null;return;}
+    // Native Activity may miss ready/disconnected while paused. Reconcile only the
+    // existing socket; do not bind a chat, extend a grant, or replay a task.
+    const live=ready&&ws?.readyState===WebSocket.OPEN&&performance.now()<pairDeadline;
+    notice(live?"local_ready_snapshot":"local_not_ready_snapshot");
+    if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();
+    return;
+   }
    if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
    else if(m?.op==="local_self_test"){return localSelfTest(m.request);}
    else if(m?.op==="authorize_task"&&nativeVisible){

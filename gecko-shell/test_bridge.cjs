@@ -38,6 +38,13 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  onNative({op:"pair",address:"ws://127.0.0.1:18765/?token="+"a".repeat(64)});
  await ws.onopen();
  assert.equal(events.at(-1),"ready");
+ // Resuming must report existing transport without re-pairing or tool calls.
+ const originalSocket=ws, beforeSnapshot=calls.length;
+ onNative({op:"visibility",visible:false});
+ onNative({op:"visibility",visible:true});
+ assert.equal(events.at(-1),"local_ready_snapshot");
+ assert.equal(ws,originalSocket);assert.equal(calls.length,beforeSnapshot);
+ assert.equal((await onRuntime({op:"poll_native_task"},owner)).ok,false);
  // Idle navigation revokes only the chat grant, not the approved local transport.
  const firstIdle=await onRuntime({op:"bind_session",kind:"task"},owner);
  assert.equal(firstIdle.ok,true);
@@ -131,6 +138,8 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.equal(calls.filter(x=>x.params?.name==="reply_request").length,1);
  assert.equal((await onRuntime({op:"stop_session",sessionId},owner)).ok,true);
  assert.equal(events.at(-1),"disconnected");
+ onNative({op:"visibility",visible:true});
+ assert.equal(events.at(-1),"local_not_ready_snapshot");
  assert.equal((await onRuntime({op:"read"},owner)).ok,false);
  // A synthetic caller request must never enter an ordinary owner session.
  q.id="cccccccc-cccc-cccc-cccc-cccccccccccc";
