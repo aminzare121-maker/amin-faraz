@@ -2,7 +2,7 @@ name: Jarvis unified signing contract (disposable keys only)
 on:
   push:
     branches: [jarvis-public-build-20261216]
-    paths: ['unified-shell/sign_owner_unified.sh', 'unified-shell/check_update_identity.sh', 'unified-shell/read_signer_digest.sh', 'unified-shell/app/build.gradle', '.github/workflows/jarvis-unified-signing-review.yml']
+    paths: ['scripts/gradle_maven_retry.sh', 'unified-shell/sign_owner_unified.sh', 'unified-shell/check_update_identity.sh', 'unified-shell/read_signer_digest.sh', 'unified-shell/app/build.gradle', '.github/workflows/jarvis-unified-signing-review.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -64,13 +64,13 @@ jobs:
           keytool -genkeypair -storetype PKCS12 -keystore "$tmp/test.p12" -storepass:env JARVIS_RELEASE_STORE_PASS -keypass:env JARVIS_RELEASE_KEY_PASS -alias "$JARVIS_RELEASE_ALIAS" -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Disposable CI Test Only' >/dev/null 2>&1
           export JARVIS_RELEASE_KEYSTORE_B64="$(base64 -w0 "$tmp/test.p12")"
           export JARVIS_RELEASE_CERT_SHA256="$(keytool -exportcert -keystore "$tmp/test.p12" -storepass:env JARVIS_RELEASE_STORE_PASS -alias "$JARVIS_RELEASE_ALIAS" | sha256sum | cut -d' ' -f1)"
-          (cd unified-shell; gradle --no-daemon -PjarvisReleaseVersionCode=19 :app:assembleRelease)
+          (cd unified-shell; bash "$GITHUB_WORKSPACE/scripts/gradle_maven_retry.sh" -PjarvisReleaseVersionCode=19 :app:assembleRelease)
           unsigned=unified-shell/app/build/outputs/apk/release/app-release-unsigned.apk
           bash unified-shell/sign_owner_unified.sh "$unsigned" "$tmp/old.apk"
           if JARVIS_RELEASE_CERT_SHA256="$(printf '%064d' 0)" bash unified-shell/sign_owner_unified.sh "$unsigned" "$tmp/wrong.apk"; then exit 1; fi
           test ! -e "$tmp/wrong.apk"
           if bash unified-shell/check_update_identity.sh "$tmp/old.apk" "$tmp/old.apk"; then exit 1; fi
-          (cd unified-shell; gradle --no-daemon -PjarvisReleaseVersionCode=20 :app:assembleRelease)
+          (cd unified-shell; bash "$GITHUB_WORKSPACE/scripts/gradle_maven_retry.sh" -PjarvisReleaseVersionCode=20 :app:assembleRelease)
           bash unified-shell/sign_owner_unified.sh "$unsigned" "$tmp/new.apk" "$tmp/old.apk"
           bash unified-shell/check_update_identity.sh "$tmp/old.apk" "$tmp/new.apk"
           if bash unified-shell/check_update_identity.sh "$tmp/new.apk" "$tmp/old.apk"; then exit 1; fi

@@ -4,7 +4,9 @@ on:
     branches: [jarvis-public-build-20261216]
     paths:
       - 'gecko-shell/**'
+      - '.github/workflows/jarvis-browser-public.yml'
       - '.github/workflows/jarvis-gecko-shell-review.yml'
+      - 'scripts/gradle_maven_retry.sh'
   workflow_dispatch:
 permissions:
   contents: read
@@ -42,7 +44,7 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-37.2/android.jar"
       - name: Build separate browser review APK
         working-directory: gecko-shell
-        run: gradle --no-daemon :app:assembleDebug
+        run: bash "$GITHUB_WORKSPACE/scripts/gradle_maven_retry.sh" :app:assembleDebug
       - name: Verify built-in extension and Android APK signature
         run: |
           APK=gecko-shell/app/build/outputs/apk/debug/app-debug.apk
@@ -63,7 +65,7 @@ jobs:
       - name: Assemble isolated GeckoView emulator APKs
         working-directory: gecko-shell
         run: |
-          gradle --no-daemon -PjarvisGeckoEmulatorTest=true :app:assembleDebug :app:assembleDebugAndroidTest
+          bash "$GITHUB_WORKSPACE/scripts/gradle_maven_retry.sh" -PjarvisGeckoEmulatorTest=true :app:assembleDebug :app:assembleDebugAndroidTest
           APK=app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.amin.jarvis.browserreview.emulatortest'"
           unzip -l "$APK" | grep -F 'lib/x86_64/libxul.so'

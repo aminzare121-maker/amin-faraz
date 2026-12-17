@@ -2,7 +2,7 @@ name: Jarvis unified Android review
 on:
   push:
     branches: [jarvis-public-build-20261216]
-    paths: ['unified-shell/**', 'gecko-shell/**', 'app/**', 'native/**', '.github/workflows/jarvis-unified-public.yml']
+    paths: ['scripts/gradle_maven_retry.sh', 'unified-shell/**', 'gecko-shell/**', 'app/**', 'native/**', '.github/workflows/jarvis-unified-public.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -69,7 +69,7 @@ jobs:
           "$SDKMANAGER" --sdk_root="$ANDROID_HOME" 'build-tools;37.0.0'
       - name: Build unified ARM64 APK
         working-directory: unified-shell
-        run: gradle --no-daemon :app:assembleDebug
+        run: bash "$GITHUB_WORKSPACE/scripts/gradle_maven_retry.sh" :app:assembleDebug
       - name: Verify combined package
         run: |
           set -euo pipefail
@@ -104,7 +104,7 @@ jobs:
           test -x "$CC"
           mkdir -p app/src/main/jniLibs/x86_64
           (cd native; CGO_ENABLED=1 GOOS=android GOARCH=amd64 go build -buildmode=pie -trimpath -o ../app/src/main/jniLibs/x86_64/libamin_tunnel.so .)
-          (cd unified-shell; gradle --no-daemon -PjarvisUnifiedEmulatorTest=true :app:assembleDebug :app:assembleDebugAndroidTest)
+          (cd unified-shell; bash "$GITHUB_WORKSPACE/scripts/gradle_maven_retry.sh" -PjarvisUnifiedEmulatorTest=true :app:assembleDebug :app:assembleDebugAndroidTest)
           APK=unified-shell/app/build/outputs/apk/debug/app-debug.apk
           "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.amin.v15.jarvisreview.unified.emulatortest'"
           unzip -l "$APK" | grep -F 'lib/x86_64/libxul.so'
