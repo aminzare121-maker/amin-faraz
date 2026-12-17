@@ -67,7 +67,12 @@ jobs:
           export CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
           test -x "$CC"
           mkdir -p ../app/src/main/jniLibs/arm64-v8a
-          CGO_ENABLED=1 GOOS=android GOARCH=arm64 go build -buildmode=pie -trimpath -o ../app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so .
+          # Reuse the byte-verified ARM64 compatibility candidate build.
+          # Pin the original application source for the native executable only.
+          cd "$GITHUB_WORKSPACE"
+          EXPECTED_SOURCE=539de29ffc593ad151178dd14c77fdabadeedca6 LAB_CANDIDATE_NATIVE="$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so" bash qa/build_vdso_candidate.sh
+          printf '%s  %s\n' fc2a097ed1fd9187019bdc176d15a2d5071b3a1d31f2a50fdcdb8b16fdf73895 "$GITHUB_WORKSPACE/app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so" | sha256sum --check
+          echo VERIFIED_ARM64_NATIVE_CANDIDATE=PASS
       - name: Install build SDK
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
@@ -238,4 +243,5 @@ jobs:
             previous-runtime.txt
             unified-android-crash.log
             unified-android-logcat.log
+            lab-evidence/
           retention-days: 7
