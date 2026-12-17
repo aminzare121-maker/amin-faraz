@@ -13,13 +13,13 @@ export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
 unset ANDROID_SDK_HOME
 export PATH="$ANDROID_HOME/platform-tools:$PATH"
 SERIAL=emulator-5554
-a(){ adb -s "$SERIAL" "$@"; }
+a(){ timeout 30s adb -s "$SERIAL" "$@"; }
 EMU=""
 cleanup(){
   rc=$?
   if [[ -n "$EMU" ]]; then
-    a logcat -d -b crash > "$OUT/crash.log" 2>&1 || true
-    a logcat -d -t 1200 > "$OUT/logcat.txt" 2>&1 || true
+    a logcat -d -b crash > "$OUT/crash-final.log" 2>&1 || true
+    a logcat -d -t 1200 > "$OUT/logcat-final.txt" 2>&1 || true
     a emu kill >/dev/null 2>&1 || true
     kill "$EMU" 2>/dev/null || true
   fi
@@ -185,6 +185,44 @@ PY
 done
 a logcat -d -b crash > "$OUT/crash.log"
 ! grep -F "Process: $PKG" "$OUT/crash.log"
+# Isolate the Go runtime before Android instrumentation. Only synthetic
+# configuration, disposable emulator, loopback listener, no account or owner data.
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]]
+echo "STAGE_NATIVE_STANDALONE_START"
+unzip -p "$ORIGINAL" lib/arm64-v8a/libamin_tunnel.so > "$TMP/original-native"
+a push "$TMP/original-native" /data/local/tmp/jarvis-original-native
+a push "$LAB_CANDIDATE_NATIVE" /data/local/tmp/jarvis-candidate-native
+a shell chmod 700 /data/local/tmp/jarvis-original-native /data/local/tmp/jarvis-candidate-native
+for kind in original candidate; do
+  set +e
+  timeout 18s adb -s "$SERIAL" shell "printf '%s\\n' '{}' | timeout 10 /data/local/tmp/jarvis-$kind-native" > "$OUT/native-$kind-invalid.txt" 2>&1
+  code=$?
+  set -e
+  printf '%s\n' "$code" > "$OUT/native-$kind-invalid-exit.txt"
+  cat "$OUT/native-$kind-invalid.txt"
+  a logcat -d -b crash > "$OUT/native-$kind-crash.txt" || true
+done
+grep -Fx AMIN_CONFIG_ERROR "$OUT/native-candidate-invalid.txt"
+[[ "$(cat "$OUT/native-candidate-invalid-exit.txt")" == 0 ]]
+echo CANDIDATE_GO_MAIN_REACHED=PASS | tee "$OUT/native-main-result.txt"
+# Fresh synthetic loopback key, valid mode, no remote connection.
+TESTKEY="$(python3 -c 'import secrets; print(secrets.token_hex(32))')"
+CONFIG="$(printf '{"mode":"local_ws","id":"","key":"%s","minutes":10}' "$TESTKEY")"
+set +e
+timeout 20s adb -s "$SERIAL" shell "printf '%s\\n' '$CONFIG' | timeout -s TERM 8 /data/local/tmp/jarvis-candidate-native" > "$OUT/native-candidate-local.txt" 2>&1
+code=$?
+set -e
+unset TESTKEY CONFIG
+printf '%s\n' "$code" > "$OUT/native-candidate-local-exit.txt"
+cat "$OUT/native-candidate-local.txt"
+a logcat -d -b crash > "$OUT/native-local-crash.txt" || true
+grep -Fx AMIN_START "$OUT/native-candidate-local.txt"
+grep -Fx AMIN_LOCAL_READY "$OUT/native-candidate-local.txt"
+if [[ "$code" != 0 && "$code" != 124 ]]; then echo "BLOCKED: standalone native process abnormal exit"; exit 4; fi
+a shell rm /data/local/tmp/jarvis-original-native /data/local/tmp/jarvis-candidate-native
+echo CANDIDATE_STANDALONE_LOCAL_LISTENER=PASS | tee "$OUT/native-local-result.txt"
+a logcat -c
+echo "STAGE_INSTRUMENTATION_BUILD_START"
 # Run a separately built, separately signed instrumentation harness against the
 # exact installed release payload (never install the Gradle-generated target APK).
 # Isolated emulator and disposable certificate only. Source checkout is pinned.
@@ -201,6 +239,10 @@ replace('if(!c.getPackageName().endsWith(".emulatortest"))throw new SecurityExce
 replace('if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");','if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified")||!Build.HARDWARE.contains("ranchu")||(Build.VERSION.SDK_INT!=33&&Build.VERSION.SDK_INT!=35)||!java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"))throw new SecurityException("disposable translated ARM64 emulator required");')
 replace('if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v21",false))throw new AssertionError("previous APK profile not seeded");','// Fresh exact-payload test: no previous APK upgrade claimed.')
 replace('UNIFIED_ANDROID_BUILTIN_EXTENSION_UPGRADE=PASS','UNIFIED_ANDROID_BUILTIN_EXTENSION_LOAD=PASS')
+replace('Context c=getTargetContext();','android.util.Log.i("JarvisExactLab","INSTRUMENTATION_ENTER"); Context c=getTargetContext();')
+replace('main=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));','android.util.Log.i("JarvisExactLab","MAIN_START"); main=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); android.util.Log.i("JarvisExactLab","MAIN_STARTED");')
+replace('await("native listener not ready",20000,TunnelService::isReady);','android.util.Log.i("JarvisExactLab","SERVICE_REQUESTED"); await("native listener not ready",20000,TunnelService::isReady); android.util.Log.i("JarvisExactLab","NATIVE_SERVICE_READY=PASS");')
+replace('final Activity target=web;','android.util.Log.i("JarvisExactLab","BROWSER_STARTED"); final Activity target=web;')
 replace('Isolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.','ARM64 candidate with only native tunnel rebuilt, disposable test certificate and translated emulator; no physical phone, actual upgrade, live account, call, or final signing.')
 # Add checkpoint log messages only after the original assertions succeed.
 for old,new in [
@@ -226,8 +268,20 @@ a install "$TMP/harness.apk"
 # Pre-grant only notification permission to the already-consented test app.
 a shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 a shell am force-stop "$PKG"
-a shell am instrument -w -r "$PKG.test/com.amin.v15.tunnelreview.UnifiedInstrumentation" | tee "$OUT/exact-instrumentation.txt"
-a logcat -d -s JarvisExactLab:I '*:S' > "$OUT/exact-checkpoints.txt"
+echo STAGE_INSTRUMENTATION_RUN_START
+# Preserve stage markers even if instrumentation never returns.
+timeout 195s adb -s "$SERIAL" logcat -s JarvisExactLab:I '*:S' > "$OUT/exact-checkpoints-live.txt" 2>&1 &
+LOGGER=$!
+set +e
+timeout 180s adb -s "$SERIAL" shell am instrument -w -r "$PKG.test/com.amin.v15.tunnelreview.UnifiedInstrumentation" | tee "$OUT/exact-instrumentation.txt"
+rc=${PIPESTATUS[0]}
+set -e
+kill "$LOGGER" 2>/dev/null || true
+a logcat -d -s JarvisExactLab:I '*:S' > "$OUT/exact-checkpoints.txt" || true
+a logcat -d -b crash > "$OUT/instrumentation-crash.txt" || true
+cat "$OUT/exact-checkpoints-live.txt"
+printf '%s\n' "$rc" > "$OUT/instrumentation-exit.txt"
+[[ "$rc" == 0 ]] || { echo "BLOCKED: instrumentation failed or exceeded 180 seconds"; exit 5; }
 grep -F UNIFIED_ANDROID_BUILTIN_EXTENSION_LOAD=PASS "$OUT/exact-instrumentation.txt"
 for marker in DOWNLOAD_STREAM ORDINARY_CAPTURE_POLICY NATIVE_GECKO_BATTERY NONCE_RECEIPT CHAT_BOUND_PROBE_QUEUE REVOKE GOAL_SERVICE GOAL_PROJECT GOAL_JS_TEST GOAL_REVISION GOAL_AUTO_ALTERNATIVE GOAL_LOCAL_RECOVERY MONTHLY_MERCHANT_MIGRATION UPDATE_IDENTITY RELEASE_PREFLIGHT; do
   grep -F "UNIFIED_ANDROID_${marker}=PASS" "$OUT/exact-instrumentation.txt"
