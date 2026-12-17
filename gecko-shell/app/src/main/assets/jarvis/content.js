@@ -28,21 +28,43 @@
  function brandConversationHeader(){
   // Exact origin and ordinary composer only: never rename sign-in, messages,
   // account, billing, security disclosures, or model identities.
-  if(location.origin!=="https://chatgpt.com"||document.visibilityState!=="visible"||(!chatPath()&&path()!=="/")||!composer())return;
+  if(location.origin!=="https://chatgpt.com"||document.visibilityState!=="visible"||(!chatPath()&&path()!=="/")||!uiComposer())return;
   const header=document.querySelector("header");
-  if(!header)return;
-  for(const node of header.querySelectorAll("h1,h2,[data-testid='conversation-title'],[data-testid='model-switcher-dropdown-button'] span")){
+  for(const node of (header?.querySelectorAll("h1,h2,[data-testid='conversation-title'],[data-testid='model-switcher-dropdown-button'] span")||[])){
    if(node.childElementCount===0&&node.textContent.trim()==="ChatGPT"&&node.firstChild?.nodeType===3&&node.childNodes.length===1){
     // Replace only the label's existing text node. No moving, inserting, or styling web controls.
     node.firstChild.nodeValue="JARVIS AMIN";
    }
   }
   if(document.title==="ChatGPT")document.title="JARVIS AMIN";
+  // Only exact composer labels, never a draft, user messages or account/security fields.
+  const input=uiComposer();
+  const labels=new Map([["Ask ChatGPT","Ask JARVIS AMIN"],["از ChatGPT بپرس","از JARVIS AMIN بپرس"],["بپرس از ChatGPT","از JARVIS AMIN بپرس"]]);
+  for(const n of [input,...input.querySelectorAll("[data-placeholder],[placeholder],[aria-placeholder]")]){
+   for(const attr of ["data-placeholder","placeholder","aria-placeholder","aria-label"]){
+    const value=n.getAttribute(attr);if(value==null)continue;
+    const clean=value.replace(/[\u200e\u200f\u2066-\u2069]/g,"").trim();
+    if(labels.has(clean))n.setAttribute(attr,labels.get(clean));
+   }
+  }
+  // Retain the warning and identify the upstream service.
+  for(const area of document.querySelectorAll("footer,[data-testid='disclaimer']")){
+   for(const node of area.querySelectorAll("span,p,div")){
+    if(node.childElementCount!==0||node.childNodes.length!==1||node.firstChild?.nodeType!==3)continue;
+    const value=node.textContent.trim();
+    if(/^ChatGPT can make mistakes\b/.test(value))node.firstChild.nodeValue=value.replace("ChatGPT","JARVIS AMIN (powered by ChatGPT)");
+    else if(/^ChatGPT\s+ممکن است اشتباه کند/.test(value))node.firstChild.nodeValue=value.replace("ChatGPT","JARVIS AMIN (با استفاده از ChatGPT)");
+   }
+  }
  }
  // One clearly independent Jarvis entry, alongside an existing official Apps/Plugins control.
  // Never replace, move, or click the site's controls. If the Apps control is not visible,
  // attach beside the existing composer tools button, not an arbitrary message or account control.
- function ordinaryPage(){return location.origin==="https://chatgpt.com"&&document.visibilityState==="visible"&&(chatPath()||path()==="/")&&!!composer();}
+ function uiComposer(){
+  const nodes=[...new Set(document.querySelectorAll("#prompt-textarea,textarea[data-testid='prompt-textarea'],[contenteditable='true'][data-testid='prompt-textarea']"))].filter(n=>n.getBoundingClientRect().width>0&&n.getBoundingClientRect().height>0&&(n.isContentEditable||n.tagName==="TEXTAREA"));
+  return nodes.length===1?nodes[0]:null;
+ }
+ function ordinaryPage(){return location.origin==="https://chatgpt.com"&&document.visibilityState==="visible"&&(chatPath()||path()==="/")&&!!uiComposer();}
  function findPluginAnchor(){
   const shown=n=>n?.isConnected&&n.getBoundingClientRect().width>0&&n.getBoundingClientRect().height>0;
   const labels=new Set(["apps","plugins","افزونه‌ها","افزونه ها","برنامه‌ها","برنامه ها"]);
@@ -51,7 +73,12 @@
   if(apps.length===1)return apps[0];
   const plus=Array.from(document.querySelectorAll("#composer-plus-btn,button[data-testid='composer-plus-btn'],button[data-testid='composer-attachments-button']"));
   const unique=[...new Set(plus)].filter(shown);
-  return unique.length===1?unique[0]:null;
+  if(unique.length===1)return unique[0];
+  const form=uiComposer()?.closest("form");
+  if(!form)return null;
+  const toolLabels=new Set(["add files and more","add files","attach files","tools","افزودن فایل","افزودن فایل و موارد دیگر","ابزارها","پیوست فایل"]);
+  const candidates=Array.from(form.querySelectorAll("button[aria-label],button[title]")).filter(n=>shown(n)&&toolLabels.has((n.getAttribute("aria-label")||n.getAttribute("title")||"").trim().toLowerCase()));
+  return candidates.length===1?candidates[0]:null;
  }
  function syncPluginEntry(){
   if(!ordinaryPage()){entry?.remove();entry=null;hideControls();return;}
@@ -178,6 +205,7 @@
  });
  async function tick(){
   brandConversationHeader();syncPluginEntry();
+  if(ordinaryPage())try{await browser.runtime.sendMessage({op:"page_ui_ready",entry:!!(entry?.isConnected&&entry.getBoundingClientRect().width>0&&entry.getBoundingClientRect().height>0)});}catch(e){}
   if(visible())try{const p=await browser.runtime.sendMessage({op:"poll_controls"});if(p?.ok&&typeof p.request==="string"&&visible()){showControls();await browser.runtime.sendMessage({op:"controls_opened",request:p.request});}}catch(e){}
   if(session&&!auto()){stop();return;}
   if(!session&&visible())await resumeGoal();

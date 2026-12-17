@@ -27,7 +27,10 @@ public final class BrowserActivity extends Activity {
  private boolean active;
  private LinearLayout controls;
  private LinearLayout shellToolbar;
- private TextView shellOrigin;
+ private TextView shellOrigin,shellBrand,extensionReceipt;
+ private Button shellMenu,shellTools;
+ private boolean pageUiReady=false,initialPageLoaded=false;
+ private static final String EXT_VERSION="0.1.3";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -221,11 +224,16 @@ public final class BrowserActivity extends Activity {
  // or on non-conversation pages where the verified origin must remain visible.
  private void refreshShellChrome(){
   if(!isUnified()||shellToolbar==null||controls==null)return;
-  boolean show=controls.getVisibility()==android.view.View.VISIBLE||!captureSafePage;
+  boolean expanded=controls.getVisibility()==android.view.View.VISIBLE;
+  boolean fallback=captureSafePage&&!expanded&&!pageUiReady;
+  boolean show=expanded||!captureSafePage||fallback;
   int mode=show?android.view.View.VISIBLE:android.view.View.GONE;
   shellToolbar.setVisibility(mode);
-  if(status!=null)status.setVisibility(mode);
-  if(shellOrigin!=null)shellOrigin.setVisibility(mode);
+  if(shellMenu!=null)shellMenu.setText(fallback?"افزونه جارویس":"☰");
+  if(shellBrand!=null)shellBrand.setVisibility(fallback?android.view.View.GONE:android.view.View.VISIBLE);
+  if(shellTools!=null)shellTools.setVisibility(fallback?android.view.View.GONE:android.view.View.VISIBLE);
+  if(status!=null)status.setVisibility(fallback?android.view.View.GONE:mode);
+  if(shellOrigin!=null)shellOrigin.setVisibility(fallback?android.view.View.GONE:mode);
  }
  @Override public void onBackPressed(){
   if(isUnified()&&controls!=null&&captureSafePage&&unlocked()){
@@ -262,15 +270,16 @@ public final class BrowserActivity extends Activity {
   LinearLayout toolbar=new LinearLayout(this);shellToolbar=toolbar;toolbar.setOrientation(0);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
   int dp=Math.max(1,(int)getResources().getDisplayMetrics().density);
   toolbar.setPadding(8*dp,2*dp,8*dp,2*dp);root.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
-  Button menu=new Button(this);menu.setText("☰");menu.setContentDescription("امکانات بیشتر JARVIS AMIN");menu.setMinHeight(0);menu.setMinimumHeight(0);menu.setMinWidth(0);menu.setMinimumWidth(0);menu.setPadding(0,0,0,0);
+  Button menu=new Button(this);shellMenu=menu;menu.setText("☰");menu.setContentDescription("امکانات بیشتر JARVIS AMIN");menu.setMinHeight(0);menu.setMinimumHeight(0);menu.setMinWidth(0);menu.setMinimumWidth(0);menu.setPadding(0,0,0,0);
   toolbar.addView(menu,new LinearLayout.LayoutParams(44*dp,44*dp));
-  TextView brand=new TextView(this);brand.setTag("jarvis-brand");brand.setText("JARVIS AMIN");brand.setTextSize(20);brand.setTypeface(null,android.graphics.Typeface.BOLD);brand.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);brand.setGravity(android.view.Gravity.CENTER);
+  TextView brand=new TextView(this);shellBrand=brand;brand.setTag("jarvis-brand");brand.setText("JARVIS AMIN");brand.setTextSize(20);brand.setTypeface(null,android.graphics.Typeface.BOLD);brand.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);brand.setGravity(android.view.Gravity.CENTER);
   toolbar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-  Button tools=new Button(this);tools.setText("اتصال");tools.setContentDescription("اتصال همین گفتگو");tools.setMinHeight(0);tools.setMinimumHeight(0);tools.setPadding(8*dp,0,8*dp,0);toolbar.addView(tools,new LinearLayout.LayoutParams(-2,44*dp));
+  Button tools=new Button(this);shellTools=tools;tools.setText("اتصال");tools.setContentDescription("اتصال همین گفتگو");tools.setMinHeight(0);tools.setMinimumHeight(0);tools.setPadding(8*dp,0,8*dp,0);toolbar.addView(tools,new LinearLayout.LayoutParams(-2,44*dp));
   if(isUnified()){
    selfTestStatus=new TextView(this);selfTestStatus.setVisibility(android.view.View.GONE);root.addView(selfTestStatus);
   }
   controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
+  extensionReceipt=new TextView(this);extensionReceipt.setTag("jarvis-extension-version");extensionReceipt.setText("در انتظار بررسی نسخه افزونه");controls.addView(extensionReceipt);
   if(isUnified()){
    Button assistant=new Button(this);assistant.setText("دستیار و پروژه‌ها");assistant.setTag("jarvis-return-assistant");controls.addView(assistant);
    assistant.setOnClickListener(v->{if(active&&unlocked())startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));});
@@ -327,7 +336,7 @@ public final class BrowserActivity extends Activity {
   session.setNavigationDelegate(new GeckoSession.NavigationDelegate(){
    @Override public void onCanGoBack(GeckoSession source,boolean canGoBack){back.setEnabled(canGoBack);}
    @Override public void onLocationChange(GeckoSession source,String url,java.util.List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture){
-    if(!java.util.Objects.equals(pageUrl,url)){cancelViewImage();cancelUpload();rejectPendingMicrophone();}pageUrl=url==null?"":url;
+    if(!java.util.Objects.equals(pageUrl,url)){pageUiReady=false;cancelViewImage();cancelUpload();rejectPendingMicrophone();}pageUrl=url==null?"":url;
     captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();
     android.net.Uri u=url==null?null:android.net.Uri.parse(url);
     origin.setText(u!=null&&u.getHost()!=null?u.getScheme()+"://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort()):"نشانی وب تأیید نشده");
@@ -335,7 +344,7 @@ public final class BrowserActivity extends Activity {
    }
   });
   session.setProgressDelegate(new GeckoSession.ProgressDelegate(){
-   @Override public void onPageStart(GeckoSession source,String url){cancelViewImage();captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();}
+   @Override public void onPageStart(GeckoSession source,String url){cancelViewImage();pageUiReady=false;captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();}
   });
   session.setPromptDelegate(new GeckoSession.PromptDelegate(){
    @Override public GeckoResult<GeckoSession.PromptDelegate.PromptResponse> onFilePrompt(GeckoSession source,GeckoSession.PromptDelegate.FilePrompt prompt){
@@ -360,10 +369,11 @@ public final class BrowserActivity extends Activity {
    }
   });
   session.open(runtime);view.setSession(session);
-  runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/jarvis/",EXT_ID).accept(
+  Runnable installCurrentExtension=()->runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/jarvis/",EXT_ID).accept(
    ext->{
     if(isDestroyed())return;
-    if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)){status.setText("افزونه معتبر نیست.");return;}
+    if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)||ext.metaData==null||!EXT_VERSION.equals(ext.metaData.version)){status.setText("نسخه افزونه معتبر نیست؛ اتصال تأیید نشد.");extensionReceipt.setText("ناموفق");loadInitialPage();return;}
+    extensionReceipt.setText((getPackageName().endsWith(".emulatortest")&&getIntent().getBooleanExtra("jarvis.upgrade_fixture",false)?"0.1.2 → ":"")+ext.metaData.version);
     ext.setMessageDelegate(new WebExtension.MessageDelegate(){
      @Override public void onConnect(WebExtension.Port p){
       if(isDestroyed()||p.sender.environmentType!=WebExtension.MessageSender.ENV_TYPE_EXTENSION||p.sender.session!=null||!EXT_ID.equals(p.sender.webExtension.id)){p.disconnect();return;}
@@ -374,6 +384,11 @@ public final class BrowserActivity extends Activity {
        @Override public void onPortMessage(Object msg,WebExtension.Port from){
         if(port!=from||!active||!(msg instanceof JSONObject))return;
         String s=((JSONObject)msg).optString("state");
+        if("page_ui_ready".equals(s)){
+         String requested=((JSONObject)msg).optString("path");String exact=conversationPath(pageUrl);
+         if(!isUnified()||!unlocked()||!captureAllowedUrl(pageUrl)||!(requested.equals(exact)||("/".equals(requested)&&("https://chatgpt.com/".equals(pageUrl)||"https://chatgpt.com".equals(pageUrl)))))return;
+         pageUiReady=((JSONObject)msg).optBoolean("entry",false);refreshShellChrome();return;
+        }
         if("open_native_tools".equals(s)){
          String requested=((JSONObject)msg).optString("path");
          String exact=conversationPath(pageUrl);
@@ -392,13 +407,20 @@ public final class BrowserActivity extends Activity {
         else if("disconnected".equals(s)){localReady=false;status.setText(pendingPairAddress!=null?"در حال اتصال گوشی…":"پل قطع است.");}
         else if("error".equals(s)){localReady=false;status.setText("در حال بررسی اتصال گوشی…");if(pendingPairAddress!=null){timer.removeCallbacks(pairRetry);timer.postDelayed(pairRetry,1000L);}}
        }
-       @Override public void onDisconnect(WebExtension.Port from){if(port==from){port=null;localReady=false;status.setText("پل قطع است.");}}
+       @Override public void onDisconnect(WebExtension.Port from){if(port==from){port=null;localReady=false;pageUiReady=false;status.setText("پل قطع است.");refreshShellChrome();}}
       });
       tryInternalPairing();
      }
     },"jarvis_bridge");
-    status.setText("در حال آماده‌سازی اتصال داخلی…");
-   },e->{if(!isDestroyed())status.setText("بارگذاری افزونه داخلی ناموفق بود.");});
+    status.setText("در حال آماده‌سازی اتصال داخلی…");loadInitialPage();
+   },e->{if(!isDestroyed()){status.setText("بارگذاری افزونه داخلی ناموفق بود.");extensionReceipt.setText("ناموفق");loadInitialPage();}});
+  // Only the isolated emulator may preinstall the exact previous bundled extension.
+  // This tests the same-ID upgrade in a real Gecko profile; production contains no fixture.
+  if(getPackageName().endsWith(".emulatortest")&&getIntent().getBooleanExtra("jarvis.upgrade_fixture",false)){
+   runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/jarvis-old/",EXT_ID).accept(
+    old->{if(isDestroyed())return;if(old.isBuiltIn&&EXT_ID.equals(old.id)&&old.metaData!=null&&"0.1.2".equals(old.metaData.version))installCurrentExtension.run();else{extensionReceipt.setText("previous version invalid");loadInitialPage();}},
+    e->{if(!isDestroyed()){extensionReceipt.setText("previous install failed");loadInitialPage();}});
+  }else installCurrentExtension.run();
   pair.setOnClickListener(v->{
    String a=pairing.getText().toString().trim();
    if(!active||!unlocked()||port==null||!a.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){status.setText("نشانی محلی معتبر یا افزونه آماده نیست.");return;}
@@ -411,7 +433,10 @@ public final class BrowserActivity extends Activity {
   back.setOnClickListener(v->session.goBack());
   setControlsVisible(false);
   acceptInternalPairing(getIntent());acceptSelfTest(getIntent());
-  session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
+ }
+ private void loadInitialPage(){
+  if(initialPageLoaded||isDestroyed()||session==null)return;
+  initialPageLoaded=true;session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
  }
  private boolean isUnified(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest");}
  private void acceptInternalPairing(Intent incoming){

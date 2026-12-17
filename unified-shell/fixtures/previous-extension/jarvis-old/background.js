@@ -1,0 +1,229 @@
+"use strict";
+let native,ws=null,ready=false,task=null,seq=0,pending=new Map(),busy=false,nativeVisible=false,bound=null,pairDeadline=0,controlsRequest=null;
+const validPath=url=>{try{const u=new URL(url);return u.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)?u.pathname:null;}catch(e){return null;}};
+const notice=state=>{try{native.postMessage({state});}catch(e){}};
+let recoveryAddress=null,recoveryTimer=null,recoveryDelay=500;
+function close(recover=false){
+ const keep=recover&&bound?.kind==="goal_project"&&recoveryAddress&&performance.now()<pairDeadline&&performance.now()<bound.deadline&&bound.until>Date.now();
+ const old=ws;ws=null;ready=false;busy=false;controlsRequest=null;
+ if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}
+ if(!keep){task=null;bound=null;pairDeadline=0;recoveryAddress=null;recoveryDelay=500;}
+ if(old)old.close();
+ for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error("closed"));}
+ pending.clear();notice("disconnected");
+ if(keep)scheduleRecovery();
+}
+function scheduleRecovery(){
+ if(!recoveryAddress||!bound||bound.kind!=="goal_project"||performance.now()>=pairDeadline||performance.now()>=bound.deadline||bound.until<=Date.now()){close();return;}
+ if(!nativeVisible||ws||recoveryTimer!==null)return;
+ recoveryTimer=setTimeout(()=>{
+  recoveryTimer=null;
+  if(!nativeVisible)return;
+  if(!bound||performance.now()>=pairDeadline||performance.now()>=bound.deadline||bound.until<=Date.now()){close();return;}
+  pair(recoveryAddress,0,true);
+ },recoveryDelay);
+ recoveryDelay=Math.min(recoveryDelay*2,30000);
+}
+function rpc(method,params={}){
+ if(!ws||ws.readyState!==WebSocket.OPEN)return Promise.reject(Error("closed"));
+ const id=++seq;
+ return new Promise((resolve,reject)=>{
+  const timer=setTimeout(()=>{pending.delete(id);reject(Error("timeout"));close(true);},8000);
+  pending.set(id,{resolve,reject,timer});
+  try{ws.send(JSON.stringify({jsonrpc:"2.0",id,method,params}));}catch(e){clearTimeout(timer);pending.delete(id);reject(e);}
+ });
+}
+async function call(name,args){
+ const r=await rpc("tools/call",{name,arguments:args});
+ if(r.isError||r.content?.length!==1||r.content[0].type!=="text")throw Error("bad result");
+ return JSON.parse(r.content[0].text);
+}
+function pair(address,durationMs=600000,resume=false){
+ if(!resume)close();
+ if(typeof address!=="string"||!/^ws:\/\/127\.0\.0\.1:18765\/\?token=[0-9a-f]{64}$/.test(address)){notice("error");return;}
+ recoveryAddress=address;
+ if(!resume)pairDeadline=performance.now()+(durationMs===86400000?86400000:600000);
+ let s;try{s=new WebSocket(address);}catch(e){close(true);return;}ws=s;
+ s.onmessage=e=>{
+  if(ws!==s)return;
+  try{
+   if(typeof e.data!=="string"||e.data.length>32768)throw Error("invalid frame");
+   const msg=JSON.parse(e.data),p=pending.get(msg.id);
+   if(!p)return;
+   pending.delete(msg.id);clearTimeout(p.timer);
+   if(msg.error)p.reject(Error("rejected"));else p.resolve(msg.result);
+  }catch(e){close();}
+ };
+ s.onerror=()=>{if(ws===s){close(true);notice("error");}};
+ s.onclose=()=>{if(ws===s)close(true);};
+ s.onopen=async()=>{
+  try{
+   await rpc("initialize",{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"jarvis-builtin",version:"0.1.0"}});
+   if(ws!==s)return;
+   s.send(JSON.stringify({jsonrpc:"2.0",method:"notifications/initialized"}));
+   const list=await rpc("tools/list");
+   if(ws!==s)return;
+   const names=list.tools.map(t=>t.name).sort().join(",");
+   if(names!=="echo,propose_device_action,read_device_action_result,read_request,reply_request")throw Error("unexpected server");
+   ready=true;recoveryDelay=500;notice("ready");
+   if(bound?.kind==="goal_project"&&nativeVisible&&performance.now()<bound.deadline&&bound.until>Date.now())try{native.postMessage({state:"goal_session_bound",path:bound.path});}catch(e){}
+  }catch(e){if(ws===s){close(true);notice("error");}}
+ };
+}
+let nativeAttempts=0;
+async function localSelfTest(request){
+ const validId=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
+ const report=state=>{try{native.postMessage({state,request});}catch(e){}};
+ if(!validId(request)||!ready||!nativeVisible||busy||performance.now()>=pairDeadline){report("self_test_fail");return;}
+ const connection=ws;
+ const live=()=>ws===connection&&ready&&nativeVisible&&performance.now()<pairDeadline;
+ busy=true;
+ try{
+  const q=await call("read_request",{});
+  if(!live()||q.kind!=="local_self_test"||q.id!==request||q.state!=="pending"||!validId(q.text)||q.expires_at_ms<=Date.now())throw Error("invalid self test");
+  const e=await rpc("tools/call",{name:"echo",arguments:{message:q.text}});
+  if(!live()||e.isError||e.content?.length!==1||e.content[0].text!==q.text)throw Error("echo mismatch");
+  const p=await call("propose_device_action",{id:q.id,action:"battery"});
+  if(!live()||p.id!==q.id||p.action!=="battery"||!["awaiting_owner","already_proposed"].includes(p.state))throw Error("proposal");
+  for(let i=0;i<20;i++){
+   if(!live()||q.expires_at_ms<=Date.now())throw Error("expired");
+   const r=await call("read_device_action_result",{id:q.id});
+   if(!live()||r.id!==q.id||r.action!=="battery")throw Error("wrong result");
+   if(r.state==="completed"){
+    if(typeof r.text!=="string"||!/^شارژ باتری: (?:100|[1-9]?[0-9])٪$/.test(r.text))throw Error("invalid battery result");
+    const ack=await call("reply_request",{id:q.id,text:q.text});
+    if(!live()||ack.id!==q.id||ack.state!=="reply_written")throw Error("wrong reply");
+    report("self_test_pass");return;
+   }
+   if(r.state!=="awaiting_owner")throw Error("not completed");
+   await new Promise(resolve=>setTimeout(resolve,300));
+  }
+  throw Error("result timeout");
+ }catch(e){report("self_test_fail");}
+ finally{if(ws===connection)busy=false;}
+}
+function connectNative(){
+ if(native||nativeAttempts>=12)return;
+ nativeAttempts++;
+ const retry=()=>{if(!native&&nativeAttempts<12)setTimeout(connectNative,500);};
+ try{
+  const p=browser.runtime.connectNative("jarvis_bridge");native=p;
+  p.onMessage.addListener(m=>{
+   if(native!==p)return;
+   if(m?.op==="visibility"){nativeVisible=m.visible===true;if(!nativeVisible)controlsRequest=null;else if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();return;}
+   if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
+   else if(m?.op==="local_self_test"){return localSelfTest(m.request);}
+   else if(m?.op==="show_controls"&&nativeVisible){
+    if(!ready||performance.now()>=pairDeadline||typeof m.path!=="string"||validPath("https://chatgpt.com"+m.path)!==m.path||typeof m.request!=="string"||!/^[a-f0-9-]{36}$/.test(m.request)){notice("select_chat");return;}
+    controlsRequest={path:m.path,id:m.request,deadline:performance.now()+8000};
+   }
+  });
+  p.onDisconnect.addListener(()=>{
+   if(native!==p)return;
+   close();native=null;nativeVisible=false;retry();
+  });
+ }catch(e){native=null;retry();}
+}
+connectNative();
+async function readActionResult(current,connection){
+ const result=await call("read_device_action_result",{id:current.id});
+ if(ws!==connection||!ready||!nativeVisible||task!==current||current.expires<=Date.now()||result.id!==current.id||result.action!==current.action)return {ok:false};
+ if(result.state==="expired")return {ok:true,id:current.id,action:current.action,state:"failed",text:"مهلت تأیید فرمان پایان یافت؛ اجرا تأیید نشد."};
+ if(result.state==="awaiting_owner")return {ok:true,id:current.id,action:current.action,state:"awaiting_owner",text:""};
+ if(!["completed","declined","failed"].includes(result.state)||typeof result.text!=="string"||new TextEncoder().encode(result.text).length>2048)return {ok:false};
+ return {ok:true,id:current.id,action:current.action,state:result.state,text:result.text};
+}
+browser.runtime.onMessage.addListener(async(m,sender)=>{
+ const path=validPath(sender.url);
+ // Navigation to Jarvis' own local tools is not a device command or an authorization.
+ // It is accepted only from the visible top-frame official conversation/home page.
+ if(m?.op==="open_native_tools"){
+  if(sender.frameId!==0||!nativeVisible||!native)return {ok:false};
+  let u;try{u=new URL(sender.url);}catch(e){return {ok:false};}
+  if(u.origin!=="https://chatgpt.com"||(!path&&u.pathname!=="/")||u.search||u.hash)return {ok:false};
+  try{native.postMessage({state:"open_native_tools",path:path||"/"});return {ok:true};}catch(e){return {ok:false};}
+ }
+ if(!path||sender.frameId!==0)return {ok:false};
+ if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id&&path===bound.path){close();return {ok:true};}
+ if(!ready||!nativeVisible)return {ok:false};
+ if(performance.now()>=pairDeadline||bound&&(bound.until<=Date.now()||performance.now()>=bound.deadline)){close();return {ok:false};}
+ if(m?.op==="poll_controls"){
+  const c=controlsRequest;
+  if(!c||performance.now()>=c.deadline||path!==c.path)return {ok:false};
+  return {ok:true,request:c.id};
+ }
+ if(m?.op==="controls_opened"){
+  const c=controlsRequest;
+  if(!c||performance.now()>=c.deadline||path!==c.path||m.request!==c.id)return {ok:false};
+  controlsRequest=null;
+  try{native.postMessage({state:"controls_opened",request:c.id});}catch(e){return {ok:false};}
+  return {ok:true};
+ }
+ // Opening the owner-selected controls must not wait for an in-flight device RPC.
+ if(m?.op==="resume_goal_session"){
+  if(!bound||bound.kind!=="goal_project"||bound.path!==path)return {ok:false};
+  const remaining=Math.floor(Math.min(pairDeadline,bound.deadline)-performance.now());
+  if(remaining<=0||bound.until<=Date.now())return {ok:false};
+  return {ok:true,sessionId:bound.id,until:bound.until,remaining};
+ }
+ if(busy)return {ok:false};
+ if(m?.op==="bind_session"){
+  if(bound||task&&task.path!==path)return {ok:false};
+  const kind=m.kind??"task";
+  if(!["task","secretary_review","goal_project"].includes(kind))return {ok:false};
+  const remaining=Math.floor(pairDeadline-performance.now());
+  const duration=Math.min(remaining,kind==="secretary_review"?600000:86400000);
+  if(duration<=0){close();return {ok:false};}
+  bound={id:crypto.randomUUID(),path,kind,until:Date.now()+duration,deadline:performance.now()+duration};
+  if(kind==="goal_project")try{native.postMessage({state:"goal_session_bound",path});}catch(e){}
+  return {ok:true,sessionId:bound.id,until:bound.until};
+ }
+ if(bound&&(path!==bound.path||m?.sessionId!==bound.id))return {ok:false};
+ const connection=ws;
+ busy=true;
+ try{
+  if(m?.op==="claim_goal_request"){
+   if(!bound||bound.kind!=="goal_project"||!task||task.path!==path||task.id!==m.id||!["goal_project","goal_repair"].includes(task.kind)||task.expires<=Date.now())return {ok:false};
+   if(task.claimed)return {ok:false};
+   task.claimed=true;return {ok:true};
+  }
+  if(m?.op==="read"){
+   const q=await call("read_request",{});
+   if(ws!==connection||!ready||!nativeVisible||q.state!=="pending"||!/^[a-f0-9-]{36}$/.test(q.id)||typeof q.text!=="string"||!Number.isSafeInteger(q.expires_at_ms)||q.expires_at_ms<=Date.now())return {ok:false};
+   const kind=q.kind??"task";
+   if(kind==="goal_repair"){
+    const m=/^([a-f0-9-]{36})\|([1-9][0-9]*)\|([0-9]{1,2})\|([0-9]{1,2})$/.exec(q.text);
+    if(!m||bound?.kind!=="goal_project"||(q.conversation?typeof q.conversation!=="string"||q.conversation!==path:bound.lastGoal!==m[1])||Number(m[4])<1||Number(m[4])>16||Number(m[3])>=Number(m[4]))return {ok:false};
+   }else if(kind!==(bound?.kind??"task")||!["task","secretary_review","goal_project"].includes(kind)||kind==="goal_project"&&!bound)return {ok:false};
+   if(kind==="goal_project"&&q.conversation&&q.conversation!==path)return {ok:false};
+   if(kind==="secretary_review"&&(!bound||q.expires_at_ms>Date.now()+60000))return {ok:false};
+   if(task&&task.id===q.id&&(task.path!==path||task.kind!==kind))return {ok:false};
+   if(!task||task.id!==q.id)task={id:q.id,path,kind,expires:q.expires_at_ms,action:null};
+   else if(["goal_project","goal_repair"].includes(kind))task.expires=q.expires_at_ms;
+   return {ok:true,id:q.id,text:q.text,kind,expires:q.expires_at_ms,claimed:task.claimed===true};
+  }
+  if(m?.op==="device_action"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.expires>Date.now()){
+   const allowed=["status","battery","storage","connection","open_wifi_settings","open_jarvis_settings","diagnose","open_chatgpt","open_github","store_chatgpt","store_github"];
+   if(!allowed.includes(m.action)||task.action&&task.action!==m.action)return {ok:false};
+   const current=task;
+   const proposal=await call("propose_device_action",{id:current.id,action:m.action});
+   if(ws!==connection||task!==current||proposal.id!==current.id||proposal.action!==m.action||!["awaiting_owner","already_proposed"].includes(proposal.state))return {ok:false};
+   current.action=m.action;
+   if(!nativeVisible)return {ok:false};
+   return await readActionResult(current,connection);
+  }
+  if(m?.op==="device_action_result"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.action===m.action&&task.expires>Date.now()){
+   return await readActionResult(task,connection);
+  }
+  if(m?.op==="reply"&&task&&task.path===path&&task.id===m.id&&task.expires>Date.now()&&typeof m.text==="string"&&m.text.trim()&&new TextEncoder().encode(m.text).length<=4096){
+   const current=task,args={id:current.id,text:m.text};
+   if(["goal_project","goal_repair"].includes(current.kind))args.conversation=path;
+   const r=await call("reply_request",args);
+   if(ws!==connection||!nativeVisible||task!==current||!(r.state==="reply_written"||["goal_project","goal_repair"].includes(current.kind)&&r.state==="already_answered_exact")||r.id!==current.id)return {ok:false};
+   if(current.kind==="goal_project"&&bound?.kind==="goal_project")bound.lastGoal=current.id;
+   task=null;return {ok:true};
+  }
+  return {ok:false};
+ }catch(e){return {ok:false};}
+ finally{if(ws===connection)busy=false;}
+});

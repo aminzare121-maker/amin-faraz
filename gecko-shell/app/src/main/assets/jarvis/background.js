@@ -137,11 +137,11 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
  const path=validPath(sender.url);
  // Navigation to Jarvis' own local tools is not a device command or an authorization.
  // It is accepted only from the visible top-frame official conversation/home page.
- if(m?.op==="open_native_tools"){
+ if(m?.op==="open_native_tools"||m?.op==="page_ui_ready"){
   if(sender.frameId!==0||!nativeVisible||!native)return {ok:false};
   let u;try{u=new URL(sender.url);}catch(e){return {ok:false};}
   if(u.origin!=="https://chatgpt.com"||(!path&&u.pathname!=="/")||u.search||u.hash)return {ok:false};
-  try{native.postMessage({state:"open_native_tools",path:path||"/"});return {ok:true};}catch(e){return {ok:false};}
+  try{native.postMessage({state:m.op,path:path||"/",entry:m.op==="page_ui_ready"&&m.entry===true});return {ok:true};}catch(e){return {ok:false};}
  }
  if(!path||sender.frameId!==0)return {ok:false};
  if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id&&path===bound.path){close();return {ok:true};}

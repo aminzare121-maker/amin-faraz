@@ -104,11 +104,11 @@ assert.ok(browser.includes('brand.setText("JARVIS AMIN")'));
 assert.ok(browser.includes('origin.setText("https://chatgpt.com")'));
 const brandedContent=read("gecko-shell/app/src/main/assets/jarvis/content.js");
 assert.ok(brandedContent.includes('location.origin!=="https://chatgpt.com"'));
-assert.ok(brandedContent.includes('||!composer())return;'));
+assert.ok(brandedContent.includes('||!uiComposer())return;'));
 assert.ok(brandedContent.includes('node.textContent.trim()==="ChatGPT"'));
 console.log("JARVIS_AMIN_BRAND_AND_ORIGIN_CONTRACT=PASS");
 
-assert.ok(browser.includes('boolean show=controls.getVisibility()==android.view.View.VISIBLE||!captureSafePage;'));
+assert.ok(browser.includes('boolean show=expanded||!captureSafePage||fallback;'));
 assert.ok(browser.includes('shellToolbar.setVisibility(mode)'));
 assert.ok(browser.includes('root.addView(view,new LinearLayout.LayoutParams(-1,0,1))'));
 assert.ok(browser.includes('onBackPressed()'));
@@ -124,3 +124,13 @@ const pluginBackground=read("gecko-shell/app/src/main/assets/jarvis/background.j
 assert.ok(pluginBackground.includes('if(sender.frameId!==0||!nativeVisible||!native)return {ok:false};'));
 assert.ok(browser.includes('if("open_native_tools".equals(s))'));
 console.log("JARVIS_SINGLE_PLUGIN_ENTRY_AND_LOCAL_MENU_SCOPE=PASS (source assertions)");
+
+const currentExtension=JSON.parse(read("gecko-shell/app/src/main/assets/jarvis/manifest.json"));
+const previousExtension=JSON.parse(read("unified-shell/fixtures/previous-extension/jarvis-old/manifest.json"));
+assert.equal(currentExtension.version,"0.1.3");assert.equal(previousExtension.version,"0.1.2");
+assert.equal(currentExtension.browser_specific_settings.gecko.id,previousExtension.browser_specific_settings.gecko.id);
+assert.ok(browser.includes('!EXT_VERSION.equals(ext.metaData.version)'));
+assert.ok(browser.includes('boolean fallback=captureSafePage&&!expanded&&!pageUiReady;'));
+assert.ok(main.includes('simple_offered_v22'));
+assert.ok(brandedContent.includes('op:"page_ui_ready"'));
+console.log("JARVIS_UPGRADE_VERSION_AND_FALLBACK_CONTRACT=PASS (source assertions)");

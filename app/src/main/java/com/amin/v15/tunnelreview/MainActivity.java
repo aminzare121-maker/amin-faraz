@@ -666,8 +666,8 @@ public final class MainActivity extends Activity {
   // Prompt once on first use; skipping is not a readiness or account attestation.
   var prefs=getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE);
   if(simpleMode){
-   if(!getPackageName().endsWith(".emulatortest")&&!prefs.getBoolean("simple_offered",false)&&!isFinishing()){
-    prefs.edit().putBoolean("simple_offered",true).apply();
+   if(!getPackageName().endsWith(".emulatortest")&&!prefs.getBoolean("simple_offered_v22",false)&&!isFinishing()){
+    prefs.edit().putBoolean("simple_offered_v22",true).apply();
     h.post(()->{if(foreground&&deviceUnlocked()&&!isFinishing())simpleConnection();});
    }
    return;
