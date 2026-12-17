@@ -502,7 +502,16 @@ public final class BrowserActivity extends Activity {
   session.setNavigationDelegate(new GeckoSession.NavigationDelegate(){
    @Override public void onCanGoBack(GeckoSession source,boolean canGoBack){back.setEnabled(canGoBack);}
    @Override public void onLocationChange(GeckoSession source,String url,java.util.List<GeckoSession.PermissionDelegate.ContentPermission> perms,Boolean gesture){
+    String previousConversation=conversationPath(pageUrl);
+    String nextConversation=conversationPath(url==null?"":url);
     if(!java.util.Objects.equals(pageUrl,url)){pageUiReady=false;cancelViewImage();cancelUpload();rejectPendingMicrophone();}pageUrl=url==null?"":url;
+    if(previousConversation!=null&&!previousConversation.equals(nextConversation)){
+     controlsRequest="";timer.removeCallbacks(controlsTimeout);
+     taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);
+     // A location change inside the SPA need not produce a content pagehide event.
+     // Revoke the prior exact conversation only, including while the Activity is paused.
+     if(port!=null)try{port.postMessage(new JSONObject().put("op","conversation_navigated").put("from",previousConversation).put("to",nextConversation==null?"":nextConversation));}catch(Exception ignored){}
+    }
     captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();
     android.net.Uri u=url==null?null:android.net.Uri.parse(url);
     origin.setText(u!=null&&u.getHost()!=null?u.getScheme()+"://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort()):"نشانی وب تأیید نشده");

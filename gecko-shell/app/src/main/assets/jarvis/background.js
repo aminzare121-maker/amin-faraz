@@ -121,6 +121,17 @@ function connectNative(){
     if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();
     return;
    }
+   if(m?.op==="conversation_navigated"){
+    // Native Gecko navigation is trusted only to revoke the old scope, never to grant a new one.
+    if(typeof m.from!=="string"||validPath("https://chatgpt.com"+m.from)!==m.from||m.to===m.from)return;
+    if(controlsRequest?.path===m.from)controlsRequest=null;
+    if(nativeTaskAuthorization?.path===m.from)nativeTaskAuthorization=null;
+    if(bound?.kind==="task"&&bound.path===m.from){
+     if(busy||task){close();return;}
+     bound=null;notice("conversation_released");
+    }
+    return;
+   }
    if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
    else if(m?.op==="local_self_test"){return localSelfTest(m.request);}
    else if(m?.op==="authorize_task"&&nativeVisible){
