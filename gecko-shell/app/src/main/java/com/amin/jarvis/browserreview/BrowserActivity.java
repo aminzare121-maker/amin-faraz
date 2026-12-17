@@ -26,6 +26,8 @@ public final class BrowserActivity extends Activity {
  private EditText pairing;
  private boolean active;
  private LinearLayout controls;
+ private LinearLayout shellToolbar;
+ private TextView shellOrigin;
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -36,7 +38,7 @@ public final class BrowserActivity extends Activity {
  private void tryInternalPairing(){
   if(pendingPairAddress==null||!active||!unlocked()||port==null)return;
   timer.removeCallbacks(pairRetry);
-  if(pairAttempts>=3){pendingPairAddress=null;status.setText("اتصال گوشی کامل نشد؛ از دستیار دوباره اتصال را بزنید.");return;}
+  if(pairAttempts>=3){pendingPairAddress=null;status.setText("اتصال گوشی کامل نشد؛ از دستیار دوباره اتصال را بزنید.");Toast.makeText(this,"اتصال برقرار نشد؛ از دکمه برگشت گوشی، امکانات بیشتر را باز کنید.",Toast.LENGTH_LONG).show();return;}
   pairAttempts++;
   try{sendPair(pendingPairAddress);timer.postDelayed(pairRetry,12000L);}
   catch(Exception e){timer.postDelayed(pairRetry,1000L);}
@@ -214,7 +216,26 @@ public final class BrowserActivity extends Activity {
    return "https".equalsIgnoreCase(u.getScheme())&&"chatgpt.com".equalsIgnoreCase(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&u.getRawQuery()==null&&u.getRawFragment()==null&&(p.equals("/")||p.isEmpty()||p.matches("/(?:g/[A-Za-z0-9_-]+/)?c/[A-Za-z0-9_-]+/?"));
   }catch(Exception e){return false;}
  }
+ // In the unified app the original web viewport owns the entire ordinary conversation.
+ // Native controls occupy space only while the owner explicitly opens the separate panel,
+ // or on non-conversation pages where the verified origin must remain visible.
+ private void refreshShellChrome(){
+  if(!isUnified()||shellToolbar==null||controls==null)return;
+  boolean show=controls.getVisibility()==android.view.View.VISIBLE||!captureSafePage;
+  int mode=show?android.view.View.VISIBLE:android.view.View.GONE;
+  shellToolbar.setVisibility(mode);
+  if(status!=null)status.setVisibility(mode);
+  if(shellOrigin!=null)shellOrigin.setVisibility(mode);
+ }
+ @Override public void onBackPressed(){
+  if(isUnified()&&controls!=null&&captureSafePage&&unlocked()){
+   setControlsVisible(controls.getVisibility()!=android.view.View.VISIBLE);
+   return;
+  }
+  super.onBackPressed();
+ }
  private void refreshCaptureProtection(){
+  refreshShellChrome();
   if(active&&captureSafePage&&controls!=null&&controls.getVisibility()==android.view.View.GONE&&unlocked())getWindow().clearFlags(WindowManager.LayoutParams.FLAG_SECURE);
   else getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
  }
@@ -238,7 +259,7 @@ public final class BrowserActivity extends Activity {
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(1);setContentView(root);
   // Brand the native shell, never disguise the service or its sign-in origin.
-  LinearLayout toolbar=new LinearLayout(this);toolbar.setOrientation(0);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+  LinearLayout toolbar=new LinearLayout(this);shellToolbar=toolbar;toolbar.setOrientation(0);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
   int dp=Math.max(1,(int)getResources().getDisplayMetrics().density);
   toolbar.setPadding(8*dp,2*dp,8*dp,2*dp);root.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
   Button menu=new Button(this);menu.setText("☰");menu.setContentDescription("امکانات بیشتر JARVIS AMIN");menu.setMinHeight(0);menu.setMinimumHeight(0);menu.setMinWidth(0);menu.setMinimumWidth(0);menu.setPadding(0,0,0,0);
@@ -262,7 +283,7 @@ public final class BrowserActivity extends Activity {
   Button cut=new Button(this);cut.setTag("jarvis-disconnect");cut.setText("قطع اتصال جارویس");controls.addView(cut);
   Button home=new Button(this);home.setText("گفتگوی جدید");controls.addView(home);
   Button back=new Button(this);back.setText("صفحه قبل");back.setEnabled(false);controls.addView(back);
-  TextView origin=new TextView(this);origin.setText("https://chatgpt.com");origin.setTextSize(10);origin.setGravity(android.view.Gravity.CENTER);origin.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(origin);
+  TextView origin=new TextView(this);shellOrigin=origin;origin.setText("https://chatgpt.com");origin.setTextSize(10);origin.setGravity(android.view.Gravity.CENTER);origin.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(origin);
   Button mic=new Button(this);mic.setText("آماده‌سازی میکروفون برای Voice در ChatGPT");controls.addView(mic);
   micStatus=new TextView(this);micStatus.setText("گفتگوی صوتی فقط در صفحه رسمی و با اجازه شما؛ عملکرد واقعی Voice نیازمند آزمون حساب است.");controls.addView(micStatus);
   mic.setOnClickListener(v->{

@@ -17,13 +17,18 @@
  function chatPath(){return location.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(path());}
  function visible(){return document.visibilityState==="visible"&&chatPath();}
  function brandConversationHeader(){
-  if(!visible())return;
-  // Do not change messages, account menus, plan/model names, sign-in or security text.
+  // Exact origin and ordinary composer only: never rename sign-in, messages,
+  // account, billing, security disclosures, or model identities.
+  if(location.origin!=="https://chatgpt.com"||document.visibilityState!=="visible"||(!chatPath()&&path()!=="/")||!composer())return;
   const header=document.querySelector("header");
   if(!header)return;
-  for(const node of header.querySelectorAll("h1,h2,[data-testid='conversation-title']")){
-   if(node.childElementCount===0&&node.textContent.trim()==="ChatGPT")node.textContent="JARVIS AMIN";
+  for(const node of header.querySelectorAll("h1,h2,[data-testid='conversation-title'],[data-testid='model-switcher-dropdown-button'] span")){
+   if(node.childElementCount===0&&node.textContent.trim()==="ChatGPT"&&node.firstChild?.nodeType===3&&node.childNodes.length===1){
+    // Replace only the label's existing text node. No moving, inserting, or styling web controls.
+    node.firstChild.nodeValue="JARVIS AMIN";
+   }
   }
+  if(document.title==="ChatGPT")document.title="JARVIS AMIN";
  }
  function valid(q){return q&&q.path===path()&&q.expires>Date.now();}
  function auto(){return session&&session.path===path()&&session.until>Date.now()&&session.deadline>performance.now();}

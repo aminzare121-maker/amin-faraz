@@ -106,3 +106,10 @@ const brandedContent=read("gecko-shell/app/src/main/assets/jarvis/content.js");
 assert.ok(brandedContent.includes('if(!visible())return;'));
 assert.ok(brandedContent.includes('node.textContent.trim()==="ChatGPT"'));
 console.log("JARVIS_AMIN_BRAND_AND_ORIGIN_CONTRACT=PASS");
+
+assert.ok(browser.includes('boolean show=controls.getVisibility()==android.view.View.VISIBLE||!captureSafePage;'));
+assert.ok(browser.includes('shellToolbar.setVisibility(mode)'));
+assert.ok(browser.includes('root.addView(view,new LinearLayout.LayoutParams(-1,0,1))'));
+assert.ok(browser.includes('onBackPressed()'));
+assert.ok(brandedContent.includes('node.firstChild.nodeValue="JARVIS AMIN"'));
+console.log("JARVIS_ORIGINAL_WEB_VIEWPORT_AND_LABEL_ONLY=PASS (source assertions)");
