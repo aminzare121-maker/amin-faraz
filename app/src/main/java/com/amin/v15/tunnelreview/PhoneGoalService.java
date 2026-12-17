@@ -87,7 +87,8 @@ public final class PhoneGoalService extends Service {
  static String detail(String id,OwnerRecipe.Step step){if(!id.equals(reportId))return "";PhoneGoal.Receipt r=report.get(step);return r==null?"":r.state()+" | تلاش: "+r.attempts()+"\n"+r.value();}
  private static volatile PhoneGoalService instance;
  private final Object lock=new Object();
- private volatile boolean running,localOnly,billable;
+ private volatile boolean running,localOnly,billable,creditInterrupted;
+ private static boolean renewalPending;
  private PowerManager.WakeLock localWake;
  private Thread worker;
  private volatile String planningRequest;
@@ -169,7 +170,7 @@ public final class PhoneGoalService extends Service {
   catch(RuntimeException e){pending=null;JarvisQueue.clearGoalProject(owner.getFilesDir(),id);throw e;}
  }
  static void cancel(Context c){
-  synchronized(PhoneGoalService.class){if(pending!=null&&pending.request()!=null)JarvisQueue.clearGoalProject(c.getFilesDir(),pending.request());pending=null;}
+  synchronized(PhoneGoalService.class){renewalPending=false;if(pending!=null&&pending.request()!=null)JarvisQueue.clearGoalProject(c.getFilesDir(),pending.request());pending=null;}
   PhoneGoalService service=instance;
   if(service!=null)service.pause("توقف توسط مالک؛ رسید مراحل محفوظ است.");
   disarm(c);disarmRemote(c);
@@ -179,9 +180,18 @@ public final class PhoneGoalService extends Service {
   KeyguardManager km=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);
   return km!=null&&p!=null&&p.isInteractive()&&!km.isDeviceLocked()&&!km.isKeyguardLocked();
  }
- private boolean permitted(){return running&&(localOnly||unlocked())&&!Thread.currentThread().isInterrupted()&&(!billable||ProjectBilling.allows(this));}
- private boolean awaitingCredit(){return billable&&!ProjectBilling.allows(this);}
- static void creditRenewed(Context c){if(hasBoundGoal()&&GoalRecovery.conversation(boundGoalPath))resumeRemote(c,boundGoalPath);else recoverLocal(c); }
+ private boolean permitted(){
+  if(!running||Thread.currentThread().isInterrupted()||(!localOnly&&!unlocked()))return false;
+  if(billable&&!ProjectBilling.allows(this))creditInterrupted=true;
+  return !creditInterrupted;
+ }
+ private boolean awaitingCredit(){return creditInterrupted||(billable&&!ProjectBilling.allows(this));}
+ static synchronized void creditRenewed(Context c){
+  if(!ProjectBilling.allows(c))return;
+  if(active){renewalPending=true;return;}
+  renewalPending=false;
+  if(hasBoundGoal()&&GoalRecovery.conversation(boundGoalPath))resumeRemote(c,boundGoalPath);else recoverLocal(c);
+ }
  private boolean persist(GoalCheckpoint.Saved next){
   if(!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(KEY,next.encoded()).commit())return false;
   saved=next;return true;
@@ -218,7 +228,7 @@ public final class PhoneGoalService extends Service {
   return new Notification.Builder(this,"jarvis_goal").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("GOAL V15 در حال اجرا").setContentText("فقط هدف محلی مجاز؛ توقف فوری از همین اعلان").setOngoing(true).setContentIntent(open).addAction(new Notification.Action.Builder(null,"توقف GOAL",stop).build()).build();
  }
  @Override public int onStartCommand(Intent i,int flags,int startId){
-  if(i!=null&&STOP.equals(i.getAction())){pause("هدف به درخواست مالک متوقف شد.");disarm(this);disarmRemote(this);stopSelf();return START_NOT_STICKY;}
+  if(i!=null&&STOP.equals(i.getAction())){synchronized(PhoneGoalService.class){renewalPending=false;}pause("هدف به درخواست مالک متوقف شد.");disarm(this);disarmRemote(this);stopSelf();return START_NOT_STICKY;}
   if(running)return localOnly?START_STICKY:START_NOT_STICKY;
   if(i!=null&&RESUME_PLAN.equals(i.getAction())){
    var plan=planOrigin(this);var objective=pendingObjective(this);String path=i.getStringExtra("conversation");i.removeExtra("conversation");
@@ -481,9 +491,15 @@ public final class PhoneGoalService extends Service {
   }
  }
  @Override public void onDestroy(){
-  pause("سرویس پایان یافت؛ مجوز اجرای جدید ذخیره نشده است.");
+  boolean wasCreditInterrupted=awaitingCredit();
+  pause(wasCreditInterrupted?"اعتبار پروژه پایان یافته؛ هدف محفوظ است.":"سرویس پایان یافت؛ مجوز اجرای جدید ذخیره نشده است.");
   if(receiverRegistered){unregisterReceiver(locked);receiverRegistered=false;}
-  if(instance==this){instance=null;active=false;}
+  boolean retry;
+  synchronized(PhoneGoalService.class){
+   retry=instance==this&&wasCreditInterrupted&&renewalPending;
+   if(instance==this){instance=null;active=false;renewalPending=false;}
+  }
   stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();
+  if(retry)creditRenewed(getApplicationContext());
  }
 }

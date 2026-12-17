@@ -23,6 +23,7 @@ public final class ProjectAccessPassTest {
   reject(prefix+(end+1)+"|"+device,kp,device);
   reject("jarvis-sub-v3|"+id+"|"+start+"|"+(start+30*ProjectAccessPass.DAY_MS)+"|"+device,kp,device);
   try{ProjectAccessPass.verify(token,gen.generateKeyPair().getPublic(),device);throw new AssertionError("wrong issuer");}catch(GeneralSecurityException expected){}
+  if(ProjectAccessPass.observedTime(start-5000,start,1000)!=start+1000||ProjectAccessPass.observedTime(end,start,1000)!=end)throw new AssertionError("clock rollback");
   System.out.println("PROJECT_DAILY_PASS_SIGNATURE_WINDOW=PASS (temporary key; no payment)");
  }
 }

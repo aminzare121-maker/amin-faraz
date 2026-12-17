@@ -15,10 +15,11 @@ final class ProjectBilling {
  static synchronized ProjectAccessPass current(Context c){
   String token=prefs(c).getString("signed_project_pass","");
   if(!token.equals(cachedToken)){
+   long previousNow=cachedToken==null?System.currentTimeMillis():observedNow();
    cachedToken=token;cached=null;
    try{cached=ProjectAccessPass.verify(token,SubscriptionNotice.issuer(c),SubscriptionNotice.installation(c));}
    catch(Exception ignored){}
-   wallAtVerify=System.currentTimeMillis();bootAtVerify=SystemClock.elapsedRealtime();
+   wallAtVerify=Math.max(previousNow,System.currentTimeMillis());bootAtVerify=SystemClock.elapsedRealtime();
   }
   return cached;
  }
@@ -26,7 +27,7 @@ final class ProjectBilling {
   long wall=System.currentTimeMillis();
   long elapsed=Math.max(0,SystemClock.elapsedRealtime()-bootAtVerify);
   // Within this process, rolling back wall time cannot extend a verified pass.
-  return Math.max(wall,wallAtVerify+elapsed);
+  return ProjectAccessPass.observedTime(wall,wallAtVerify,elapsed);
  }
  static synchronized boolean allows(Context c){
   if(!enabled(c))return true;
@@ -38,7 +39,7 @@ final class ProjectBilling {
    var prior=current(c);long now=observedNow();
    if(next.expires()<=now||next.starts()>now||prior!=null&&next.expires()<=prior.expires())return false;
    if(!prefs(c).edit().putString("signed_project_pass",exact).commit())return false;
-   cachedToken=null;current(c);return true;
+   current(c);return true;
   }catch(Exception e){return false;}
  }
  static synchronized String status(Context c){

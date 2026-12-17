@@ -12,6 +12,7 @@ record ProjectAccessPass(UUID id,UUID installation,long starts,long expires){
   if(id==null||installation==null||starts<0||expires<=starts||(expires-starts)%DAY_MS!=0)throw new IllegalArgumentException("project term");
  }
  boolean active(long now){return starts<=now&&now<expires;}
+ static long observedTime(long wall,long previousWall,long elapsed){return Math.max(wall,Math.addExact(previousWall,Math.max(0,elapsed)));}
  static ProjectAccessPass verify(String token,PublicKey issuer,UUID installation)throws GeneralSecurityException{
   try{
    if(token==null||token.length()>4096||issuer==null||installation==null)throw new GeneralSecurityException("project pass unavailable");
