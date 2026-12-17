@@ -93,8 +93,8 @@ public final class UnifiedInstrumentation extends Instrumentation {
   String originalId=java.util.UUID.randomUUID().toString();
   var original=GoalProject.parse(originalId,"=== main.js ===\nfunction solve(a,b){return 0;}\n=== main.alt1.js ===\nfunction solve(a,b){return a-b;}\n=== main.alt2.js ===\nfunction solve(a,b){return a+b;}\n=== goal-tests.json ===\n"+cases,true);
   Activity first=startActivitySync(ProtectedReviewActivity.permittedIntent(c,PhoneGoalActivity.class,120000L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-  runOnMainSync(()->{PhoneGoalService.launchProject((PhoneGoalActivity)first,original);first.finish();});
   String previous=PhoneGoalService.lastProject(c);
+  runOnMainSync(()->{PhoneGoalService.launchProject((PhoneGoalActivity)first,original);first.finish();});
   await("automatic candidate revision failed",60000,()->!PhoneGoalService.active()&&PhoneGoalService.pendingProject(c)==null&&!PhoneGoalService.lastProject(c).equals(previous));
   String selected=PhoneGoalService.lastProject(c);
   if(selected.equals(originalId)||!"passed 2/2".equals(PhoneGoalService.lastTestReceipt(c,selected)))throw new AssertionError("automatic revision receipt");

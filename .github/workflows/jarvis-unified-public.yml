@@ -25,6 +25,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.4.1'
+      - name: Check public AbanTether quote connectivity (separate evidence, no fallback)
+        continue-on-error: true
+        timeout-minutes: 1
+        run: python3 scripts/check_aban_public_quote.py
       - name: Validate conversation bridge
         run: |
           node --check gecko-shell/app/src/main/assets/jarvis/background.js
