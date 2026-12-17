@@ -86,7 +86,8 @@
    if(automatic&&attempted.has(q.id)&&!q.claimed)return;
    const text=JarvisProtocol.prompt(q),baseline=latest();
    if(["goal_project","goal_repair"].includes(q.kind)){
-    if(q.claimed){
+    const known=Array.from(document.querySelectorAll('[data-message-author-role="user"]')).some(n=>(n.innerText||"").includes(q.id));
+    if(q.claimed||known){
      // A page reload may have occurred after clicking send. Never resend
      // uncertain input; recover only a reply with the exact request ID.
      current={id:q.id,kind:q.kind,path:before,expires:q.expires,baseline:null,marker:null,seenAt:0,actionAttempted:false,replyAttempted:false};
@@ -143,7 +144,7 @@
    return;
   }
   if(generation())return;
-  const old=current,node=latest();
+  const old=current,node=["goal_project","goal_repair"].includes(old.kind)&&old.baseline===null?Array.from(document.querySelectorAll('[data-message-author-role="assistant"]')).reverse().find(n=>JarvisProtocol.parse(n.innerText||"",old.id)?.op==="reply")||latest():latest();
   if(!node||node===old.baseline)return;
   const raw=node.innerText||"",frame=JarvisProtocol.parse(raw,old.id);
   if(!frame||["secretary_review","goal_project","goal_repair"].includes(old.kind)&&frame.op!=="reply")return;

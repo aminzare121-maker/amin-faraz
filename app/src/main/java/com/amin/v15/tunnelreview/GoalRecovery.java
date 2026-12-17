@@ -14,6 +14,22 @@ final class GoalRecovery {
    return new Objective(new String(Base64.getDecoder().decode(raw.substring(sep+1)),StandardCharsets.UTF_8),mode.equals("JS"));
   }
  }
+ record Plan(String id,String path,String digest){
+  Plan{
+   if(id==null||!id.matches("[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}")||!conversation(path)||digest==null||!digest.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("plan origin");
+  }
+  static Plan create(String id,String path,Objective objective)throws Exception{return new Plan(id,path,GoalProject.digest(objective.encode().getBytes(StandardCharsets.UTF_8)));}
+  boolean matches(Objective objective,String exactPath){
+   try{return path.equals(exactPath)&&equals(create(id,path,objective));}catch(Exception e){return false;}
+  }
+  String encode(){return id+"|"+path+"|"+digest;}
+  static Plan decode(String raw){
+   if(raw==null||raw.length()>1024)throw new IllegalArgumentException();
+   String[] fields=raw.split("\\|",-1);
+   if(fields.length!=3)throw new IllegalArgumentException();
+   return new Plan(fields[0],fields[1],fields[2]);
+  }
+ }
  static boolean conversation(String path){return path!=null&&path.length()<=512&&path.matches("/(?:g/[A-Za-z0-9_-]+/)?c/[A-Za-z0-9_-]+/?");}
  record Remote(String root,String path,java.math.BigInteger round,String projectPin){
   Remote{

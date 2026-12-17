@@ -66,6 +66,7 @@ function pair(address,durationMs=600000,resume=false){
    const names=list.tools.map(t=>t.name).sort().join(",");
    if(names!=="echo,propose_device_action,read_device_action_result,read_request,reply_request")throw Error("unexpected server");
    ready=true;recoveryDelay=500;notice("ready");
+   if(bound?.kind==="goal_project"&&nativeVisible&&performance.now()<bound.deadline&&bound.until>Date.now())try{native.postMessage({state:"goal_session_bound",path:bound.path});}catch(e){}
   }catch(e){if(ws===s){close(true);notice("error");}}
  };
 }
@@ -186,6 +187,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
     const m=/^([a-f0-9-]{36})\|([1-9][0-9]*)\|([0-9]{1,2})\|([0-9]{1,2})$/.exec(q.text);
     if(!m||bound?.kind!=="goal_project"||(q.conversation?typeof q.conversation!=="string"||q.conversation!==path:bound.lastGoal!==m[1])||Number(m[4])<1||Number(m[4])>16||Number(m[3])>=Number(m[4]))return {ok:false};
    }else if(kind!==(bound?.kind??"task")||!["task","secretary_review","goal_project"].includes(kind)||kind==="goal_project"&&!bound)return {ok:false};
+   if(kind==="goal_project"&&q.conversation&&q.conversation!==path)return {ok:false};
    if(kind==="secretary_review"&&(!bound||q.expires_at_ms>Date.now()+60000))return {ok:false};
    if(task&&task.id===q.id&&(task.path!==path||task.kind!==kind))return {ok:false};
    if(!task||task.id!==q.id)task={id:q.id,path,kind,expires:q.expires_at_ms,action:null};

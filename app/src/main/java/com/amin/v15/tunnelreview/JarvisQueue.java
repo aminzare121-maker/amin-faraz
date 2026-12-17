@@ -37,6 +37,10 @@ final class JarvisQueue {
  static synchronized String publishGoalProject(File dir,String message)throws Exception{
   return publishKind(dir,message,"goal_project",300000L);
  }
+ static synchronized String publishBoundPlan(File dir,GoalRecovery.Plan plan,GoalRecovery.Objective objective)throws Exception{
+  if(plan==null||!plan.matches(objective,plan.path()))throw new IOException("invalid goal origin");
+  return publishKind(dir,objective.text(),"goal_project",300000L,plan.path(),plan.id());
+ }
  static boolean goalKind(String kind){return "goal_project".equals(kind)||"goal_repair".equals(kind);}
  static synchronized String publishGoalRepair(File dir,String message)throws Exception{return publishGoalRepair(dir,message,null);}
  static synchronized String publishGoalRepair(File dir,String message,String path)throws Exception{
@@ -79,12 +83,18 @@ final class JarvisQueue {
   return publishKind(dir,nonce,"local_self_test",60000L);
  }
  private static String publishKind(File dir,String message,String kind,long ttl)throws Exception{return publishKind(dir,message,kind,ttl,null);}
- private static String publishKind(File dir,String message,String kind,long ttl,String path)throws Exception{
+ private static String publishKind(File dir,String message,String kind,long ttl,String path)throws Exception{return publishKind(dir,message,kind,ttl,path,UUID.randomUUID().toString());}
+ private static String publishKind(File dir,String message,String kind,long ttl,String path,String id)throws Exception{
   byte[] bytes=message.getBytes(StandardCharsets.UTF_8);
   if(bytes.length==0||bytes.length>2048)throw new IOException("invalid text");
   JSONObject old=current(dir);
-  if(old!=null&&(reply(dir,old)==null||goalKind(old.optString("kind"))))throw new IOException("pending request or unconsumed project plan");
-  String id=UUID.randomUUID().toString();
+  if(old!=null&&(reply(dir,old)==null||goalKind(old.optString("kind")))){
+   if("goal_project".equals(kind)&&id.equals(old.optString("id"))&&message.equals(old.optString("text"))&&path!=null&&path.equals(old.optString("conversation")))return id;
+   throw new IOException("pending request or unconsumed project plan");
+  }
+  // An old reply from a different boot/window is not proof of a new request.
+  JSONObject oldReply=read(new File(dir,REPLY));
+  if(oldReply!=null&&id.equals(oldReply.optString("id")))new File(dir,REPLY).delete();
   long boot=android.os.SystemClock.elapsedRealtime();
   JSONObject j=new JSONObject().put("id",id).put("text",message).put("kind",kind)
    .put("expires_at_ms",System.currentTimeMillis()+ttl)

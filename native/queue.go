@@ -65,7 +65,7 @@ func loadRequest(now int64)(Request,error){
  if err!=nil{return q,errors.New("suspend-aware clock unavailable")}
  if readLimited(requestPath,&q)!=nil||!idPattern.MatchString(q.ID)||(q.Kind!="task"&&q.Kind!="secretary_review"&&q.Kind!="local_self_test"&&q.Kind!="goal_project"&&q.Kind!="goal_repair")||!utf8.ValidString(q.Text)||len(q.Text)==0||len(q.Text)>2048||q.Expires<=now||q.Expires>now+300000||!validBootWindow(q.BootIssued,q.BootExpires,boot,300000){return Request{},errors.New("no valid current request")}
  if q.Kind=="local_self_test"&&(!idPattern.MatchString(q.Text)||q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid local self-test")}
- if q.Conversation!=""&&(q.Kind!="goal_repair"||!validConversation(q.Conversation)){return Request{},errors.New("invalid request conversation")}
+ if q.Conversation!=""&&((q.Kind!="goal_repair"&&q.Kind!="goal_project")||!validConversation(q.Conversation)){return Request{},errors.New("invalid request conversation")}
  if q.Kind=="goal_repair"&&!validRepairReceipt(q.Text){return Request{},errors.New("invalid repair receipt")}
  if q.Kind=="secretary_review"&&(q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid secretary review deadline")}
  return q,nil

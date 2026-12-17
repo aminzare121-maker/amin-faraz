@@ -85,3 +85,8 @@ assert.ok(goalService.includes('GoalRevisionLoop.run(initial,this::permitted,thi
 assert.doesNotMatch(goalService,/repairRound\s*(?:>=|==|>|<=)/);
 
 console.log("GOAL_REPAIR_COUNTS_ONLY_SOURCE=PASS");
+
+assert.ok(goalService.includes('GoalRecovery.Plan.create(id,path,objective)'));
+assert.ok(goalService.includes('plan.matches(objective,path)'));
+assert.ok(goalQueue.includes('publishBoundPlan'));
+console.log("GOAL_INITIAL_PLAN_RECOVERY_SCOPE=PASS (source assertions)");

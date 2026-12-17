@@ -12,7 +12,8 @@ public final class PhoneGoalService extends Service {
  private static final String STOP="com.amin.jarvis.GOAL_STOP";
  private static final String STORE="jarvis_phone_goal",KEY="checkpoint",PROJECT="pending_local_project",LAST_PROJECT="last_verified_project",LAST_TEST="last_project_test_receipt",LAST_MANIFEST="last_project_manifest_receipt";
  private static final int NOTICE=248;
- private static final String RECOVER="com.amin.jarvis.GOAL_RECOVER_LOCAL",RECOVERY="local_recovery_pin",OBJECTIVE="pending_objective",REMOTE="pending_remote_origin",RESUME_REMOTE="com.amin.jarvis.GOAL_RESUME_REMOTE";
+ private static final String RECOVER="com.amin.jarvis.GOAL_RECOVER_LOCAL",RECOVERY="local_recovery_pin",OBJECTIVE="pending_objective",REMOTE="pending_remote_origin",RESUME_REMOTE="com.amin.jarvis.GOAL_RESUME_REMOTE",PLAN_ORIGIN="pending_plan_origin",RESUME_PLAN="com.amin.jarvis.GOAL_RESUME_PLAN";
+ private static volatile String boundGoalPath;
  private static android.content.SharedPreferences store(Context c){return c.getSharedPreferences(STORE,MODE_PRIVATE);}
  static GoalRecovery.Objective pendingObjective(Context c){
   try{return GoalRecovery.Objective.decode(store(c).getString(OBJECTIVE,null));}catch(RuntimeException e){return null;}
@@ -28,12 +29,24 @@ public final class PhoneGoalService extends Service {
    &&c.getSystemService(NotificationManager.class)!=null&&c.getSystemService(NotificationManager.class).areNotificationsEnabled();
  }
  private static void disarm(Context c){store(c).edit().remove(RECOVERY).commit();}
- private static void disarmRemote(Context c){store(c).edit().remove(REMOTE).commit();}
+ private static void disarmRemote(Context c){store(c).edit().remove(REMOTE).remove(PLAN_ORIGIN).commit();boundGoalPath=null;}
+ private static GoalRecovery.Plan planOrigin(Context c){try{return GoalRecovery.Plan.decode(store(c).getString(PLAN_ORIGIN,null));}catch(RuntimeException e){return null;}}
+ static boolean hasBoundGoal(){return GoalRecovery.conversation(boundGoalPath)&&TunnelService.hasLocalPeer()&&TunnelService.ordinaryDiagnosticsEnabled();}
  private static GoalRecovery.Remote remote(Context c){
   try{return GoalRecovery.Remote.decode(store(c).getString(REMOTE,null));}catch(RuntimeException e){return null;}
  }
  static synchronized void resumeRemote(Context c,String path){
+  if(!GoalRecovery.conversation(path)||!TunnelService.ordinaryDiagnosticsEnabled())return;
+  boundGoalPath=path;
   var origin=remote(c);var project=pendingProject(c);
+  if(project==null){
+   var plan=planOrigin(c);var objective=pendingObjective(c);
+   if(!active&&pending==null&&plan!=null&&plan.matches(objective,path)&&notificationsAllowed(c)){
+    try{c.startForegroundService(new Intent(c,PhoneGoalService.class).setAction(RESUME_PLAN).putExtra("conversation",path));}
+    catch(RuntimeException e){status="هدف اولیه محفوظ است؛ بازیابی نشست فعلاً مجاز نیست.";}
+   }
+   return;
+  }
   if(origin==null||!origin.matches(project,path)||pending!=null||!notificationsAllowed(c)||!TunnelService.ordinaryDiagnosticsEnabled())return;
   var service=instance;
   if(active){
@@ -44,7 +57,7 @@ public final class PhoneGoalService extends Service {
   catch(RuntimeException e){status="هدف محفوظ است؛ سیستم شروع بازیابی را فعلاً مجاز ندانست.";}
  }
  private static boolean savePlanned(Context c,GoalProject.Spec spec,String path)throws Exception{
-  var edit=store(c).edit().putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE);
+  var edit=store(c).edit().putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE).remove(PLAN_ORIGIN);
   if(GoalRecovery.conversation(path))edit.putString(REMOTE,new GoalRecovery.Remote(spec.id(),path,java.math.BigInteger.ZERO,GoalRecovery.pin(spec)).encode());else edit.remove(REMOTE);
   return edit.commit();
  }
@@ -55,7 +68,7 @@ public final class PhoneGoalService extends Service {
   return edit.commit();
  }
  private static boolean saveLocal(Context c,GoalProject.Spec spec)throws Exception{
-  return store(c).edit().putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE).commit();
+  return store(c).edit().putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE).remove(PLAN_ORIGIN).commit();
  }
  private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project,String request,boolean testJs){}
  private static Entry pending;
@@ -125,11 +138,14 @@ public final class PhoneGoalService extends Service {
  }
  static synchronized void launchPlanner(PhoneGoalActivity owner,String goal,boolean testJs)throws Exception{
   if(pending!=null&&SystemClock.elapsedRealtime()>=pending.deadline()){if(pending.request()!=null)JarvisQueue.clearGoalProject(owner.getFilesDir(),pending.request());pending=null;}
-  if(!owner.permitValid()||owner.isFinishing()||active||pending!=null||pendingProject(owner)!=null||!TunnelService.hasLocalPeer())throw new IllegalStateException("planner unavailable");
+  if(!owner.permitValid()||owner.isFinishing()||active||pending!=null||pendingProject(owner)!=null||!hasBoundGoal())throw new IllegalStateException("planner unavailable");
   if(goal==null||goal.isBlank()||goal.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>2048)throw new IllegalArgumentException("goal text");
   var objective=new GoalRecovery.Objective(goal,testJs);
-  if(!store(owner).edit().putString(OBJECTIVE,objective.encode()).commit())throw new IllegalStateException("objective checkpoint");
-  String id=JarvisQueue.publishGoalProject(owner.getFilesDir(),goal),token=UUID.randomUUID().toString();
+  String path=boundGoalPath,id=UUID.randomUUID().toString();
+  var plan=GoalRecovery.Plan.create(id,path,objective);
+  if(!store(owner).edit().putString(OBJECTIVE,objective.encode()).putString(PLAN_ORIGIN,plan.encode()).commit())throw new IllegalStateException("objective checkpoint");
+  JarvisQueue.publishBoundPlan(owner.getFilesDir(),plan,objective);
+  String token=UUID.randomUUID().toString();
   pending=new Entry(token,"",false,SystemClock.elapsedRealtime()+15000L,null,id,testJs);
   try{owner.startForegroundService(new Intent(owner,PhoneGoalService.class).putExtra("ticket",token));}
   catch(RuntimeException e){pending=null;JarvisQueue.clearGoalProject(owner.getFilesDir(),id);throw e;}
@@ -184,6 +200,15 @@ public final class PhoneGoalService extends Service {
  @Override public int onStartCommand(Intent i,int flags,int startId){
   if(i!=null&&STOP.equals(i.getAction())){pause("هدف به درخواست مالک متوقف شد.");disarm(this);disarmRemote(this);stopSelf();return START_NOT_STICKY;}
   if(running)return localOnly?START_STICKY:START_NOT_STICKY;
+  if(i!=null&&RESUME_PLAN.equals(i.getAction())){
+   var plan=planOrigin(this);var objective=pendingObjective(this);String path=i.getStringExtra("conversation");i.removeExtra("conversation");
+   if(plan==null||!plan.matches(objective,path)||pendingProject(this)!=null||!unlocked()||!notificationsAllowed(this)||!TunnelService.ordinaryDiagnosticsEnabled()){stopSelf();return START_NOT_STICKY;}
+   try{
+    startForeground(NOTICE,notice());
+    synchronized(lock){JarvisQueue.publishBoundPlan(getFilesDir(),plan,objective);planningRequest=plan.id();running=true;active=true;status="بازیابی هدف اولیه در همان گفتگو";}
+    worker=new Thread(()->awaitPlan(plan.id(),objective.testJs()),"jarvis-planner-resume");worker.start();return START_NOT_STICKY;
+   }catch(Exception e){pause("هدف اولیه محفوظ است؛ بازیابی فعلاً تأیید نشد.");stopSelf();return START_NOT_STICKY;}
+  }
   if(i!=null&&RESUME_REMOTE.equals(i.getAction())){
    var project=pendingProject(this);var origin=remote(this);String path=i.getStringExtra("conversation");i.removeExtra("conversation");
    if(origin==null||!origin.matches(project,path)||!unlocked()||!notificationsAllowed(this)||!TunnelService.ordinaryDiagnosticsEnabled()){stopSelf();return START_NOT_STICKY;}
@@ -259,10 +284,13 @@ public final class PhoneGoalService extends Service {
     if(reply!=null){
      if(!id.equals(reply.optString("id"))||!permitted())break;
      // The reply is inert text, never an executable command or a new permission.
+     if("BLOCKED".equals(reply.optString("text").trim())){disarmRemote(this);pause("طرح به مانع واقعی گزارش‌شده رسید؛ هدف محفوظ است.");break;}
      var spec=GoalProject.parse(id,reply.optString("text"),testJs);
      synchronized(lock){
       if(!permitted()||!id.equals(planningRequest)||pendingProject(this)!=null)break;
       String path=reply.optString("conversation");
+      var origin=planOrigin(this);
+      if(origin!=null&&(!id.equals(origin.id())||!origin.matches(pendingObjective(this),path))){disarmRemote(this);throw new SecurityException("wrong plan origin");}
       if(!savePlanned(this,spec,path))throw new IllegalStateException("project checkpoint");
       remotePath=GoalRecovery.conversation(path)?path:null;
       JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;remoteRoot=id;repairRound=java.math.BigInteger.ZERO;enterLocalOnly();
@@ -272,7 +300,8 @@ public final class PhoneGoalService extends Service {
     if(!unlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!JarvisQueue.renewGoal(getFilesDir(),id)){pause("نشست بیرونی معتبر نیست؛ هدف محفوظ است.");break;}
     Thread.sleep(500L);
    }
-  }catch(Exception e){pause("طرح معتبر و قابل اجرا دریافت نشد؛ هیچ کد یا فرمان خارجی اجرا نشده است.");}
+  }catch(IllegalArgumentException|SecurityException e){disarmRemote(this);pause("طرح معتبر و قابل اجرا دریافت نشد؛ هیچ کد یا فرمان خارجی اجرا نشده است.");}
+  catch(Exception e){pause("ارتباط یا ذخیره طرح تأیید نشد؛ هدف محفوظ است.");}
   finally{JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;h.post(this::stopSelf);}
  }
  // Only counts and an opaque ID go back to the conversation that supplied the plan.

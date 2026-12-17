@@ -32,6 +32,9 @@ public final class GoalProjectTest{
    var remote=new GoalRecovery.Remote(id,"/c/fixture-one",java.math.BigInteger.ZERO,GoalRecovery.pin(js));
    var nextRemote=remote.next().forProject(revision);
    if(!GoalRecovery.Remote.decode(nextRemote.encode()).equals(nextRemote)||!nextRemote.matches(revision,"/c/fixture-one")||nextRemote.matches(js,"/c/fixture-one")||nextRemote.matches(revision,"/c/other"))throw new AssertionError("remote scope");
+   var approved=new GoalRecovery.Objective("same objective",true);
+   var plan=GoalRecovery.Plan.create(id,"/c/fixture-one",approved);
+   if(!GoalRecovery.Plan.decode(plan.encode()).equals(plan)||!plan.matches(approved,"/c/fixture-one")||plan.matches(approved,"/c/other")||plan.matches(new GoalRecovery.Objective("changed",true),"/c/fixture-one"))throw new AssertionError("initial goal provenance");
    String recoveryPin=GoalRecovery.pin(js);
    if(!GoalRecovery.matches(js,recoveryPin)||GoalRecovery.matches(revision,recoveryPin)||GoalRecovery.matches(js,null))throw new AssertionError("recovery scope");
    var objective=new GoalRecovery.Objective("هدف آزمایشی",true);if(!GoalRecovery.Objective.decode(objective.encode()).equals(objective))throw new AssertionError("objective recovery");
