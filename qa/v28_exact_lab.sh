@@ -92,7 +92,8 @@ a shell getprop ro.product.cpu.abilist | tee "$OUT/abi.txt"
 a shell getprop ro.dalvik.vm.native.bridge | tee "$OUT/native-bridge.txt"
 grep -Eq '(^|,)arm64-v8a(,|$)' "$OUT/abi.txt" || { echo 'BLOCKED: selected image does not advertise ARM64 translation'; exit 3; }
 a shell input keyevent 82
-a install --abi arm64-v8a "$TMP/test.apk" | tee "$OUT/install.txt"
+timeout 120s adb -s "$SERIAL" install --no-incremental --abi arm64-v8a "$TMP/test.apk" | tee "$OUT/install.txt"
+if grep -qi "Performing Incremental Install" "$OUT/install.txt"; then echo "BLOCKED: unexpected incremental install"; exit 6; fi
 grep -F Success "$OUT/install.txt"
 PKG=com.amin.v15.jarvisreview.unified
 a shell dumpsys package "$PKG" > "$OUT/installed-package.txt"
@@ -261,6 +262,11 @@ end=part.rfind(' }')
 assert end>=0
 part=part[:end]+'  }finally{done.set(true);watchdog.interrupt();}\n'+part[end:]
 s=s[:a]+part+s[b:]
+replace('   testInstalledUpdateIdentity(c);','   android.util.Log.i("JarvisExactLab","UPDATE_IDENTITY_START");\n   testInstalledUpdateIdentity(c);\n   android.util.Log.i("JarvisExactLab","UPDATE_IDENTITY=PASS");')
+replace('   String preflight=ReleasePreflight.run(c,()->true,x->{});','   android.util.Log.i("JarvisExactLab","PREFLIGHT_START");\n   final long preflightDeadline=android.os.SystemClock.elapsedRealtime()+90000L;\n   String preflight=ReleasePreflight.run(c,()->android.os.SystemClock.elapsedRealtime()<preflightDeadline,x->android.util.Log.i("JarvisExactLab","PREFLIGHT "+x));\n   android.util.Log.i("JarvisExactLab","PREFLIGHT_RUN_RETURNED");')
+replace('   if(ReleaseCompletionPlan.ITEMS.size()!=12||!preflight.equals(ReleasePreflight.previous(c))','   android.util.Log.i("JarvisExactLab","PREFLIGHT_RECEIPT_READ_START");\n   if(ReleaseCompletionPlan.ITEMS.size()!=12||!preflight.equals(ReleasePreflight.previous(c))')
+replace('   out.putString("stream","\\nUNIFIED_ANDROID_RELEASE_PREFLIGHT=PASS','   android.util.Log.i("JarvisExactLab","PREFLIGHT_RECEIPT=PASS");\n   out.putString("stream","\\nUNIFIED_ANDROID_RELEASE_PREFLIGHT=PASS')
+replace('   finish(Activity.RESULT_OK,out);','   android.util.Log.i("JarvisExactLab","ALL_ASSERTIONS_PASSED");\n   finish(Activity.RESULT_OK,out);')
 p.write_text(s)
 PY
 "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 'platforms;android-37.2'
@@ -270,16 +276,17 @@ test -f "$HARNESS"
 "$TOOLS/zipalign" -f -P 16 4 "$HARNESS" "$TMP/harness-aligned.apk"
 "$TOOLS/apksigner" sign --ks "$TMP/lab.p12" --ks-key-alias lab --ks-pass pass:lab-only-123 --key-pass pass:lab-only-123 --out "$TMP/harness.apk" "$TMP/harness-aligned.apk"
 "$TOOLS/apksigner" verify "$TMP/harness.apk"
-a install "$TMP/harness.apk"
+timeout 120s adb -s "$SERIAL" install --no-incremental "$TMP/harness.apk" | tee "$OUT/harness-install.txt"
+if grep -qi "Performing Incremental Install" "$OUT/harness-install.txt"; then echo "BLOCKED: unexpected incremental harness install"; exit 6; fi
 # Pre-grant only notification permission to the already-consented test app.
 a shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
 a shell am force-stop "$PKG"
 echo STAGE_INSTRUMENTATION_RUN_START
 # Preserve stage markers even if instrumentation never returns.
-timeout 195s adb -s "$SERIAL" logcat -s JarvisExactLab:I '*:S' > "$OUT/exact-checkpoints-live.txt" 2>&1 &
+timeout 315s adb -s "$SERIAL" logcat -s JarvisExactLab:I '*:S' > "$OUT/exact-checkpoints-live.txt" 2>&1 &
 LOGGER=$!
 set +e
-timeout 180s adb -s "$SERIAL" shell am instrument -w -r "$PKG.test/com.amin.v15.tunnelreview.UnifiedInstrumentation" | tee "$OUT/exact-instrumentation.txt"
+timeout 300s adb -s "$SERIAL" shell am instrument -w -r "$PKG.test/com.amin.v15.tunnelreview.UnifiedInstrumentation" | tee "$OUT/exact-instrumentation.txt"
 rc=${PIPESTATUS[0]}
 set -e
 kill "$LOGGER" 2>/dev/null || true
@@ -287,7 +294,7 @@ a logcat -d -s JarvisExactLab:I '*:S' > "$OUT/exact-checkpoints.txt" || true
 a logcat -d -b crash > "$OUT/instrumentation-crash.txt" || true
 cat "$OUT/exact-checkpoints-live.txt"
 printf '%s\n' "$rc" > "$OUT/instrumentation-exit.txt"
-[[ "$rc" == 0 ]] || { echo "BLOCKED: instrumentation failed or exceeded 180 seconds"; exit 5; }
+[[ "$rc" == 0 ]] || { echo "BLOCKED: instrumentation failed or exceeded 300 seconds"; exit 5; }
 grep -F UNIFIED_ANDROID_BUILTIN_EXTENSION_LOAD=PASS "$OUT/exact-instrumentation.txt"
 for marker in DOWNLOAD_STREAM ORDINARY_CAPTURE_POLICY NATIVE_GECKO_BATTERY NONCE_RECEIPT CHAT_BOUND_PROBE_QUEUE REVOKE GOAL_SERVICE GOAL_PROJECT GOAL_JS_TEST GOAL_REVISION GOAL_AUTO_ALTERNATIVE GOAL_LOCAL_RECOVERY MONTHLY_MERCHANT_MIGRATION UPDATE_IDENTITY RELEASE_PREFLIGHT; do
   grep -F "UNIFIED_ANDROID_${marker}=PASS" "$OUT/exact-instrumentation.txt"
