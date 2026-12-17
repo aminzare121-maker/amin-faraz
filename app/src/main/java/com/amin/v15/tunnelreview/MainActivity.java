@@ -82,7 +82,7 @@ public final class MainActivity extends Activity {
   int p=(int)(16*getResources().getDisplayMetrics().density);l.setPadding(p,p,p,p);simpleMode=unifiedHome();
   if(simpleMode){
    LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);shell.setPadding(p,p,p,p);l.setPadding(0,0,0,0);sc.addView(shell);
-   TextView heading=new TextView(this);heading.setText("جارویس");heading.setTextSize(26);shell.addView(heading);
+   TextView heading=new TextView(this);heading.setText("JARVIS AMIN");heading.setTextSize(26);heading.setTypeface(null,android.graphics.Typeface.BOLD);heading.setTextDirection(View.TEXT_DIRECTION_LTR);shell.addView(heading);
    simpleStatus=new TextView(this);simpleStatus.setTag("jarvis-simple-status");simpleStatus.setText("آماده اتصال");shell.addView(simpleStatus);
    Button connect=new Button(this);connect.setTag("jarvis-simple-connect");connect.setText("شروع گفتگو و اتصال");shell.addView(connect);connect.setOnClickListener(v->simpleConnection());
    Button project=new Button(this);project.setText("پروژه‌ها و GOAL");shell.addView(project);project.setOnClickListener(v->openPrivateCommand(PhoneGoalActivity.class,false,"مجوز هدف محلی"));
@@ -92,7 +92,7 @@ public final class MainActivity extends Activity {
    advanced.setOnClickListener(v->{boolean show=l.getVisibility()!=View.VISIBLE;l.setVisibility(show?View.VISIBLE:View.GONE);advanced.setText(show?"بستن امکانات بیشتر":"امکانات بیشتر");});
   }else sc.addView(l);
   setContentView(sc);
-  TextView title=new TextView(this);title.setText("جارویس — بازوی مستقل اندروید");title.setTextSize(22);l.addView(title);
+  TextView title=new TextView(this);title.setText("JARVIS AMIN — امکانات بیشتر");title.setTextSize(22);l.addView(title);
   TextView info=new TextView(this);info.setText("نسخه جداگانه آزمایش اتصال رسمی MCP. گفتار محلی فارسی، تشخیص نوع درخواست و صف متن MCP. فرمان‌های محلی محدود برای وضعیت گوشی، تنظیمات و هش فایل انتخابی؛ بدون کنترل خودکار صفحه یا VPN؛ نصب‌کننده هوشمند مسیرهای رسمی نصب و ورود را راهنمایی می‌کند. اتصال ۱۰ دقیقه یا تا ۲۴ ساعت در اندروید ۱۴ و پایین‌تر با انتخاب مالک؛ مجوز فرمان نوشتاری همچنان ۱۰ دقیقه، با اعلان و دکمه توقف. شناسه و کلید مخصوص تونل جدید را فقط اینجا وارد کنید؛ در چت نفرستید. کلید ذخیره نمی‌شود.");l.addView(info);
   Button guide=new Button(this);guide.setText("قابلیت‌ها و راهنمای استفاده");l.addView(guide);guide.setOnClickListener(v->startActivity(new Intent(this,CapabilityGuideActivity.class)));
   Button manage=new Button(this);manage.setText("مدیریت برنامه‌های گوشی");l.addView(manage);manage.setOnClickListener(v->openPrivateCommand(AppManagerActivity.class,false,"مدیریت محلی برنامه‌های انتخابی"));
@@ -140,7 +140,7 @@ public final class MainActivity extends Activity {
   Button submit=new Button(this);submit.setText("ارسال دستور متنی");l.addView(submit);submit.setOnClickListener(v->confirmTask());
   Button talk=new Button(this);talk.setText("باز کردن برنامه رسمی ChatGPT برای گفتگو");l.addView(talk);talk.setOnClickListener(v->runOrdinary("باز کردن ChatGPT",false,this::openChatGPT));
   Intent builtInBrowser=new Intent().setClassName(this,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
-  if(builtInBrowser.resolveActivity(getPackageManager())!=null){Button integrated=new Button(this);integrated.setText("مرورگر داخلی جارویس — گفتگو و ابزارها");l.addView(integrated);integrated.setOnClickListener(v->runOrdinary("باز کردن مرورگر داخلی جارویس",false,()->startActivity(builtInBrowser)));}
+  if(builtInBrowser.resolveActivity(getPackageManager())!=null){Button integrated=new Button(this);integrated.setText("گفتگو در JARVIS AMIN");l.addView(integrated);integrated.setOnClickListener(v->runOrdinary("باز کردن مرورگر داخلی جارویس",false,()->startActivity(builtInBrowser)));}
   Button optionalApi=new Button(this);optionalApi.setText("دستیار متنی مستقل API — مسیر اختیاری");l.addView(optionalApi);
   optionalApi.setOnClickListener(v->authorizeOwner("ورود به مسیر اختیاری و جداگانه API",()->openPrivateReview(ApiAssistantActivity.class,OwnerSession.TTL_MS)));
   Button secretary=new Button(this);secretary.setText("منشی تلفنی — آرشیو محلی");l.addView(secretary);

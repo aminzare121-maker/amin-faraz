@@ -97,3 +97,12 @@ assert.match(browser,/pendingPairAddress=address;pairAttempts=0/);
 assert.match(browser,/tryInternalPairing\(\)/);
 assert.match(browser,/pendingPairAddress=null;localReady=false/);
 console.log("JARVIS_SIMPLE_INTERNAL_HANDOFF_SOURCE=PASS");
+
+assert.match(manifest,/android:label="JARVIS AMIN"/);
+assert.ok(main.includes('heading.setText("JARVIS AMIN")'));
+assert.ok(browser.includes('brand.setText("JARVIS AMIN")'));
+assert.ok(browser.includes('origin.setText("https://chatgpt.com")'));
+const brandedContent=read("gecko-shell/app/src/main/assets/jarvis/content.js");
+assert.ok(brandedContent.includes('if(!visible())return;'));
+assert.ok(brandedContent.includes('node.textContent.trim()==="ChatGPT"'));
+console.log("JARVIS_AMIN_BRAND_AND_ORIGIN_CONTRACT=PASS");

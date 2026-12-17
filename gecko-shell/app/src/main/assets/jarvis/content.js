@@ -10,11 +10,21 @@
  const hideControls=()=>{host.style.display="none";};
  const root=host.attachShadow({mode:"closed"});
  const wrap=document.createElement("div");wrap.style.cssText="background:#fff;color:#111;border:1px solid #555;border-radius:8px;padding:6px;max-width:230px;font:14px sans-serif;direction:rtl";
- const status=document.createElement("div");status.textContent="پل جارویس";
+ const brand=document.createElement("strong");brand.textContent="JARVIS AMIN";brand.style.cssText="display:block;direction:ltr;font-size:15px;margin:3px 4px 8px";wrap.append(brand);
+ const status=document.createElement("div");status.textContent="آماده اتصال گفتگو";
  function button(label,fn){const b=document.createElement("button");b.type="button";b.textContent=label;b.style.cssText="display:block;margin:4px;padding:6px";b.addEventListener("click",e=>{if(e.isTrusted)fn();});wrap.append(b);return b;}
  function path(){return location.pathname;}
  function chatPath(){return location.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(path());}
  function visible(){return document.visibilityState==="visible"&&chatPath();}
+ function brandConversationHeader(){
+  if(!visible())return;
+  // Do not change messages, account menus, plan/model names, sign-in or security text.
+  const header=document.querySelector("header");
+  if(!header)return;
+  for(const node of header.querySelectorAll("h1,h2,[data-testid='conversation-title']")){
+   if(node.childElementCount===0&&node.textContent.trim()==="ChatGPT")node.textContent="JARVIS AMIN";
+  }
+ }
  function valid(q){return q&&q.path===path()&&q.expires>Date.now();}
  function auto(){return session&&session.path===path()&&session.until>Date.now()&&session.deadline>performance.now();}
  function latest(){return Array.from(document.querySelectorAll('[data-message-author-role="assistant"]')).at(-1)||null;}
@@ -72,10 +82,11 @@
    status.textContent="نشست خودکار فعال؛ توقف از تنظیمات جارویس.";hideControls();
   }catch(e){status.textContent="فعال‌سازی نشست ناموفق.";}finally{busy=false;}
  }
- button("فعال‌سازی یکپارچه دستیار",()=>startSession("task"));
- button("شروع نشست GOAL پروژه",()=>startSession("goal_project"));
- button("شروع نشست مستقل آزمون منشی",()=>startSession("secretary_review"));
- button("توقف نشست همین گفتگو",stop);
+ button("اتصال JARVIS AMIN",()=>startSession("task"));
+ const extra=document.createElement("details");const extraTitle=document.createElement("summary");extraTitle.textContent="امکانات بیشتر";extra.append(extraTitle);wrap.append(extra);
+ extra.append(button("شروع نشست GOAL پروژه",()=>startSession("goal_project")));
+ extra.append(button("شروع نشست مستقل آزمون منشی",()=>startSession("secretary_review")));
+ extra.append(button("توقف نشست همین گفتگو",stop));
  async function transfer(automatic){
   if(busy||current&&valid(current)||!visible()||generation()||!composer()||composer().innerText.trim()||automatic&&!auto())return;
   const before=path(),grant=session;busy=true;
@@ -117,6 +128,7 @@
   }catch(e){status.textContent="ارتباط ناموفق.";}finally{busy=false;}
  });
  async function tick(){
+  brandConversationHeader();
   if(visible())try{const p=await browser.runtime.sendMessage({op:"poll_controls"});if(p?.ok&&typeof p.request==="string"&&visible()){showControls();await browser.runtime.sendMessage({op:"controls_opened",request:p.request});}}catch(e){}
   if(session&&!auto()){stop();return;}
   if(!session&&visible())await resumeGoal();

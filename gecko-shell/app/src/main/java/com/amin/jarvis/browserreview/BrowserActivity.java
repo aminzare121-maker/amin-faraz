@@ -237,26 +237,32 @@ public final class BrowserActivity extends Activity {
   lockRegistered=true;
   getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setLayoutDirection(1);setContentView(root);
-  Button menu=new Button(this);menu.setText("تنظیمات جارویس");menu.setMinHeight(0);menu.setMinimumHeight(0);
-  menu.setTextSize(12);menu.setPadding(8,0,8,0);root.addView(menu,new LinearLayout.LayoutParams(-1,(int)(32*getResources().getDisplayMetrics().density)));
-  if(isUnified()){
-   Button assistant=new Button(this);assistant.setText("بازگشت به دستیار جارویس");assistant.setTag("jarvis-return-assistant");root.addView(assistant);
-   assistant.setOnClickListener(v->{if(active&&unlocked())startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));});
-  }
+  // Brand the native shell, never disguise the service or its sign-in origin.
+  LinearLayout toolbar=new LinearLayout(this);toolbar.setOrientation(0);toolbar.setGravity(android.view.Gravity.CENTER_VERTICAL);
+  int dp=Math.max(1,(int)getResources().getDisplayMetrics().density);
+  toolbar.setPadding(8*dp,2*dp,8*dp,2*dp);root.addView(toolbar,new LinearLayout.LayoutParams(-1,-2));
+  Button menu=new Button(this);menu.setText("☰");menu.setContentDescription("امکانات بیشتر JARVIS AMIN");menu.setMinHeight(0);menu.setMinimumHeight(0);menu.setMinWidth(0);menu.setMinimumWidth(0);menu.setPadding(0,0,0,0);
+  toolbar.addView(menu,new LinearLayout.LayoutParams(44*dp,44*dp));
+  TextView brand=new TextView(this);brand.setTag("jarvis-brand");brand.setText("JARVIS AMIN");brand.setTextSize(20);brand.setTypeface(null,android.graphics.Typeface.BOLD);brand.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);brand.setGravity(android.view.Gravity.CENTER);
+  toolbar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
+  Button tools=new Button(this);tools.setText("اتصال");tools.setContentDescription("اتصال همین گفتگو");tools.setMinHeight(0);tools.setMinimumHeight(0);tools.setPadding(8*dp,0,8*dp,0);toolbar.addView(tools,new LinearLayout.LayoutParams(-2,44*dp));
   if(isUnified()){
    selfTestStatus=new TextView(this);selfTestStatus.setVisibility(android.view.View.GONE);root.addView(selfTestStatus);
   }
   controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
+  if(isUnified()){
+   Button assistant=new Button(this);assistant.setText("دستیار و پروژه‌ها");assistant.setTag("jarvis-return-assistant");controls.addView(assistant);
+   assistant.setOnClickListener(v->{if(active&&unlocked())startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));});
+  }
   menu.setTag("jarvis-settings-menu");
   menu.setOnClickListener(v->setControlsVisible(controls.getVisibility()!=android.view.View.VISIBLE));
-  status=new TextView(this);status.setTag("jarvis-bridge-status");status.setText("در صورت نیاز، وارد حساب ChatGPT شوید.");root.addView(status);
+  status=new TextView(this);status.setTag("jarvis-bridge-status");status.setText("در صورت نیاز، وارد حساب ChatGPT شوید.");status.setTextSize(12);status.setGravity(android.view.Gravity.CENTER);root.addView(status);
   pairing=new EditText(this);pairing.setTag("jarvis-pairing");pairing.setSingleLine(true);pairing.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);pairing.setHint("نشانی خصوصی پل از جارویس");pairing.setSaveEnabled(false);controls.addView(pairing);
   Button pair=new Button(this);pair.setTag("jarvis-pair");pair.setText("اتصال محلی");controls.addView(pair);
   Button cut=new Button(this);cut.setTag("jarvis-disconnect");cut.setText("قطع اتصال جارویس");controls.addView(cut);
-  Button home=new Button(this);home.setText("بازگشت به ChatGPT");controls.addView(home);
+  Button home=new Button(this);home.setText("گفتگوی جدید");controls.addView(home);
   Button back=new Button(this);back.setText("صفحه قبل");back.setEnabled(false);controls.addView(back);
-  TextView origin=new TextView(this);origin.setText("https://chatgpt.com");origin.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(origin);
-  Button tools=new Button(this);tools.setText("اتصال همین گفتگو");root.addView(tools);
+  TextView origin=new TextView(this);origin.setText("https://chatgpt.com");origin.setTextSize(10);origin.setGravity(android.view.Gravity.CENTER);origin.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(origin);
   Button mic=new Button(this);mic.setText("آماده‌سازی میکروفون برای Voice در ChatGPT");controls.addView(mic);
   micStatus=new TextView(this);micStatus.setText("گفتگوی صوتی فقط در صفحه رسمی و با اجازه شما؛ عملکرد واقعی Voice نیازمند آزمون حساب است.");controls.addView(micStatus);
   mic.setOnClickListener(v->{
@@ -267,9 +273,9 @@ public final class BrowserActivity extends Activity {
   micStop=new Button(this);micStop.setText("پایان دسترسی میکروفون وب");micStop.setVisibility(android.view.View.GONE);root.addView(micStop);
   micStop.setOnClickListener(v->stopWebMicrophone());
   tools.setOnClickListener(v->{if(!localReady){status.setText("ابتدا از دستیار، شروع گفتگو و اتصال را بزنید.");return;}requestConversationControls();});
-  Button viewShot=new Button(this);viewShot.setText("تصویر همین گفتگو — با اجازه ارسال");root.addView(viewShot);
+  Button viewShot=new Button(this);viewShot.setText("تصویر همین گفتگو — با اجازه ارسال");controls.addView(viewShot);
   GeckoView view=new GeckoView(this);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
-  viewShot.setOnClickListener(v->captureConversationView(view));
+  viewShot.setOnClickListener(v->{setControlsVisible(false);timer.postDelayed(()->captureConversationView(view),300L);});
   if(runtime==null)runtime=GeckoRuntime.create(getApplicationContext());
   session=new GeckoSession();
   session.setContentDelegate(new GeckoSession.ContentDelegate(){});
@@ -349,7 +355,7 @@ public final class BrowserActivity extends Activity {
         String s=((JSONObject)msg).optString("state");
         if("ready".equals(s)){localReady=true;pendingPairAddress=null;timer.removeCallbacks(pairRetry);pairing.setText("");offerConversation=true;status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");setControlsVisible(false);if(conversationPath(pageUrl)!=null)requestConversationControls();}
         else if(("self_test_pass".equals(s)||"self_test_fail".equals(s))&&!selfTestId.isEmpty()&&selfTestId.equals(((JSONObject)msg).optString("request"))){if(selfTestStatus!=null)selfTestStatus.setText("self_test_pass".equals(s)?"آزمون داخلی: رفت‌وبرگشت پل و باتری انجام شد؛ برای رسید به دستیار برگردید.":"آزمون داخلی ناموفق؛ اتصال یا نتیجه باتری تأیید نشد.");selfTestId="";}
-        else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);offerConversation=false;status.setText("برای فعال‌سازی، اجازه اتصال همین گفتگو را تأیید کنید.");setControlsVisible(false);}
+        else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);offerConversation=false;status.setText("برای فعال‌سازی JARVIS AMIN، اجازه همین گفتگو را تأیید کنید.");setControlsVisible(false);}
         else if("select_chat".equals(s)){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("اتصال گفتگو تأیید نشد؛ یک گفتگوی مشخص را باز کنید.");}
         else if("goal_session_bound".equals(s)&&isUnified()&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
          String path=((JSONObject)msg).optString("path");
