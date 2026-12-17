@@ -151,7 +151,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    Context c=getTargetContext();
    if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");
    if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v21",false))throw new AssertionError("previous APK profile not seeded");
-   if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()!=27L)throw new AssertionError("unexpected installed upgrade version");
+   if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()!=28L)throw new AssertionError("unexpected installed upgrade version; expected 28");
    c.getSharedPreferences("jarvis_setup_entry",Context.MODE_PRIVATE).edit().putBoolean("offered",true).commit();
    main=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    final Activity owner=main;
