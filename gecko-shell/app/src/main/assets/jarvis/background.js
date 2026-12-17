@@ -166,6 +166,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   const duration=Math.min(remaining,kind==="secretary_review"?600000:86400000);
   if(duration<=0){close();return {ok:false};}
   bound={id:crypto.randomUUID(),path,kind,until:Date.now()+duration,deadline:performance.now()+duration};
+  if(kind==="goal_project")try{native.postMessage({state:"goal_session_bound",path});}catch(e){}
   return {ok:true,sessionId:bound.id,until:bound.until};
  }
  if(bound&&(path!==bound.path||m?.sessionId!==bound.id))return {ok:false};
@@ -183,7 +184,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    const kind=q.kind??"task";
    if(kind==="goal_repair"){
     const m=/^([a-f0-9-]{36})\|([1-9][0-9]*)\|([0-9]{1,2})\|([0-9]{1,2})$/.exec(q.text);
-    if(!m||bound?.kind!=="goal_project"||bound.lastGoal!==m[1]||Number(m[4])<1||Number(m[4])>16||Number(m[3])>=Number(m[4]))return {ok:false};
+    if(!m||bound?.kind!=="goal_project"||(q.conversation?typeof q.conversation!=="string"||q.conversation!==path:bound.lastGoal!==m[1])||Number(m[4])<1||Number(m[4])>16||Number(m[3])>=Number(m[4]))return {ok:false};
    }else if(kind!==(bound?.kind??"task")||!["task","secretary_review","goal_project"].includes(kind)||kind==="goal_project"&&!bound)return {ok:false};
    if(kind==="secretary_review"&&(!bound||q.expires_at_ms>Date.now()+60000))return {ok:false};
    if(task&&task.id===q.id&&(task.path!==path||task.kind!==kind))return {ok:false};
@@ -205,7 +206,9 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    return await readActionResult(task,connection);
   }
   if(m?.op==="reply"&&task&&task.path===path&&task.id===m.id&&task.expires>Date.now()&&typeof m.text==="string"&&m.text.trim()&&new TextEncoder().encode(m.text).length<=4096){
-   const current=task,r=await call("reply_request",{id:current.id,text:m.text});
+   const current=task,args={id:current.id,text:m.text};
+   if(["goal_project","goal_repair"].includes(current.kind))args.conversation=path;
+   const r=await call("reply_request",args);
    if(ws!==connection||!nativeVisible||task!==current||!(r.state==="reply_written"||["goal_project","goal_repair"].includes(current.kind)&&r.state==="already_answered_exact")||r.id!==current.id)return {ok:false};
    if(current.kind==="goal_project"&&bound?.kind==="goal_project")bound.lastGoal=current.id;
    task=null;return {ok:true};

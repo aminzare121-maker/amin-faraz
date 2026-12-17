@@ -63,3 +63,16 @@ func TestGoalRepairReceiptAndIdempotence(t *testing.T){
  if _,r,e:=replyRequestTool(ctx,nil,Reply{ID:id,Text:"changed"});e!=nil||r.State!="already_answered"{t.Fatal(r,e)}
  var saved Reply;if e:=readLimited(replyPath,&saved);e!=nil||saved!=reply{t.Fatal("original reply changed")}
 }
+
+func TestGoalRepairConversationOrigin(t *testing.T){
+ t.Chdir(t.TempDir());ctx:=context.Background()
+ id:="dddddddd-dddd-dddd-dddd-dddddddddddd";path:="/c/fixture-one"
+ q:=testRequest(t,id,"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa|4|0|2");q.Kind="goal_repair";q.Conversation=path
+ b,_:=json.Marshal(q);if e:=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,r,e:=readRequestTool(ctx,nil,struct{}{});e!=nil||r.Conversation!=path{t.Fatal(r,e)}
+ if _,_,e:=replyRequestTool(ctx,nil,Reply{ID:id,Text:"source",Conversation:"/c/other"});e==nil{t.Fatal("wrong origin")}
+ if _,_,e:=replyRequestTool(ctx,nil,Reply{ID:id,Text:"source"});e==nil{t.Fatal("missing origin")}
+ reply:=Reply{ID:id,Text:"source",Conversation:path}
+ if _,r,e:=replyRequestTool(ctx,nil,reply);e!=nil||r.State!="reply_written"{t.Fatal(r,e)}
+ if _,r,e:=replyRequestTool(ctx,nil,reply);e!=nil||r.State!="already_answered_exact"{t.Fatal(r,e)}
+}

@@ -12,7 +12,7 @@ public final class PhoneGoalService extends Service {
  private static final String STOP="com.amin.jarvis.GOAL_STOP";
  private static final String STORE="jarvis_phone_goal",KEY="checkpoint",PROJECT="pending_local_project",LAST_PROJECT="last_verified_project",LAST_TEST="last_project_test_receipt",LAST_MANIFEST="last_project_manifest_receipt";
  private static final int NOTICE=248;
- private static final String RECOVER="com.amin.jarvis.GOAL_RECOVER_LOCAL",RECOVERY="local_recovery_pin",OBJECTIVE="pending_objective";
+ private static final String RECOVER="com.amin.jarvis.GOAL_RECOVER_LOCAL",RECOVERY="local_recovery_pin",OBJECTIVE="pending_objective",REMOTE="pending_remote_origin",RESUME_REMOTE="com.amin.jarvis.GOAL_RESUME_REMOTE";
  private static android.content.SharedPreferences store(Context c){return c.getSharedPreferences(STORE,MODE_PRIVATE);}
  static GoalRecovery.Objective pendingObjective(Context c){
   try{return GoalRecovery.Objective.decode(store(c).getString(OBJECTIVE,null));}catch(RuntimeException e){return null;}
@@ -28,6 +28,32 @@ public final class PhoneGoalService extends Service {
    &&c.getSystemService(NotificationManager.class)!=null&&c.getSystemService(NotificationManager.class).areNotificationsEnabled();
  }
  private static void disarm(Context c){store(c).edit().remove(RECOVERY).commit();}
+ private static void disarmRemote(Context c){store(c).edit().remove(REMOTE).commit();}
+ private static GoalRecovery.Remote remote(Context c){
+  try{return GoalRecovery.Remote.decode(store(c).getString(REMOTE,null));}catch(RuntimeException e){return null;}
+ }
+ static synchronized void resumeRemote(Context c,String path){
+  var origin=remote(c);var project=pendingProject(c);
+  if(origin==null||!origin.matches(project,path)||pending!=null||!notificationsAllowed(c)||!TunnelService.ordinaryDiagnosticsEnabled())return;
+  var service=instance;
+  if(active){
+   if(service!=null&&service.localOnly)synchronized(service.lock){if(service.running&&service.unlocked()){service.remoteRoot=origin.root();service.remotePath=origin.path();service.repairRound=origin.round();}}
+   return;
+  }
+  try{c.startForegroundService(new Intent(c,PhoneGoalService.class).setAction(RESUME_REMOTE).putExtra("conversation",path));}
+  catch(RuntimeException e){status="هدف محفوظ است؛ سیستم شروع بازیابی را فعلاً مجاز ندانست.";}
+ }
+ private static boolean savePlanned(Context c,GoalProject.Spec spec,String path)throws Exception{
+  var edit=store(c).edit().putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE);
+  if(GoalRecovery.conversation(path))edit.putString(REMOTE,new GoalRecovery.Remote(spec.id(),path,java.math.BigInteger.ZERO,GoalRecovery.pin(spec)).encode());else edit.remove(REMOTE);
+  return edit.commit();
+ }
+ private boolean saveRevision(GoalProject.Spec prior,GoalProject.Spec next)throws Exception{
+  var edit=store(this).edit().putString("revision_"+prior.id(),GoalProject.encode(prior)).putString(PROJECT,GoalProject.encode(next)).putString(RECOVERY,GoalRecovery.pin(next));
+  var origin=remote(this);
+  if(origin!=null&&origin.matches(prior,origin.path()))edit.putString(REMOTE,origin.forProject(next).encode());else edit.remove(REMOTE);
+  return edit.commit();
+ }
  private static boolean saveLocal(Context c,GoalProject.Spec spec)throws Exception{
   return store(c).edit().putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE).commit();
  }
@@ -45,8 +71,8 @@ public final class PhoneGoalService extends Service {
  private Thread worker;
  private volatile String planningRequest;
  // Memory-only identity of the original model plan, not a persisted external grant.
- private String remoteRoot;
- private java.math.BigInteger repairRound=java.math.BigInteger.ZERO;
+ private volatile String remoteRoot,remotePath;
+ private volatile java.math.BigInteger repairRound=java.math.BigInteger.ZERO;
  private GoalCheckpoint.Saved saved;
  private boolean receiverRegistered;
  private final Handler h=new Handler(Looper.getMainLooper());
@@ -70,7 +96,7 @@ public final class PhoneGoalService extends Service {
   if(prior==null||!prior.id().equals(oldId))throw new IllegalStateException("project changed");
   GoalProject.Spec next=GoalProject.revisedJs(prior,UUID.randomUUID().toString(),source);
   var prefs=owner.getSharedPreferences(STORE,MODE_PRIVATE);
-  if(!prefs.edit().putString("revision_"+prior.id(),GoalProject.encode(prior)).putString(PROJECT,GoalProject.encode(next)).commit())throw new IllegalStateException("revision checkpoint");
+  if(!prefs.edit().putString("revision_"+prior.id(),GoalProject.encode(prior)).putString(PROJECT,GoalProject.encode(next)).remove(REMOTE).commit())throw new IllegalStateException("revision checkpoint");
   return next;
  }
  static GoalProject.Spec pendingProject(Context c){
@@ -112,7 +138,7 @@ public final class PhoneGoalService extends Service {
   synchronized(PhoneGoalService.class){if(pending!=null&&pending.request()!=null)JarvisQueue.clearGoalProject(c.getFilesDir(),pending.request());pending=null;}
   PhoneGoalService service=instance;
   if(service!=null)service.pause("توقف توسط مالک؛ رسید مراحل محفوظ است.");
-  disarm(c);
+  disarm(c);disarmRemote(c);
   c.stopService(new Intent(c,PhoneGoalService.class));
  }
  private boolean unlocked(){
@@ -156,8 +182,17 @@ public final class PhoneGoalService extends Service {
   return new Notification.Builder(this,"jarvis_goal").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("GOAL V15 در حال اجرا").setContentText("فقط هدف محلی مجاز؛ توقف فوری از همین اعلان").setOngoing(true).setContentIntent(open).addAction(new Notification.Action.Builder(null,"توقف GOAL",stop).build()).build();
  }
  @Override public int onStartCommand(Intent i,int flags,int startId){
-  if(i!=null&&STOP.equals(i.getAction())){pause("هدف به درخواست مالک متوقف شد.");disarm(this);stopSelf();return START_NOT_STICKY;}
+  if(i!=null&&STOP.equals(i.getAction())){pause("هدف به درخواست مالک متوقف شد.");disarm(this);disarmRemote(this);stopSelf();return START_NOT_STICKY;}
   if(running)return localOnly?START_STICKY:START_NOT_STICKY;
+  if(i!=null&&RESUME_REMOTE.equals(i.getAction())){
+   var project=pendingProject(this);var origin=remote(this);String path=i.getStringExtra("conversation");i.removeExtra("conversation");
+   if(origin==null||!origin.matches(project,path)||!unlocked()||!notificationsAllowed(this)||!TunnelService.ordinaryDiagnosticsEnabled()){stopSelf();return START_NOT_STICKY;}
+   try{
+    startForeground(NOTICE,notice());
+    synchronized(lock){remoteRoot=origin.root();remotePath=origin.path();repairRound=origin.round();enterLocalOnly();running=true;active=true;status="ادامه خودکار پروژه در همان گفتگوی دوباره مجاز شده";}
+    worker=new Thread(()->executeProject(project),"jarvis-remote-resume");worker.start();return START_STICKY;
+   }catch(RuntimeException e){pause("بازیابی ارتباط فعلاً ممکن نیست؛ پروژه محفوظ است.");stopSelf();return START_NOT_STICKY;}
+  }
   if(i==null||RECOVER.equals(i.getAction())){
    var project=pendingProject(this);
    if(!recoverable(this)||project==null||!notificationsAllowed(this)){stopSelf();return START_NOT_STICKY;}
@@ -227,7 +262,9 @@ public final class PhoneGoalService extends Service {
      var spec=GoalProject.parse(id,reply.optString("text"),testJs);
      synchronized(lock){
       if(!permitted()||!id.equals(planningRequest)||pendingProject(this)!=null)break;
-      if(!saveLocal(this,spec))throw new IllegalStateException("project checkpoint");
+      String path=reply.optString("conversation");
+      if(!savePlanned(this,spec,path))throw new IllegalStateException("project checkpoint");
+      remotePath=GoalRecovery.conversation(path)?path:null;
       JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;remoteRoot=id;repairRound=java.math.BigInteger.ZERO;enterLocalOnly();
      }
      executeProject(spec);return;
@@ -246,9 +283,14 @@ public final class PhoneGoalService extends Service {
   try{
    synchronized(lock){
     if(!permitted()||!unlocked()||!TunnelService.ordinaryDiagnosticsEnabled())return null;
-    repairRound=repairRound.add(java.math.BigInteger.ONE);
+    var origin=remote(this);
+    if(remotePath!=null){
+     if(origin==null||!origin.matches(spec,remotePath)||!remoteRoot.equals(origin.root()))return null;
+     origin=origin.next();repairRound=origin.round();
+     if(!store(this).edit().putString(REMOTE,origin.encode()).commit())throw new IllegalStateException("repair round checkpoint");
+    }else repairRound=repairRound.add(java.math.BigInteger.ONE);
     String receipt=remoteRoot+"|"+repairRound+"|"+result.passed()+"|"+result.total();
-    id=JarvisQueue.publishGoalRepair(getFilesDir(),receipt);planningRequest=id;
+    id=JarvisQueue.publishGoalRepair(getFilesDir(),receipt,remotePath);planningRequest=id;
     status="هدف ناموفق؛ در انتظار اصلاح مدل در همان نشست مجاز. فقط تعداد آزمون‌ها ارسال می‌شود.";
    }
    while(permitted()&&unlocked()&&TunnelService.ordinaryDiagnosticsEnabled()){
@@ -258,13 +300,15 @@ public final class PhoneGoalService extends Service {
     if(reply!=null){
      if(!id.equals(reply.optString("id"))||!permitted()||!unlocked())return null;
      String raw=reply.optString("text");
-     if("BLOCKED".equals(raw.trim()))return null;
-     var revision=GoalProject.repairedFromReply(spec,UUID.randomUUID().toString(),raw);
+     if("BLOCKED".equals(raw.trim())){disarmRemote(this);return null;}
+     if(remotePath!=null&&!remotePath.equals(reply.optString("conversation"))){disarmRemote(this);return null;}
+     GoalProject.Spec revision;
+     try{revision=GoalProject.repairedFromReply(spec,UUID.randomUUID().toString(),raw);}catch(IllegalArgumentException ex){disarmRemote(this);throw ex;}
      synchronized(lock){
       if(!permitted()||!unlocked()||!id.equals(planningRequest))return null;
       var current=pendingProject(this);
       if(current==null||!current.equals(spec))throw new IllegalStateException("repair checkpoint changed");
-      if(!store(this).edit().putString("revision_"+spec.id(),GoalProject.encode(spec)).putString(PROJECT,GoalProject.encode(revision)).putString(RECOVERY,GoalRecovery.pin(revision)).commit())throw new IllegalStateException("repair checkpoint write failed");
+      if(!saveRevision(spec,revision))throw new IllegalStateException("repair checkpoint write failed");
      }
      return revision;
     }
@@ -307,7 +351,7 @@ public final class PhoneGoalService extends Service {
       if(!permitted())return null;
       var current=pendingProject(this);
       if(current==null||!current.equals(spec))throw new IllegalStateException("pending project changed");
-      if(!store(this).edit().putString("revision_"+spec.id(),GoalProject.encode(spec)).putString(PROJECT,GoalProject.encode(revision)).putString(RECOVERY,GoalRecovery.pin(revision)).commit())throw new IllegalStateException("automatic revision checkpoint");
+      if(!saveRevision(spec,revision))throw new IllegalStateException("automatic revision checkpoint");
      }
      // Iterative execution independently verifies the new revision again.
      return revision;
@@ -320,7 +364,7 @@ public final class PhoneGoalService extends Service {
    String manifestHash=materialized?GoalProject.manifestDigest(new File(getFilesDir(),"goal-projects").toPath(),spec):"";
    synchronized(lock){if(running){
     boolean complete=permitted()&&materialized&&(!spec.testJs()||tests!=null&&tests.verified());
-    if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(LAST_PROJECT,spec.id()).putString(LAST_MANIFEST,spec.id()+"|"+manifestHash).putString(LAST_TEST,spec.id()+"|"+(spec.testJs()?tests.summary():"not_requested")).remove(PROJECT).remove(RECOVERY).commit())complete=false;
+    if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(LAST_PROJECT,spec.id()).putString(LAST_MANIFEST,spec.id()+"|"+manifestHash).putString(LAST_TEST,spec.id()+"|"+(spec.testJs()?tests.summary():"not_requested")).remove(PROJECT).remove(RECOVERY).remove(REMOTE).commit())complete=false;
     if(!complete)disarm(this); // deterministic failure remains pending for correction, not a crash loop
     status=complete?"پروژه محلی "+spec.id()+"؛ فایل‌ها و هش‌ها تأیید شدند."+(spec.testJs()?" آزمون منطق JS: "+tests.summary()+"؛ نه ساخت یا نصب APK.":" اجرای کد درخواست نشده."):"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده."+(spec.testJs()?" آزمون JS: "+(tests==null?"انجام نشده":tests.summary()):"");
     running=false;

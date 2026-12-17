@@ -38,9 +38,11 @@ final class JarvisQueue {
   return publishKind(dir,message,"goal_project",300000L);
  }
  static boolean goalKind(String kind){return "goal_project".equals(kind)||"goal_repair".equals(kind);}
- static synchronized String publishGoalRepair(File dir,String message)throws Exception{
+ static synchronized String publishGoalRepair(File dir,String message)throws Exception{return publishGoalRepair(dir,message,null);}
+ static synchronized String publishGoalRepair(File dir,String message,String path)throws Exception{
   if(!message.matches("[a-f0-9-]{36}\\|[1-9][0-9]*\\|[0-9]{1,2}\\|[0-9]{1,2}"))throw new IOException("invalid repair receipt");
-  return publishKind(dir,message,"goal_repair",300000L);
+  if(path!=null&&!GoalRecovery.conversation(path))throw new IOException("invalid conversation");
+  return publishKind(dir,message,"goal_repair",300000L,path);
  }
  /** Refresh only an unexpired exact reply-only goal request. No new request
   * identity, text, action permission, or browser consent is created. */
@@ -76,7 +78,8 @@ final class JarvisQueue {
   if(!nonce.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw new IOException("invalid nonce");
   return publishKind(dir,nonce,"local_self_test",60000L);
  }
- private static String publishKind(File dir,String message,String kind,long ttl)throws Exception{
+ private static String publishKind(File dir,String message,String kind,long ttl)throws Exception{return publishKind(dir,message,kind,ttl,null);}
+ private static String publishKind(File dir,String message,String kind,long ttl,String path)throws Exception{
   byte[] bytes=message.getBytes(StandardCharsets.UTF_8);
   if(bytes.length==0||bytes.length>2048)throw new IOException("invalid text");
   JSONObject old=current(dir);
@@ -86,6 +89,7 @@ final class JarvisQueue {
   JSONObject j=new JSONObject().put("id",id).put("text",message).put("kind",kind)
    .put("expires_at_ms",System.currentTimeMillis()+ttl)
    .put("boot_issued_ms",boot).put("boot_expires_ms",boot+ttl);
+  if(path!=null)j.put("conversation",path);
   File temp=File.createTempFile("jarvis-",".tmp",dir);
   try{
    try(FileOutputStream out=new FileOutputStream(temp)){out.write(j.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}

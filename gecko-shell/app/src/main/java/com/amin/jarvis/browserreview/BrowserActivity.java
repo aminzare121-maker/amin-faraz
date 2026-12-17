@@ -331,6 +331,10 @@ public final class BrowserActivity extends Activity {
         else if(("self_test_pass".equals(s)||"self_test_fail".equals(s))&&!selfTestId.isEmpty()&&selfTestId.equals(((JSONObject)msg).optString("request"))){if(selfTestStatus!=null)selfTestStatus.setText("self_test_pass".equals(s)?"آزمون داخلی: رفت‌وبرگشت پل و باتری انجام شد؛ برای رسید به دستیار برگردید.":"آزمون داخلی ناموفق؛ اتصال یا نتیجه باتری تأیید نشد.");selfTestId="";}
         else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("ابزارهای همین گفتگو باز شدند.");setControlsVisible(false);}
         else if("select_chat".equals(s)){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("اتصال ابزارها تأیید نشد؛ ابتدا اتصال محلی را برقرار کنید و گفتگوی مشخص را باز کنید.");setControlsVisible(true);}
+        else if("goal_session_bound".equals(s)&&isUnified()&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
+         String path=((JSONObject)msg).optString("path");
+         if(path.equals(conversationPath(pageUrl)))sendBroadcast(new Intent("com.amin.jarvis.GOAL_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));
+        }
         else if("disconnected".equals(s))status.setText("پل قطع است.");
         else if("error".equals(s))status.setText("خطای پل محلی.");
        }

@@ -29,6 +29,9 @@ public final class GoalProjectTest{
    GoalRevisionLoop.run(js,()->stopped[0]<5,(current,first)->{stopped[0]++;return current;});
    if(stopped[0]!=5)throw new AssertionError("owner stop not honored");
    System.out.println("GOAL_ITERATIVE_REPAIR_10000=PASS; synthetic revisions, not live model calls");
+   var remote=new GoalRecovery.Remote(id,"/c/fixture-one",java.math.BigInteger.ZERO,GoalRecovery.pin(js));
+   var nextRemote=remote.next().forProject(revision);
+   if(!GoalRecovery.Remote.decode(nextRemote.encode()).equals(nextRemote)||!nextRemote.matches(revision,"/c/fixture-one")||nextRemote.matches(js,"/c/fixture-one")||nextRemote.matches(revision,"/c/other"))throw new AssertionError("remote scope");
    String recoveryPin=GoalRecovery.pin(js);
    if(!GoalRecovery.matches(js,recoveryPin)||GoalRecovery.matches(revision,recoveryPin)||GoalRecovery.matches(js,null))throw new AssertionError("recovery scope");
    var objective=new GoalRecovery.Objective("هدف آزمایشی",true);if(!GoalRecovery.Objective.decode(objective.encode()).equals(objective))throw new AssertionError("objective recovery");

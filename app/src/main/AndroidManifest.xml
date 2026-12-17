@@ -27,6 +27,7 @@
  <activity android:name=".MessengerActivity" android:exported="false" android:excludeFromRecents="true"/>
  <activity android:name=".MerchantActivity" android:exported="false" android:excludeFromRecents="true"/>
  <activity android:name=".VoiceEnrollmentActivity" android:exported="false" android:excludeFromRecents="true"/>
+ <receiver android:name=".GoalSessionReceiver" android:exported="false"/>
  <receiver android:name=".GoalBootReceiver" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
  <receiver android:name=".SubscriptionNotice" android:exported="false"><intent-filter><action android:name="android.intent.action.BOOT_COMPLETED"/><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/><action android:name="android.intent.action.TIME_SET"/></intent-filter></receiver>
  <service android:name=".GoalJsTestService" android:exported="false" android:isolatedProcess="true" android:process=":goal_js_test"/>
