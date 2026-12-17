@@ -207,6 +207,7 @@ jobs:
           grep -F UNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_UPDATE_IDENTITY=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_PANEL_FOCUS=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_TOOLBAR_CONNECT_ROUTE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_RELEASE_PREFLIGHT=PASS unified-runtime.txt
           grep -F 'INSTRUMENTATION_CODE: -1' unified-runtime.txt

@@ -26,6 +26,8 @@ public final class BrowserActivity extends Activity {
  private EditText pairing;
  private boolean active;
  private LinearLayout controls;
+ private ScrollView controlsScroll;
+ private GeckoView browserView;
  private LinearLayout shellToolbar;
  private TextView shellOrigin,shellBrand,extensionReceipt;
  private Button shellMenu,shellTools;
@@ -369,9 +371,12 @@ public final class BrowserActivity extends Activity {
  }
  private void setControlsVisible(boolean show){
   if(show)getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
+  boolean wasVisible=controls.getVisibility()==android.view.View.VISIBLE;
   controls.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);
-  if(show&&pairing!=null&&pairing.length()==0)controls.requestFocus();
+  if(controlsScroll!=null)controlsScroll.setVisibility(show?android.view.View.VISIBLE:android.view.View.GONE);
   refreshCaptureProtection();
+  // Return native keyboard focus to the web surface after dismissing tools.
+  if(!show&&wasVisible&&browserView!=null&&active&&unlocked())browserView.requestFocus();
  }
  private long pairedUntil;
  private final Handler timer=new Handler(Looper.getMainLooper());
@@ -399,7 +404,17 @@ public final class BrowserActivity extends Activity {
   if(isUnified()){
    selfTestStatus=new TextView(this);selfTestStatus.setVisibility(android.view.View.GONE);root.addView(selfTestStatus);
   }
-  controls=new LinearLayout(this);controls.setOrientation(1);controls.setFocusableInTouchMode(true);root.addView(controls);
+  controls=new LinearLayout(this);controls.setOrientation(1);
+  // Keep the composer usable on short displays and during adjustResize.
+  controlsScroll=new ScrollView(this){
+   @Override protected void onMeasure(int widthSpec,int heightSpec){
+    int cap=Math.max(1,getResources().getDisplayMetrics().heightPixels/3);
+    int available=android.view.View.MeasureSpec.getMode(heightSpec)==android.view.View.MeasureSpec.UNSPECIFIED?cap:android.view.View.MeasureSpec.getSize(heightSpec);
+    super.onMeasure(widthSpec,android.view.View.MeasureSpec.makeMeasureSpec(Math.min(cap,available),android.view.View.MeasureSpec.AT_MOST));
+   }
+  };
+  controlsScroll.setTag("jarvis-tools-scroll");controlsScroll.setFillViewport(false);controlsScroll.addView(controls,new ScrollView.LayoutParams(-1,-2));root.addView(controlsScroll,new LinearLayout.LayoutParams(-1,-2));
+  Button returnChat=new Button(this);returnChat.setTag("jarvis-return-chat");returnChat.setText("بازگشت به گفتگو و تایپ");controls.addView(returnChat);returnChat.setOnClickListener(v->setControlsVisible(false));
   TextView appVersion=new TextView(this);appVersion.setTag("jarvis-apk-version");try{appVersion.setText("نسخه برنامه: "+getPackageManager().getPackageInfo(getPackageName(),0).versionName);}catch(android.content.pm.PackageManager.NameNotFoundException e){appVersion.setText("نسخه برنامه: نامشخص");}controls.addView(appVersion);
   TextView extensionLabel=new TextView(this);extensionLabel.setText("نسخه افزونه داخلی:");controls.addView(extensionLabel);
   extensionReceipt=new TextView(this);extensionReceipt.setTag("jarvis-extension-version");extensionReceipt.setText("در انتظار بررسی نسخه افزونه");controls.addView(extensionReceipt);
@@ -434,7 +449,7 @@ public final class BrowserActivity extends Activity {
   micStop.setOnClickListener(v->stopWebMicrophone());
   tools.setOnClickListener(v->connectFromToolbar());
   Button viewShot=new Button(this);viewShot.setText("تصویر همین گفتگو — با اجازه ارسال");controls.addView(viewShot);
-  GeckoView view=new GeckoView(this);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
+  GeckoView view=new GeckoView(this);browserView=view;view.setTag("jarvis-web-input");view.setFocusable(true);view.setFocusableInTouchMode(true);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
   viewShot.setOnClickListener(v->{setControlsVisible(false);timer.postDelayed(()->captureConversationView(view),300L);});
   if(runtime==null)runtime=GeckoRuntime.create(getApplicationContext());
   session=new GeckoSession();

@@ -151,7 +151,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    Context c=getTargetContext();
    if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");
    if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v21",false))throw new AssertionError("previous APK profile not seeded");
-   if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()!=29L)throw new AssertionError("unexpected installed upgrade version; expected 29");
+   if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()!=30L)throw new AssertionError("unexpected installed upgrade version; expected 30");
    c.getSharedPreferences("jarvis_setup_entry",Context.MODE_PRIVATE).edit().putBoolean("offered",true).commit();
    main=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    final Activity owner=main;
@@ -196,7 +196,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    if(JarvisQueue.current(c.getFilesDir())!=null||TunnelService.recoveryAddress()!=null)throw new AssertionError("revocation incomplete");
    // Invoke the real button listeners; intercept only the navigation in the lab.
    runOnMainSync(()->tagged(target,"jarvis-disconnect").performClick());
-   if(!label(target,"jarvis-apk-version").contains("0.1.29"))throw new AssertionError("APK version label mismatch");
+   if(!label(target,"jarvis-apk-version").contains("0.1.30"))throw new AssertionError("APK version label mismatch");
    AtomicReference<Intent> connectIntent=new AtomicReference<>();
    ActivityMonitor monitor=new ActivityMonitor(){
     @Override public ActivityResult onStartActivity(Intent intent){
@@ -216,6 +216,25 @@ public final class UnifiedInstrumentation extends Instrumentation {
     launched=connectIntent.get();
     if(launched==null||!launched.getBooleanExtra("jarvis.internal.connect_requested",false))throw new AssertionError("empty local connect did not request native authorization");
    }finally{removeMonitor(monitor);}
+   // Real native panel and focus handoff. No external account or secret fields.
+   runOnMainSync(()->{
+    View panel=tagged(target,"jarvis-tools-scroll");
+    View menu=tagged(target,"jarvis-settings-menu");
+    View gecko=tagged(target,"jarvis-web-input");
+    if(panel==null||menu==null||gecko==null)throw new AssertionError("input controls missing");
+    if(panel.getVisibility()!=View.VISIBLE)menu.performClick();
+   });
+   await("tools panel not bounded",5000,()->{
+    AtomicReference<Boolean> ok=new AtomicReference<>(false);
+    runOnMainSync(()->{View panel=tagged(target,"jarvis-tools-scroll"),gecko=tagged(target,"jarvis-web-input");ok.set(panel.getVisibility()==View.VISIBLE&&panel.getHeight()>0&&panel.getHeight()<=target.getResources().getDisplayMetrics().heightPixels/3&&gecko.getHeight()>0);});
+    return ok.get();
+   });
+   runOnMainSync(()->tagged(target,"jarvis-return-chat").performClick());
+   await("focus did not return to conversation",5000,()->{
+    AtomicReference<Boolean> ok=new AtomicReference<>(false);
+    runOnMainSync(()->ok.set(tagged(target,"jarvis-tools-scroll").getVisibility()==View.GONE&&tagged(target,"jarvis-web-input").hasFocus()));
+    return ok.get();
+   });
    // Exercise the new service from a genuine private activity on the isolated emulator.
    final Activity goal=startActivitySync(ProtectedReviewActivity.permittedIntent(c,PhoneGoalActivity.class,120000L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    final var plan=OwnerRecipe.parse("BATTERY,STORAGE");
@@ -257,7 +276,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    var probes=new org.json.JSONObject(preflight).getJSONObject("probes");
    for(String probe:new String[]{"repair","files","privacy","tariff","identity"})if(!"VERIFIED".equals(probes.getJSONObject(probe).optString("state")))throw new AssertionError("preflight "+probe);
    if(ReleaseCompletionPlan.ITEMS.size()!=12||!preflight.equals(ReleasePreflight.previous(c))||!ReleasePreflight.render(preflight).contains("باقی‌مانده"))throw new AssertionError("preflight receipt or plan");
-   out.putString("stream","\nUNIFIED_ANDROID_TOOLBAR_CONNECT_ROUTE=PASS (actual button listener; native authorization intent intercepted only in lab; not live login)\nUNIFIED_ANDROID_RELEASE_PREFLIGHT=PASS (local probes only; 12 acceptance items remain open)\nUNIFIED_ANDROID_UPDATE_IDENTITY=PASS (actual installed archive; no install)\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_PROJECT_DAILY_QUOTES=PASS (synthetic rate and destination; actual SQLite)\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_REPAIR_CLASSIFICATION=PASS\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_BUILTIN_EXTENSION_UPGRADE=PASS\nUNIFIED_ANDROID_DOWNLOAD_STREAM=PASS (byte copy, limit, filename, origin and Blob status policy; live download not tested)\nUNIFIED_ANDROID_ORDINARY_CAPTURE_POLICY=PASS (policy matrix and non-conversation secure flag)\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_CHAT_BOUND_PROBE_QUEUE=PASS (native queue only, real ChatGPT account pending)\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   out.putString("stream","\nUNIFIED_ANDROID_PANEL_FOCUS=PASS (native panel bounded and web focus restored; physical keyboard not tested)\nUNIFIED_ANDROID_TOOLBAR_CONNECT_ROUTE=PASS (actual button listener; native authorization intent intercepted only in lab; not live login)\nUNIFIED_ANDROID_RELEASE_PREFLIGHT=PASS (local probes only; 12 acceptance items remain open)\nUNIFIED_ANDROID_UPDATE_IDENTITY=PASS (actual installed archive; no install)\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_PROJECT_DAILY_QUOTES=PASS (synthetic rate and destination; actual SQLite)\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_REPAIR_CLASSIFICATION=PASS\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_BUILTIN_EXTENSION_UPGRADE=PASS\nUNIFIED_ANDROID_DOWNLOAD_STREAM=PASS (byte copy, limit, filename, origin and Blob status policy; live download not tested)\nUNIFIED_ANDROID_ORDINARY_CAPTURE_POLICY=PASS (policy matrix and non-conversation secure flag)\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_CHAT_BOUND_PROBE_QUEUE=PASS (native queue only, real ChatGPT account pending)\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}
