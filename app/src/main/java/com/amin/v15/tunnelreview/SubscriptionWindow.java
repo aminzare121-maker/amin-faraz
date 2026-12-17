@@ -15,7 +15,8 @@ final class SubscriptionWindow {
  private SubscriptionWindow(UUID id,long starts,long expires){
   this.id=id;this.starts=starts;this.expires=expires;
  }
- static SubscriptionWindow verify(String token,PublicKey key)throws GeneralSecurityException{
+ static SubscriptionWindow verify(String token,PublicKey key)throws GeneralSecurityException{return verify(token,key,null);}
+ static SubscriptionWindow verify(String token,PublicKey key,UUID installation)throws GeneralSecurityException{
   try {
    if(key==null||token==null||token.length()>4096)throw new GeneralSecurityException("missing key or token");
    String[] p=token.split("\\.",-1);
@@ -25,7 +26,9 @@ final class SubscriptionWindow {
    check.initVerify(key);check.update(body);
    if(!check.verify(sig))throw new GeneralSecurityException("signature");
    String[] fields=new String(body,StandardCharsets.UTF_8).split("\\|",-1);
-   if(fields.length!=4||(!fields[0].equals("jarvis-sub-v1")&&!fields[0].equals("jarvis-sub-v2")))throw new GeneralSecurityException("format");
+   boolean bound=fields.length==5&&fields[0].equals("jarvis-sub-v3");
+   if(!bound&&(fields.length!=4||(!fields[0].equals("jarvis-sub-v1")&&!fields[0].equals("jarvis-sub-v2"))))throw new GeneralSecurityException("format");
+   if(bound&&(installation==null||!installation.toString().equals(fields[4])))throw new GeneralSecurityException("wrong installation");
    long term=fields[0].equals("jarvis-sub-v1")?LEGACY_TERM_MS:TERM_MS;
    UUID id=UUID.fromString(fields[1]);
    if(!id.toString().equals(fields[1]))throw new GeneralSecurityException("id");

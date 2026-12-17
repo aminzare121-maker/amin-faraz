@@ -4,10 +4,18 @@ def releaseCode = providers.gradleProperty('jarvisReleaseVersionCode').map { v -
  if (!(v ==~ /[1-9][0-9]{0,9}/) || v.toLong() > 2100000000L) throw new GradleException('Invalid version code')
  return v.toInteger()
 }.getOrElse(19)
+// Optional public issuer key only. Never include a private key in an APK.
+def subscriptionIssuer = providers.gradleProperty('jarvisSubscriptionPublicKey').getOrElse('')
+if (!subscriptionIssuer.isEmpty()) {
+ if (!(subscriptionIssuer ==~ /[A-Za-z0-9+\/=]+/) || subscriptionIssuer.length() > 4096) throw new GradleException('Invalid issuer public key')
+ def parsed = java.security.KeyFactory.getInstance('RSA').generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(subscriptionIssuer)))
+ if (parsed.modulus.bitLength() < 2048) throw new GradleException('Issuer RSA key too short')
+}
 android {
  namespace 'com.amin.v15.tunnelreview'
  compileSdk { version = release(37) { minorApiLevel = 2 } }
  defaultConfig {
+  resValue 'string', 'jarvis_subscription_configured_key', subscriptionIssuer
   applicationId 'com.amin.v15.jarvisreview.unified'
   minSdk 26
   targetSdk 35

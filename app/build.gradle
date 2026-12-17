@@ -3,10 +3,17 @@ def emulatorReview = providers.gradleProperty('jarvisEmulatorTest').map { it == 
 def armVoiceReview = providers.gradleProperty('jarvisVoiceAssessment').map { it == 'true' }.getOrElse(false)
 def voiceReview = emulatorReview || armVoiceReview
 if (emulatorReview && armVoiceReview) throw new GradleException('Choose one review mode')
+// Optional public issuer key only. Never include a private key in an APK.
+def subscriptionIssuer = providers.gradleProperty('jarvisSubscriptionPublicKey').getOrElse('')
+if (!subscriptionIssuer.isEmpty()) {
+ if (!(subscriptionIssuer ==~ /[A-Za-z0-9+\/=]+/) || subscriptionIssuer.length() > 4096) throw new GradleException('Invalid issuer public key')
+ def parsed = java.security.KeyFactory.getInstance('RSA').generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(subscriptionIssuer)))
+ if (parsed.modulus.bitLength() < 2048) throw new GradleException('Issuer RSA key too short')
+}
 android {
  namespace 'com.amin.v15.tunnelreview'
  compileSdk 35
- defaultConfig { applicationId 'com.amin.v15.jarvisreview'; minSdk 26; targetSdk 35; versionCode 18; versionName '0.1.18-independent-tunnel-review'; testInstrumentationRunner 'com.amin.v15.tunnelreview.ReviewInstrumentation'; ndk { abiFilters (emulatorReview ? 'x86_64' : 'arm64-v8a') } }
+ defaultConfig { resValue 'string', 'jarvis_subscription_configured_key', subscriptionIssuer; applicationId 'com.amin.v15.jarvisreview'; minSdk 26; targetSdk 35; versionCode 18; versionName '0.1.18-independent-tunnel-review'; testInstrumentationRunner 'com.amin.v15.tunnelreview.ReviewInstrumentation'; ndk { abiFilters (emulatorReview ? 'x86_64' : 'arm64-v8a') } }
  if (emulatorReview) {
   buildTypes { debug { applicationIdSuffix '.emulatortest' } }
   sourceSets { main { assets.srcDir 'src/emulatorReview/assets' }; androidTest { java.srcDir '../research/voice/android' } }

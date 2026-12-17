@@ -139,7 +139,9 @@ public final class MainActivity extends Activity {
  }
  private void showSubscriptionImport(){
   EditText token=new EditText(this);token.setHint("مجوز امضاشده از صادرکننده");token.setSaveEnabled(false);
-  new AlertDialog.Builder(this).setTitle("ثبت مجوز اشتراک").setView(token).setPositiveButton("ثبت",(d,w)->{
+  LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);
+  TextView info=new TextView(this);try{info.setText("شناسه تصادفی همین نصب (برای صدور مجوز نسخه جدید):\n"+SubscriptionNotice.installation(this));}catch(Exception e){info.setText("شناسه نصب قابل بازیابی نیست؛ مجوز جدید تأیید نمی‌شود.");}info.setTextIsSelectable(true);fields.addView(info);fields.addView(token);
+  new AlertDialog.Builder(this).setTitle("ثبت مجوز اشتراک").setView(fields).setPositiveButton("ثبت",(d,w)->{
    boolean accepted=SubscriptionNotice.importSigned(this,token.getText().toString());
    voiceStatus.setText(accepted?"مجوز معتبر ثبت شد.":"مجوز رد شد یا کلید رسمی صادرکننده هنوز تنظیم نشده است.");
    updateSubscriptionStatus();

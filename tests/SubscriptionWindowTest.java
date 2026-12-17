@@ -32,6 +32,12 @@ public final class SubscriptionWindowTest {
   String legacy=prefix.replace("jarvis-sub-v2","jarvis-sub-v1");
   check(SubscriptionWindow.verify(sign(legacy+(start+SubscriptionWindow.LEGACY_TERM_MS),k.getPrivate()),k.getPublic()).daysLeft(start)==365);
   reject(sign(prefix+(start+SubscriptionWindow.LEGACY_TERM_MS),k.getPrivate()),k.getPublic());
+  UUID device=UUID.randomUUID();
+  String bound=sign(prefix.replace("jarvis-sub-v2","jarvis-sub-v3")+end+"|"+device,k.getPrivate());
+  check(SubscriptionWindow.verify(bound,k.getPublic(),device).daysLeft(start)==30);
+  reject(bound,k.getPublic());
+  try{SubscriptionWindow.verify(bound,k.getPublic(),UUID.randomUUID());throw new AssertionError("wrong installation accepted");}catch(GeneralSecurityException expected){check(true);}
+  check(SubscriptionWindow.verify(t,k.getPublic(),device).active(start)); // legacy remains valid
   System.out.println("SUBSCRIPTION_WINDOW_TESTS="+n+"; ephemeral test key only, no real entitlement or physical notification tested");
  }
 }

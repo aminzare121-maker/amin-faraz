@@ -18,18 +18,26 @@ public final class SubscriptionNotice extends BroadcastReceiver {
  }
  static PublicKey issuer(Context c)throws GeneralSecurityException{
   // Empty in review builds: no fake paid subscriptions or production signing key.
-  String pem=c.getString(R.string.jarvis_subscription_public_key).trim();
+  String pem=c.getString(R.string.jarvis_subscription_configured_key).trim();
+  if(pem.isEmpty())pem=c.getString(R.string.jarvis_subscription_public_key).trim();
   if(pem.isEmpty())throw new GeneralSecurityException("issuer not configured");
   try{return KeyFactory.getInstance("RSA").generatePublic(new X509EncodedKeySpec(Base64.getDecoder().decode(pem)));}
   catch(IllegalArgumentException e){throw new GeneralSecurityException("bad key",e);}
  }
+ static synchronized java.util.UUID installation(Context c)throws GeneralSecurityException{
+  String raw=prefs(c).getString("installation_id",null);
+  try{
+   if(raw!=null){var id=java.util.UUID.fromString(raw);if(!id.toString().equals(raw))throw new IllegalArgumentException();return id;}
+   var id=java.util.UUID.randomUUID();if(!prefs(c).edit().putString("installation_id",id.toString()).commit())throw new GeneralSecurityException("installation identity storage");return id;
+  }catch(IllegalArgumentException e){throw new GeneralSecurityException("installation identity invalid",e);}
+ }
  static SubscriptionWindow current(Context c){
-  try{return SubscriptionWindow.verify(prefs(c).getString("signed_entitlement",""),issuer(c));}
+  try{return SubscriptionWindow.verify(prefs(c).getString("signed_entitlement",""),issuer(c),installation(c));}
   catch(GeneralSecurityException e){return null;}
  }
  static boolean importSigned(Context c,String token){
   try{
-   SubscriptionWindow next=SubscriptionWindow.verify(token.trim(),issuer(c));
+   SubscriptionWindow next=SubscriptionWindow.verify(token.trim(),issuer(c),installation(c));
    SubscriptionWindow old=current(c);
    if(old!=null&&(!old.id.equals(next.id)||next.expires<=old.expires))return false;
    if(!prefs(c).edit().putString("signed_entitlement",token.trim()).commit())return false;
