@@ -12,6 +12,7 @@ if (!subscriptionIssuer.isEmpty()) {
  if (parsed.modulus.bitLength() < 2048) throw new GradleException('Issuer RSA key too short')
 }
 android {
+ buildFeatures { resValues = true }
  namespace 'com.amin.v15.tunnelreview'
  compileSdk { version = release(37) { minorApiLevel = 2 } }
  defaultConfig {
