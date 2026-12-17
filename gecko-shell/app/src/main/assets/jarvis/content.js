@@ -39,7 +39,7 @@
   if(document.title==="ChatGPT")document.title="JARVIS AMIN";
   // Only exact composer labels, never a draft, user messages or account/security fields.
   const input=uiComposer();
-  const labels=new Map([["Ask ChatGPT","Ask JARVIS AMIN"],["از ChatGPT بپرس","از JARVIS AMIN بپرس"],["بپرس از ChatGPT","از JARVIS AMIN بپرس"]]);
+  const labels=new Map([["Ask ChatGPT","Ask JARVIS AMIN"],["از ChatGPT بپرس","از JARVIS AMIN بپرس"],["بپرس از ChatGPT","از JARVIS AMIN بپرس"],["Ask ChatGPT anything","Ask JARVIS AMIN anything"],["از ChatGPT سؤال بپرس","از JARVIS AMIN سؤال بپرس"]]);
   for(const n of [input,...input.querySelectorAll("[data-placeholder],[placeholder],[aria-placeholder]")]){
    for(const attr of ["data-placeholder","placeholder","aria-placeholder","aria-label"]){
     const value=n.getAttribute(attr);if(value==null)continue;
@@ -49,7 +49,7 @@
   }
   // Retain the warning and identify the upstream service.
   for(const area of document.querySelectorAll("footer,[data-testid='disclaimer']")){
-   for(const node of area.querySelectorAll("span,p,div")){
+   for(const node of [area,...area.querySelectorAll("span,p,div")]){
     if(node.childElementCount!==0||node.childNodes.length!==1||node.firstChild?.nodeType!==3)continue;
     const value=node.textContent.trim();
     if(/^ChatGPT can make mistakes\b/.test(value))node.firstChild.nodeValue=value.replace("ChatGPT","JARVIS AMIN (powered by ChatGPT)");

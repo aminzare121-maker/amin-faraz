@@ -134,3 +134,7 @@ assert.ok(browser.includes('boolean fallback=captureSafePage&&!expanded&&!pageUi
 assert.ok(main.includes('simple_offered_v22'));
 assert.ok(brandedContent.includes('op:"page_ui_ready"'));
 console.log("JARVIS_UPGRADE_VERSION_AND_FALLBACK_CONTRACT=PASS (source assertions)");
+
+assert.ok(browser.includes('int width=fallback?android.view.ViewGroup.LayoutParams.WRAP_CONTENT'));
+assert.ok(brandedContent.includes('["بپرس از ChatGPT","از JARVIS AMIN بپرس"]'));
+console.log("JARVIS_FALLBACK_LABEL_AND_COMPOSER_BRAND_SOURCE=PASS");

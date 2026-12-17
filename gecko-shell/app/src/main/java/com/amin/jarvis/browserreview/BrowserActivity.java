@@ -229,7 +229,14 @@ public final class BrowserActivity extends Activity {
   boolean show=expanded||!captureSafePage||fallback;
   int mode=show?android.view.View.VISIBLE:android.view.View.GONE;
   shellToolbar.setVisibility(mode);
-  if(shellMenu!=null)shellMenu.setText(fallback?"افزونه جارویس":"☰");
+  if(shellMenu!=null){
+   shellMenu.setText(fallback?"افزونه جارویس":"☰");
+   android.view.ViewGroup.LayoutParams lp=shellMenu.getLayoutParams();
+   int width=fallback?android.view.ViewGroup.LayoutParams.WRAP_CONTENT:(int)(44*getResources().getDisplayMetrics().density);
+   if(lp.width!=width){lp.width=width;shellMenu.setLayoutParams(lp);}
+   int pad=fallback?(int)(12*getResources().getDisplayMetrics().density):0;
+   shellMenu.setPadding(pad,0,pad,0);
+  }
   if(shellBrand!=null)shellBrand.setVisibility(fallback?android.view.View.GONE:android.view.View.VISIBLE);
   if(shellTools!=null)shellTools.setVisibility(fallback?android.view.View.GONE:android.view.View.VISIBLE);
   if(status!=null)status.setVisibility(fallback?android.view.View.GONE:mode);
