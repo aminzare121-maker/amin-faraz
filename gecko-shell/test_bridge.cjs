@@ -125,6 +125,32 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  onNative({op:"visibility",visible:false});onNative({op:"visibility",visible:true});
  assert.equal((await onRuntime({op:"bind_session",kind:"task",nativeAuthorization:authId},owner)).ok,false);
  console.log("NATIVE_OWNER_CONSENT_EXACT_CHAT_ONE_USE=PASS (mock transport)");
+ // A browser reload can lose its local session while the background still
+ // holds a previous grant. Fresh native approval may replace ONLY an idle
+ // same-chat ordinary grant; never replay an expired command or extend it.
+ const rebinding=await onRuntime({op:"bind_session",kind:"task"},owner);assert.equal(rebinding.ok,true);
+ const previousExpiry=q.expires_at_ms;
+ q.expires_at_ms=Date.now()+80;
+ assert.equal((await onRuntime({op:"read",sessionId:rebinding.sessionId},owner)).ok,true);
+ onNative({op:"authorize_task",path:"/c/fixture-one",request:authId});
+ assert.equal((await onRuntime({op:"poll_native_task"},owner)).ok,false);
+ await new Promise(resolve=>setTimeout(resolve,110));
+ const sameTransport=ws,callCount=calls.length;
+ onNative({op:"authorize_task",path:"/c/fixture-one",request:authId});
+ assert.equal((await onRuntime({op:"poll_native_task"},owner)).request,authId);
+ assert.equal((await onRuntime({op:"poll_native_task"},other)).ok,false);
+ assert.equal((await onRuntime({op:"bind_session",kind:"task"},owner)).ok,false);
+ assert.equal((await onRuntime({op:"bind_session",kind:"task",nativeAuthorization:authId},other)).ok,false);
+ assert.equal((await onRuntime({op:"bind_session",kind:"goal_project",nativeAuthorization:authId},owner)).ok,false);
+ const replacement=await onRuntime({op:"bind_session",kind:"task",nativeAuthorization:authId},owner);
+ assert.equal(replacement.ok,true);assert.notEqual(replacement.sessionId,rebinding.sessionId);
+ assert.ok(replacement.until<=rebinding.until);
+ assert.equal((await onRuntime({op:"device_action",sessionId:rebinding.sessionId,id:q.id,action:"battery"},owner)).ok,false);
+ assert.equal((await onRuntime({op:"bind_session",kind:"task",nativeAuthorization:authId},owner)).ok,false);
+ assert.equal(ws,sameTransport);assert.equal(calls.length,callCount);
+ assert.equal((await onRuntime({op:"release_idle_conversation",sessionId:replacement.sessionId},owner)).ok,true);
+ q.expires_at_ms=Math.max(previousExpiry,Date.now()+60000);
+ console.log("V30_EXPIRED_TASK_EXPLICIT_SAME_CHAT_REBIND=PASS (mock transport)");
  const bound=await onRuntime({op:"bind_session"},owner);assert.equal(bound.ok,true);
  const sessionId=bound.sessionId;
  assert.equal((await onRuntime({op:"read"},owner)).ok,false);

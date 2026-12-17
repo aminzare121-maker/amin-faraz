@@ -2,6 +2,9 @@
 let native,ws=null,ready=false,task=null,seq=0,pending=new Map(),busy=false,nativeVisible=false,bound=null,pairDeadline=0,controlsRequest=null,nativeTaskAuthorization=null;
 const validPath=url=>{try{const u=new URL(url);return u.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)?u.pathname:null;}catch(e){return null;}};
 const notice=state=>{try{native.postMessage({state});}catch(e){}};
+// An expired ordinary request is not a reason to block a fresh explicit
+// connection approval. GOAL recovery is deliberately not changed.
+function discardExpiredOrdinaryTask(){if(!busy&&task&&["task","connection_probe"].includes(task.kind)&&task.expires<=Date.now())task=null;}
 let recoveryAddress=null,recoveryTimer=null,recoveryDelay=500;
 function close(recover=false){
  const keep=recover&&bound?.kind==="goal_project"&&recoveryAddress&&performance.now()<pairDeadline&&performance.now()<bound.deadline&&bound.until>Date.now();
@@ -135,7 +138,9 @@ function connectNative(){
    if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
    else if(m?.op==="local_self_test"){return localSelfTest(m.request);}
    else if(m?.op==="authorize_task"&&nativeVisible){
-    if(!ready||bound||task||performance.now()>=pairDeadline||typeof m.path!=="string"||validPath("https://chatgpt.com"+m.path)!==m.path||typeof m.request!=="string"||!/^[a-f0-9-]{36}$/.test(m.request)){
+    discardExpiredOrdinaryTask();
+    const idleSame=bound?.kind==="task"&&bound.path===m.path&&!task&&!busy&&bound.until>Date.now()&&performance.now()<bound.deadline;
+    if(!ready||busy||bound&&!idleSame||task||performance.now()>=pairDeadline||typeof m.path!=="string"||validPath("https://chatgpt.com"+m.path)!==m.path||typeof m.request!=="string"||!/^[a-f0-9-]{36}$/.test(m.request)){
      try{native.postMessage({state:"task_authorization_rejected",request:m.request});}catch(e){}return;
     }
     nativeTaskAuthorization={path:m.path,id:m.request,deadline:performance.now()+20000};
@@ -190,7 +195,9 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
  if(performance.now()>=pairDeadline||bound&&(bound.until<=Date.now()||performance.now()>=bound.deadline)){close();return {ok:false};}
  if(m?.op==="poll_native_task"){
   const a=nativeTaskAuthorization;
-  if(!a||bound||performance.now()>=a.deadline||a.path!==path)return {ok:false};
+  discardExpiredOrdinaryTask();
+  const idleSame=bound?.kind==="task"&&bound.path===path&&!task&&!busy;
+  if(!a||bound&&!idleSame||performance.now()>=a.deadline||a.path!==path)return {ok:false};
   return {ok:true,request:a.id};
  }
  if(m?.op==="poll_controls"){
@@ -214,8 +221,10 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
  }
  if(busy)return {ok:false};
  if(m?.op==="bind_session"){
-  if(bound||task&&task.path!==path)return {ok:false};
+  discardExpiredOrdinaryTask();
   const kind=m.kind??"task";
+  const replaces=bound?.kind==="task"&&kind==="task"&&bound.path===path&&!task&&m.nativeAuthorization!==undefined;
+  if(bound&&!replaces||task&&task.path!==path)return {ok:false};
   if(!["task","secretary_review","goal_project"].includes(kind))return {ok:false};
   // A native authorization is short-lived, exact-conversation, and one-use.
   if(m.nativeAuthorization!==undefined){
@@ -224,7 +233,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   }
   nativeTaskAuthorization=null;
   const remaining=Math.floor(pairDeadline-performance.now());
-  const duration=Math.min(remaining,kind==="secretary_review"?600000:86400000);
+  const duration=Math.min(remaining,kind==="secretary_review"?600000:86400000,replaces?Math.floor(Math.min(bound.until-Date.now(),bound.deadline-performance.now())):Infinity);
   if(duration<=0){close();return {ok:false};}
   bound={id:crypto.randomUUID(),path,kind,until:Date.now()+duration,deadline:performance.now()+duration};
   if(kind==="goal_project")try{native.postMessage({state:"goal_session_bound",path});}catch(e){}
