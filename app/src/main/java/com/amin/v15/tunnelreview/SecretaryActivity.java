@@ -28,6 +28,7 @@ public final class SecretaryActivity extends ProtectedReviewActivity {
  private EditText note;
  private Button add;
  private MediaPlayer player;
+ private volatile long playbackGeneration;
  private SecretarySpeech speech;
  private SecretaryRehearsalPanel rehearsal;
  private ForwardedInboxPanel forwardedInbox;
@@ -195,14 +196,15 @@ public final class SecretaryActivity extends ProtectedReviewActivity {
     File[] existing=root.listFiles(f->f.isDirectory()&&!f.getName().startsWith("."));
     if(existing==null||existing.length>=MAX_ITEMS||!tmp.mkdir())throw new IOException("archive limit");
     long size=0;
+    java.security.MessageDigest digest=java.security.MessageDigest.getInstance("SHA-256");
     try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(new File(tmp,"audio"))){
      if(in==null)throw new IOException("no stream");
      byte[] buf=new byte[32768];int n;
-     while((n=in.read(buf))!=-1){if(closed||!active||!permitValid()||size+n>LIMIT)throw new IOException("cancelled or too large");out.write(buf,0,n);size+=n;}
+     while((n=in.read(buf))!=-1){if(closed||!active||!permitValid()||size+n>LIMIT)throw new IOException("cancelled or too large");out.write(buf,0,n);digest.update(buf,0,n);size+=n;}
      out.getFD().sync();
     }
     if(size==0||closed||!active||!permitValid())throw new IOException("empty or cancelled");
-    JSONObject j=new JSONObject().put("note",label).put("time",System.currentTimeMillis()).put("bytes",size).put("consent_owner_attested",true);
+    JSONObject j=new JSONObject().put("note",label).put("time",System.currentTimeMillis()).put("bytes",size).put("audio_sha256",SecretaryArchiveIntegrity.hex(digest.digest())).put("consent_owner_attested",true);
     try(FileOutputStream out=new FileOutputStream(new File(tmp,"record.json"))){out.write(j.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
     if(closed||!active||!permitValid()||!tmp.renameTo(target))throw new IOException("cancelled or archive commit failed");
     ok=true;
@@ -226,7 +228,7 @@ public final class SecretaryActivity extends ProtectedReviewActivity {
     String label=j.optString("note","");
     String category=sip&&!j.optBoolean("note_reviewed")?"طبقه‌بندی نشده؛ پیام را گوش کنید":SecretaryPolicy.label(SecretaryPolicy.classify(label));
     TextView t=new TextView(this);t.setText(java.text.DateFormat.getDateTimeInstance().format(new Date(j.optLong("time")))+"\n"+label+"\n"+category+"\n"+(sip?"منبع SIP؛ رضایت با کلید ۱؛ هویت تماس‌گیرنده تأیید نشده است.\n":"")+(j.optBoolean("followed_up")?"پیگیری‌شده":"در انتظار پیگیری")+"\n"+j.optLong("bytes")+" bytes");entries.addView(t);
-    Button play=new Button(this);play.setText("پخش ضبط محلی");entries.addView(play);play.setOnClickListener(v->play(audio));
+    Button play=new Button(this);play.setText("پخش ضبط محلی");entries.addView(play);play.setOnClickListener(v->play(audio,j.optLong("bytes",-1),j.optString("audio_sha256",""),sip));
     Button edit=new Button(this);edit.setText("ثبت موضوع و وضعیت پیگیری همین ضبط");entries.addView(edit);
     edit.setOnClickListener(v->editArchiveNote(f,j));
     Button del=new Button(this);del.setText("حذف این ضبط");entries.addView(del);del.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("حذف همین ضبط و یادداشت؟").setPositiveButton("حذف",(d,w)->{if(unlocked()){stopPlayback();remove(f);refresh();}}).setNegativeButton("لغو",null).show());
@@ -267,17 +269,27 @@ public final class SecretaryActivity extends ProtectedReviewActivity {
     catch(Exception e){status.setText("ذخیره یادداشت انجام نشد.");}
    }).show();
  }
- private void play(File f){
+ private void play(File f,long bytes,String sha,boolean sip){
   if(!unlocked())return;stopPlayback();stopSpeech();
-  try{
-   MediaPlayer p=new MediaPlayer();player=p;p.setDataSource(f.getAbsolutePath());
-   p.setOnPreparedListener(x->{if(player==x&&unlocked())x.start();else stopPlayback();});
-   p.setOnCompletionListener(x->stopPlayback());
-   p.setOnErrorListener((x,a,b)->{stopPlayback();status.setText("فرمت صوتی قابل پخش نیست.");return true;});
-   p.prepareAsync();
-  }catch(Exception e){stopPlayback();status.setText("پخش فایل ممکن نشد.");}
+  final long ticket=playbackGeneration;
+  status.setText("بررسی سلامت فایل صوتی محلی...");
+  new Thread(()->{
+   try{
+    var state=SecretaryArchiveIntegrity.verify(f,bytes,sha,sip,()->unlocked()&&ticket==playbackGeneration);
+    runOnUiThread(()->{
+     if(!unlocked()||ticket!=playbackGeneration)return;
+     try{
+      MediaPlayer p=new MediaPlayer();player=p;p.setDataSource(f.getAbsolutePath());
+      p.setOnPreparedListener(x->{if(player==x&&ticket==playbackGeneration&&unlocked()){status.setText(state==SecretaryArchiveIntegrity.State.VERIFIED?"هش فایل صوتی تأیید شد؛ در حال پخش محلی.":"ضبط قدیمی: فقط حجم فایل بررسی شد؛ هش اولیه موجود نیست.");x.start();}else if(player==x)stopPlayback();});
+      p.setOnCompletionListener(x->{if(player==x)stopPlayback();});
+      p.setOnErrorListener((x,what,extra)->{if(player==x){stopPlayback();status.setText("فرمت صوتی قابل پخش نیست.");}return true;});
+      p.prepareAsync();
+     }catch(Exception e){stopPlayback();status.setText("پخش فایل ممکن نشد.");}
+    });
+   }catch(Exception e){runOnUiThread(()->{if(unlocked()&&ticket==playbackGeneration)status.setText("سلامت فایل صوتی تأیید نشد؛ پخش انجام نشد.");});}
+  },"secretary-archive-integrity").start();
  }
- private void stopPlayback(){if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
+ private void stopPlayback(){playbackGeneration++;if(player!=null){try{player.release();}catch(Exception ignored){}player=null;}}
  private static void remove(File f){
   if(f.isDirectory()){File[] a=f.listFiles();if(a!=null)for(File c:a)c.delete();}
   f.delete();

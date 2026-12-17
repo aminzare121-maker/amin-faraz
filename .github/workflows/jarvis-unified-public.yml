@@ -78,6 +78,8 @@ jobs:
           java -cp review-out com.amin.v15.tunnelreview.SecretaryScriptTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/SecretarySession.java tests/SecretarySessionTest.java
           java -cp review-out com.amin.v15.tunnelreview.SecretarySessionTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SecretaryArchiveIntegrity.java tests/SecretaryArchiveIntegrityTest.java
+          java -cp review-out com.amin.v15.tunnelreview.SecretaryArchiveIntegrityTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SetupPlan.java tests/SetupPlanTest.java
           java -cp review-out com.amin.v15.tunnelreview.SetupPlanTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/CapabilityGuide.java tests/CapabilityGuideTest.java
