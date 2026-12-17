@@ -44,6 +44,9 @@ public final class PhoneGoalService extends Service {
  private PowerManager.WakeLock localWake;
  private Thread worker;
  private volatile String planningRequest;
+ // Memory-only identity of the original model plan, not a persisted external grant.
+ private String remoteRoot;
+ private int repairRound;
  private GoalCheckpoint.Saved saved;
  private boolean receiverRegistered;
  private final Handler h=new Handler(Looper.getMainLooper());
@@ -225,7 +228,7 @@ public final class PhoneGoalService extends Service {
      synchronized(lock){
       if(!permitted()||!id.equals(planningRequest)||pendingProject(this)!=null)break;
       if(!saveLocal(this,spec))throw new IllegalStateException("project checkpoint");
-      JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;enterLocalOnly();
+      JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;remoteRoot=id;repairRound=0;enterLocalOnly();
      }
      executeProject(spec);return;
     }
@@ -233,6 +236,43 @@ public final class PhoneGoalService extends Service {
    }
   }catch(Exception e){pause("طرح معتبر و قابل اجرا دریافت نشد؛ هیچ کد یا فرمان خارجی اجرا نشده است.");}
   finally{JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;h.post(this::stopSelf);}
+ }
+ // Only counts and an opaque ID go back to the conversation that supplied the plan.
+ // No local file, test contents, stack trace, customer data or device information is sent.
+ private GoalProject.Spec requestRepair(GoalProject.Spec spec,GoalJsTestClient.Result result)throws Exception{
+  if(remoteRoot==null||!unlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!permitted()||!"failed".equals(result.state())||result.total()<1||result.total()>16||result.passed()<0||result.passed()>=result.total()||repairRound>=2)return null;
+  String id=null;
+  try{
+   synchronized(lock){
+    if(!permitted()||!unlocked()||!TunnelService.ordinaryDiagnosticsEnabled())return null;
+    String receipt=remoteRoot+"|"+(++repairRound)+"|"+result.passed()+"|"+result.total();
+    id=JarvisQueue.publishGoalRepair(getFilesDir(),receipt);planningRequest=id;
+    status="هدف ناموفق؛ در انتظار اصلاح مدل در همان نشست مجاز. فقط تعداد آزمون‌ها ارسال می‌شود.";
+   }
+   while(permitted()&&unlocked()&&TunnelService.ordinaryDiagnosticsEnabled()){
+    var request=JarvisQueue.current(getFilesDir());
+    if(request==null||!id.equals(request.optString("id"))||!"goal_repair".equals(request.optString("kind")))return null;
+    var reply=JarvisQueue.reply(getFilesDir(),request);
+    if(reply!=null){
+     if(!id.equals(reply.optString("id"))||!permitted()||!unlocked())return null;
+     String raw=reply.optString("text");
+     if(!raw.startsWith("=== main.js ===\n")||raw.indexOf("\n=== ",16)>=0)return null;
+     var revision=GoalProject.revisedJs(spec,UUID.randomUUID().toString(),raw.substring(16));
+     synchronized(lock){
+      if(!permitted()||!unlocked()||!id.equals(planningRequest))return null;
+      var current=pendingProject(this);
+      if(current==null||!current.equals(spec))throw new IllegalStateException("repair checkpoint changed");
+      if(!store(this).edit().putString("revision_"+spec.id(),GoalProject.encode(spec)).putString(PROJECT,GoalProject.encode(revision)).putString(RECOVERY,GoalRecovery.pin(revision)).commit())throw new IllegalStateException("repair checkpoint write failed");
+     }
+     return revision;
+    }
+    Thread.sleep(500L);
+   }
+  }finally{
+   if(id!=null)JarvisQueue.clearGoalProject(getFilesDir(),id);
+   if(id!=null&&id.equals(planningRequest))planningRequest=null;
+  }
+  return null;
  }
  private void executeProject(GoalProject.Spec spec){executeProject(spec,true);}
  private void executeProject(GoalProject.Spec spec,boolean allowAlternatives){
@@ -266,6 +306,10 @@ public final class PhoneGoalService extends Service {
      // Its primary source passed already; no recursive automatic retries.
      executeProject(revision,false);return;
     }
+   }
+   if(materialized&&spec.testJs()&&tests!=null&&!tests.verified()&&"failed".equals(tests.state())&&permitted()){
+    var repair=requestRepair(spec,tests);
+    if(repair!=null){executeProject(repair,false);return;}
    }
    String manifestHash=materialized?GoalProject.manifestDigest(new File(getFilesDir(),"goal-projects").toPath(),spec):"";
    synchronized(lock){if(running){

@@ -49,8 +49,9 @@ func loadRequest(now int64)(Request,error){
  var q Request
  boot,err:=bootMillis()
  if err!=nil{return q,errors.New("suspend-aware clock unavailable")}
- if readLimited(requestPath,&q)!=nil||!idPattern.MatchString(q.ID)||(q.Kind!="task"&&q.Kind!="secretary_review"&&q.Kind!="local_self_test"&&q.Kind!="goal_project")||!utf8.ValidString(q.Text)||len(q.Text)==0||len(q.Text)>2048||q.Expires<=now||q.Expires>now+300000||!validBootWindow(q.BootIssued,q.BootExpires,boot,300000){return Request{},errors.New("no valid current request")}
+ if readLimited(requestPath,&q)!=nil||!idPattern.MatchString(q.ID)||(q.Kind!="task"&&q.Kind!="secretary_review"&&q.Kind!="local_self_test"&&q.Kind!="goal_project"&&q.Kind!="goal_repair")||!utf8.ValidString(q.Text)||len(q.Text)==0||len(q.Text)>2048||q.Expires<=now||q.Expires>now+300000||!validBootWindow(q.BootIssued,q.BootExpires,boot,300000){return Request{},errors.New("no valid current request")}
  if q.Kind=="local_self_test"&&(!idPattern.MatchString(q.Text)||q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid local self-test")}
+ if q.Kind=="goal_repair"&&!regexp.MustCompile(`^[a-f0-9-]{36}\|[12]\|[0-9]{1,2}\|[0-9]{1,2}$`).MatchString(q.Text){return Request{},errors.New("invalid repair receipt")}
  if q.Kind=="secretary_review"&&(q.Expires>now+60000||!validBootWindow(q.BootIssued,q.BootExpires,boot,60000)){return Request{},errors.New("invalid secretary review deadline")}
  return q,nil
 }
@@ -72,7 +73,7 @@ func replyRequestTool(ctx context.Context,_ *mcp.CallToolRequest,r Reply)(*mcp.C
  if e!=nil||q.ID!=r.ID||!utf8.ValidString(r.Text)||len(r.Text)==0||len(r.Text)>4096{return nil,QueueStatus{},errors.New("request ID expired, missing, or invalid text")}
  if hasReply(q.ID){
   var previous Reply
-  if q.Kind=="goal_project"&&readLimited(replyPath,&previous)==nil&&previous.ID==q.ID&&previous.Text==r.Text{return resultText(QueueStatus{State:"already_answered_exact",ID:q.ID})}
+  if (q.Kind=="goal_project"||q.Kind=="goal_repair")&&readLimited(replyPath,&previous)==nil&&previous.ID==q.ID&&previous.Text==r.Text{return resultText(QueueStatus{State:"already_answered_exact",ID:q.ID})}
   return resultText(QueueStatus{State:"already_answered",ID:q.ID})
  }
  if q.Kind=="local_self_test"{var a DeviceActionResult;if r.Text!=q.Text||readLimited(actionResultPath,&a)!=nil||a.ID!=q.ID||a.Action!="battery"||a.State!="completed"||a.Text==""{return nil,QueueStatus{},errors.New("self-test requires exact nonce and completed device action")}}

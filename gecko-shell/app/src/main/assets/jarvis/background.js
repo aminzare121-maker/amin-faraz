@@ -170,7 +170,10 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    const q=await call("read_request",{});
    if(ws!==connection||!ready||!nativeVisible||q.state!=="pending"||!/^[a-f0-9-]{36}$/.test(q.id)||typeof q.text!=="string"||!Number.isSafeInteger(q.expires_at_ms)||q.expires_at_ms<=Date.now())return {ok:false};
    const kind=q.kind??"task";
-   if(kind!==(bound?.kind??"task")||!["task","secretary_review","goal_project"].includes(kind)||kind==="goal_project"&&!bound)return {ok:false};
+   if(kind==="goal_repair"){
+    const m=/^([a-f0-9-]{36})\|([12])\|([0-9]{1,2})\|([0-9]{1,2})$/.exec(q.text);
+    if(!m||bound?.kind!=="goal_project"||bound.lastGoal!==m[1]||Number(m[4])<1||Number(m[4])>16||Number(m[3])>=Number(m[4]))return {ok:false};
+   }else if(kind!==(bound?.kind??"task")||!["task","secretary_review","goal_project"].includes(kind)||kind==="goal_project"&&!bound)return {ok:false};
    if(kind==="secretary_review"&&(!bound||q.expires_at_ms>Date.now()+60000))return {ok:false};
    if(task&&task.id===q.id&&(task.path!==path||task.kind!==kind))return {ok:false};
    if(!task||task.id!==q.id)task={id:q.id,path,kind,expires:q.expires_at_ms,action:null};
@@ -191,7 +194,8 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   }
   if(m?.op==="reply"&&task&&task.path===path&&task.id===m.id&&task.expires>Date.now()&&typeof m.text==="string"&&m.text.trim()&&new TextEncoder().encode(m.text).length<=4096){
    const current=task,r=await call("reply_request",{id:current.id,text:m.text});
-   if(ws!==connection||!nativeVisible||task!==current||!(r.state==="reply_written"||current.kind==="goal_project"&&r.state==="already_answered_exact")||r.id!==current.id)return {ok:false};
+   if(ws!==connection||!nativeVisible||task!==current||!(r.state==="reply_written"||["goal_project","goal_repair"].includes(current.kind)&&r.state==="already_answered_exact")||r.id!==current.id)return {ok:false};
+   if(current.kind==="goal_project"&&bound?.kind==="goal_project")bound.lastGoal=current.id;
    task=null;return {ok:true};
   }
   return {ok:false};

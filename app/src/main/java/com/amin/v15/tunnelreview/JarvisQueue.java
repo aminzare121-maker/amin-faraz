@@ -37,13 +37,18 @@ final class JarvisQueue {
  static synchronized String publishGoalProject(File dir,String message)throws Exception{
   return publishKind(dir,message,"goal_project",300000L);
  }
+ static boolean goalKind(String kind){return "goal_project".equals(kind)||"goal_repair".equals(kind);}
+ static synchronized String publishGoalRepair(File dir,String message)throws Exception{
+  if(!message.matches("[a-f0-9-]{36}\\|[12]\\|[0-9]{1,2}\\|[0-9]{1,2}"))throw new IOException("invalid repair receipt");
+  return publishKind(dir,message,"goal_repair",300000L);
+ }
  static synchronized void clearOnPeerLoss(File dir){
   JSONObject current=current(dir);
-  if(current==null||!"goal_project".equals(current.optString("kind")))clear(dir);
+  if(current==null||!goalKind(current.optString("kind")))clear(dir);
  }
  static synchronized void clearGoalProject(File dir,String id){
   JSONObject q=read(new File(dir,REQUEST));
-  if(q!=null&&"goal_project".equals(q.optString("kind"))&&id!=null&&id.equals(q.optString("id")))clear(dir);
+  if(q!=null&&goalKind(q.optString("kind"))&&id!=null&&id.equals(q.optString("id")))clear(dir);
  }
  /** Fixed synthetic text only; never publish actual caller audio or transcript here. */
  static synchronized String publishSecretaryReview(File dir)throws Exception{
@@ -57,7 +62,7 @@ final class JarvisQueue {
   byte[] bytes=message.getBytes(StandardCharsets.UTF_8);
   if(bytes.length==0||bytes.length>2048)throw new IOException("invalid text");
   JSONObject old=current(dir);
-  if(old!=null&&(reply(dir,old)==null||"goal_project".equals(old.optString("kind"))))throw new IOException("pending request or unconsumed project plan");
+  if(old!=null&&(reply(dir,old)==null||goalKind(old.optString("kind"))))throw new IOException("pending request or unconsumed project plan");
   String id=UUID.randomUUID().toString();
   long boot=android.os.SystemClock.elapsedRealtime();
   JSONObject j=new JSONObject().put("id",id).put("text",message).put("kind",kind)
