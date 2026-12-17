@@ -23,6 +23,42 @@ public final class UnifiedInstrumentation extends Instrumentation {
   AtomicReference<String> result=new AtomicReference<>("");
   runOnMainSync(()->{View v=tagged(a,tag);if(v instanceof TextView t)result.set(t.getText().toString());});return result.get();
  }
+ private void testMonthlyMerchant(Context c)throws Exception{
+  // Disposable emulator only. Do not remove or migrate a physical customer's database.
+  if(!c.getPackageName().endsWith(".emulatortest"))throw new SecurityException();
+  String filename="jarvis-merchant-review.db";
+  if(c.getDatabasePath(filename).exists())throw new AssertionError("fixture needs a fresh test database");
+  long now=System.currentTimeMillis();
+  String customer="00000000-0000-0000-0000-000000000001";
+  try{
+   try(android.database.sqlite.SQLiteDatabase db=c.openOrCreateDatabase(filename,Context.MODE_PRIVATE,null)){
+    db.execSQL("CREATE TABLE customers(id TEXT PRIMARY KEY,mobile TEXT NOT NULL UNIQUE,name TEXT NOT NULL,source TEXT NOT NULL,created INTEGER NOT NULL,updates INTEGER NOT NULL DEFAULT 0 CHECK(updates IN(0,1)))");
+    db.execSQL("CREATE TABLE quotes(id TEXT PRIMARY KEY,customer TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,model TEXT NOT NULL,rate INTEGER NOT NULL,amount INTEGER NOT NULL CHECK(amount=rate*7),created INTEGER NOT NULL,expires INTEGER NOT NULL,state TEXT NOT NULL CHECK(state IN('review_quote','receipt_claim','cancelled')),receipt TEXT)");
+    db.execSQL("INSERT INTO customers VALUES(?,?,?,?,?,?)",new Object[]{customer,"+989000000001","fixture","direct",now-1000,0});
+    db.execSQL("INSERT INTO quotes VALUES(?,?,?,?,?,?,?,?,?)",new Object[]{"legacy",customer,"fixture",100000,700000,now-1000,now+60000,"receipt_claim","synthetic"});
+    db.setVersion(1);
+   }
+   String fixture="{\"data\":[{\"symbol\":\"USDT\",\"coin_type\":\"COIN\",\"is_active\":true,\"is_buy_active\":true,\"price_buy\":\"270536.25\",\"price_sell\":\"268610\"}]}";
+   var rate=AbanRateSource.parse(fixture,now);
+   if(rate.amount()!=1082145L||!rate.toman().equals("270536.25"))throw new AssertionError("ask direction or Toman rounding");
+   for(String invalid:new String[]{"{\"data\":[]} ",fixture.replace("270536.25","200000"),fixture.replace("\"is_active\":true","\"is_active\":false"),fixture.replace("\"price_buy\"","\"missing\"")}){
+    try{AbanRateSource.parse(invalid,now);throw new AssertionError("invalid quote accepted");}catch(Exception expected){}
+   }
+   try(MerchantLedger ledger=new MerchantLedger(c)){
+    String newId=ledger.quote(customer,"fixture",33,"arm64-v8a",true,rate);
+    try(android.database.Cursor rows=ledger.quotes(customer)){
+     boolean old=false,monthly=false;
+     while(rows.moveToNext()){
+      if(rows.getString(0).equals("legacy"))old=rows.getLong(2)==700000L&&rows.getInt(5)==7&&rows.getInt(6)==365&&rows.getString(7).equals("legacy_manual")&&rows.getString(4).equals("receipt_claim");
+      if(rows.getString(0).equals(newId))monthly=rows.getLong(2)==1082145L&&rows.getInt(5)==4&&rows.getInt(6)==30&&rows.getString(7).equals(MerchantRules.RATE_SOURCE)&&rows.getLong(8)==27053625L;
+     }
+     if(!old||!monthly)throw new AssertionError("merchant migration or new quote");
+    }
+    try{ledger.quote(customer,"fixture",33,"arm64-v8a",true,MerchantRules.observed("100000","99000",now-180000L));throw new AssertionError("stale quote accepted");}catch(IllegalArgumentException expected){}
+    try{ledger.quote(customer,"fixture",33,"arm64-v8a",true,null);throw new AssertionError("missing quote accepted");}catch(IllegalArgumentException expected){}
+   }
+  }finally{c.deleteDatabase(filename);}
+ }
  @Override public void onStart(){
   Bundle out=new Bundle();Activity main=null,web=null;
   try{
@@ -88,7 +124,8 @@ public final class UnifiedInstrumentation extends Instrumentation {
    if(wrong.verified()||!"failed".equals(wrong.state()))throw new AssertionError("incorrect result accepted");
    var denied=GoalJsTestClient.run(c,"function solve(a,b){return java.lang.System.getProperty('user.home');}",cases,()->true);
    if(denied.verified())throw new AssertionError("host Java access accepted");
-   out.putString("stream","\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   testMonthlyMerchant(c);
+   out.putString("stream","\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}

@@ -44,6 +44,9 @@ jobs:
           java -cp review-out com.amin.v15.tunnelreview.GoalProjectTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/GoalCheckpoint.java tests/GoalCheckpointTest.java
           java -cp review-out com.amin.v15.tunnelreview.GoalCheckpointTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/MerchantRules.java app/src/main/java/com/amin/v15/tunnelreview/SubscriptionWindow.java tests/MerchantRulesTest.java tests/SubscriptionWindowTest.java
+          java -cp review-out com.amin.v15.tunnelreview.MerchantRulesTest
+          java -cp review-out com.amin.v15.tunnelreview.SubscriptionWindowTest
       - name: Build and test Android native tunnel
         working-directory: native
         run: |
@@ -140,6 +143,7 @@ jobs:
           grep -F UNIFIED_ANDROID_GOAL_SERVICE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_PROJECT=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_JS_TEST=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS unified-runtime.txt
           grep -F 'INSTRUMENTATION_CODE: -1' unified-runtime.txt
           ! grep -F UNIFIED_ANDROID_FAILED unified-runtime.txt
       - uses: actions/upload-artifact@v4
