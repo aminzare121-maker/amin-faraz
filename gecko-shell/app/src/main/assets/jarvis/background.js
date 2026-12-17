@@ -188,6 +188,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    if(kind==="secretary_review"&&(!bound||q.expires_at_ms>Date.now()+60000))return {ok:false};
    if(task&&task.id===q.id&&(task.path!==path||task.kind!==kind))return {ok:false};
    if(!task||task.id!==q.id)task={id:q.id,path,kind,expires:q.expires_at_ms,action:null};
+   else if(["goal_project","goal_repair"].includes(kind))task.expires=q.expires_at_ms;
    return {ok:true,id:q.id,text:q.text,kind,expires:q.expires_at_ms,claimed:task.claimed===true};
   }
   if(m?.op==="device_action"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.expires>Date.now()){

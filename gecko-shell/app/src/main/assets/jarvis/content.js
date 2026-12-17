@@ -83,7 +83,7 @@
    const q=await send({op:"read"});
    if(path()!==before||!visible()||automatic&&(session!==grant||!auto())||!q?.ok||!JarvisProtocol.validId(q.id)||!Number.isSafeInteger(q.expires)||q.expires<=Date.now()){if(!automatic)status.textContent="درخواست یا اتصال موجود نیست.";return;}
    if((q.kind==="goal_repair"?"goal_project":q.kind??"task")!==(session?.kind??"task")||["secretary_review","goal_project","goal_repair"].includes(q.kind)&&(!automatic||!auto()))return;
-   if(automatic&&attempted.has(q.id))return;
+   if(automatic&&attempted.has(q.id)&&!q.claimed)return;
    const text=JarvisProtocol.prompt(q),baseline=latest();
    if(["goal_project","goal_repair"].includes(q.kind)){
     if(q.claimed){
@@ -119,7 +119,7 @@
   if(visible())try{const p=await browser.runtime.sendMessage({op:"poll_controls"});if(p?.ok&&typeof p.request==="string"&&visible()){showControls();await browser.runtime.sendMessage({op:"controls_opened",request:p.request});}}catch(e){}
   if(session&&!auto()){stop();return;}
   if(!session&&visible())await resumeGoal();
-  if(current&&!valid(current)){current=null;status.textContent="مهلت درخواست یا گفتگوی آن پایان یافته است.";}
+  if(current&&!valid(current)){current=null;status.textContent="اعتبار پیام قبلی پایان یافته؛ وضعیت همان درخواست دوباره بررسی می‌شود.";}
   if(busy||!visible())return;
   if(!current){if(auto())await transfer(true);return;}
   if(!auto())return;

@@ -42,6 +42,24 @@ final class JarvisQueue {
   if(!message.matches("[a-f0-9-]{36}\\|[1-9][0-9]*\\|[0-9]{1,2}\\|[0-9]{1,2}"))throw new IOException("invalid repair receipt");
   return publishKind(dir,message,"goal_repair",300000L);
  }
+ /** Refresh only an unexpired exact reply-only goal request. No new request
+  * identity, text, action permission, or browser consent is created. */
+ static synchronized boolean renewGoal(File dir,String id)throws Exception{
+  JSONObject old=current(dir);
+  if(old==null||!id.equals(old.optString("id"))||!goalKind(old.optString("kind")))return false;
+  if(reply(dir,old)!=null||old.optLong("boot_expires_ms")-android.os.SystemClock.elapsedRealtime()>60000L)return true;
+  long boot=android.os.SystemClock.elapsedRealtime(),now=System.currentTimeMillis();
+  JSONObject updated=new JSONObject(old.toString()).put("expires_at_ms",now+300000L).put("boot_issued_ms",boot).put("boot_expires_ms",boot+300000L);
+  // Same ID/content only. Ordinary requests and expired/revoked slots never renew.
+  JSONObject latest=current(dir);
+  if(latest==null||!old.toString().equals(latest.toString()))return false;
+  File temp=File.createTempFile("jarvis-renew-",".tmp",dir);
+  try{
+   try(FileOutputStream out=new FileOutputStream(temp)){out.write(updated.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
+   Files.move(temp.toPath(),new File(dir,REQUEST).toPath(),StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+  }finally{temp.delete();}
+  return true;
+ }
  static synchronized void clearOnPeerLoss(File dir){
   JSONObject current=current(dir);
   if(current==null||!goalKind(current.optString("kind")))clear(dir);

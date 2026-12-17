@@ -232,6 +232,7 @@ public final class PhoneGoalService extends Service {
      }
      executeProject(spec);return;
     }
+    if(!unlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!JarvisQueue.renewGoal(getFilesDir(),id)){pause("نشست بیرونی معتبر نیست؛ هدف محفوظ است.");break;}
     Thread.sleep(500L);
    }
   }catch(Exception e){pause("طرح معتبر و قابل اجرا دریافت نشد؛ هیچ کد یا فرمان خارجی اجرا نشده است.");}
@@ -267,6 +268,7 @@ public final class PhoneGoalService extends Service {
      }
      return revision;
     }
+    if(!unlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!JarvisQueue.renewGoal(getFilesDir(),id))return null;
     Thread.sleep(500L);
    }
   }finally{
