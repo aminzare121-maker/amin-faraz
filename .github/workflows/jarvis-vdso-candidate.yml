@@ -15,7 +15,7 @@ jobs:
       LAB_API: 35
       LAB_TARGET: google_apis
       EXPECTED_SOURCE: 539de29ffc593ad151178dd14c77fdabadeedca6
-      LAB_CANDIDATE_NATIVE: ${{ runner.temp }}/libamin_tunnel-candidate.so
+      LAB_CANDIDATE_NATIVE: /tmp/libamin_tunnel-candidate.so
     steps:
       - uses: actions/checkout@v4
         with:
