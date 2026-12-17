@@ -35,7 +35,7 @@ public final class MainActivity extends Activity {
  private String speakingReplyId;
  private final OwnerAuthGate ownerGate=new OwnerAuthGate();
  private final OwnerSession ownerSession=new OwnerSession();
- private TextView sessionStatus,subscriptionStatus,actionStatus,probeStatus;
+ private TextView sessionStatus,subscriptionStatus,projectBillingStatus,actionStatus,probeStatus;
  private RoundTripProbe.Challenge probe,localProbe;
  private TextView localProbeStatus;
  private Button approveAction,declineAction;
@@ -114,6 +114,8 @@ public final class MainActivity extends Activity {
   subscriptionStatus=new TextView(this);l.addView(subscriptionStatus);
   Button importSubscription=new Button(this);importSubscription.setText("فعال‌سازی یا تمدید اشتراک با مجوز امضاشده");l.addView(importSubscription);
   importSubscription.setOnClickListener(v->runOrdinary("ثبت مجوز اشتراک",false,this::showSubscriptionImport));
+  projectBillingStatus=new TextView(this);l.addView(projectBillingStatus);
+  Button projectAccess=new Button(this);projectAccess.setText("فعال‌سازی یا تمدید اعتبار روزانه پروژه");l.addView(projectAccess);projectAccess.setOnClickListener(v->runOrdinary("ثبت مجوز امضاشده پروژه",false,this::showProjectAccessImport));
   Button notificationPermission=new Button(this);notificationPermission.setText("اجازه اعلان پایان اشتراک");l.addView(notificationPermission);
   notificationPermission.setOnClickListener(v->{if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},15);else{SubscriptionNotice.check(this);updateSubscriptionStatus();}});
   queueStatus=new TextView(this);queueStatus.setTextIsSelectable(true);l.addView(queueStatus);
@@ -130,12 +132,25 @@ public final class MainActivity extends Activity {
  }
  private void updateSubscriptionStatus(){
   if(subscriptionStatus==null)return;
+  if(projectBillingStatus!=null)projectBillingStatus.setText("خدمات پروژه: ۵ دلار / ۲۴ ساعت | "+ProjectBilling.status(this));
   SubscriptionWindow w=SubscriptionNotice.current(this);
   long now=System.currentTimeMillis();
   if(w==null){subscriptionStatus.setText("اشتراک پایه: ۴ دلار / ۳۰ روز؛ خدمات مستمر پروژه: ۵ دلار / ۲۴ ساعت. پرداخت تومانی با نرخ فروش آبان‌تتر یا USDT روی BSC (BEP20). پرداخت واقعی هنوز فعال نیست.");return;}
   if(w.expired(now)){subscriptionStatus.setText("اعتبار اشتراک پایان یافته است — برای تمدید اقدام کنید.");return;}
   if(!w.active(now)){subscriptionStatus.setText("اعتبار اشتراک هنوز آغاز نشده است.");return;}
   subscriptionStatus.setText("روزهای باقی‌مانده اشتراک: "+w.daysLeft(now)+"\nتاریخ پایان: "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(w.expires)));
+ }
+ private void showProjectAccessImport(){
+  EditText token=new EditText(this);token.setHint("مجوز روزانه امضاشده");token.setSaveEnabled(false);
+  LinearLayout fields=new LinearLayout(this);fields.setOrientation(1);TextView info=new TextView(this);
+  try{info.setText("شناسه همین نصب برای صدور اعتبار پروژه:\n"+SubscriptionNotice.installation(this));}catch(Exception e){info.setText("شناسه نصب در دسترس نیست.");}
+  info.setTextIsSelectable(true);fields.addView(info);fields.addView(token);
+  new AlertDialog.Builder(this).setTitle("ثبت اعتبار روزانه پروژه").setView(fields).setNegativeButton("لغو",null).setPositiveButton("ثبت",(d,w)->{
+   if(!foreground||!deviceUnlocked())return;
+   boolean accepted=ProjectBilling.importSigned(this,token.getText().toString());
+   voiceStatus.setText(accepted?"اعتبار پروژه ثبت شد. ادامه کار فقط با مجوز اصلی معتبر.":"مجوز رد شد؛ هیچ پرداختی تأیید نشده است.");
+   updateSubscriptionStatus();if(accepted)PhoneGoalService.creditRenewed(this);
+  }).show();
  }
  private void showSubscriptionImport(){
   EditText token=new EditText(this);token.setHint("مجوز امضاشده از صادرکننده");token.setSaveEnabled(false);

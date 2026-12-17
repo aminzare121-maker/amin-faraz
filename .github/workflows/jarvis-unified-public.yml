@@ -51,6 +51,8 @@ jobs:
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/MerchantRules.java app/src/main/java/com/amin/v15/tunnelreview/SubscriptionWindow.java tests/MerchantRulesTest.java tests/SubscriptionWindowTest.java
           java -cp review-out com.amin.v15.tunnelreview.MerchantRulesTest
           java -cp review-out com.amin.v15.tunnelreview.SubscriptionWindowTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/ProjectAccessPass.java tests/ProjectAccessPassTest.java
+          java -cp review-out com.amin.v15.tunnelreview.ProjectAccessPassTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/UpdateRules.java tests/UpdateRulesTest.java
           java -cp review-out com.amin.v15.tunnelreview.UpdateRulesTest
       - name: Build and test Android native tunnel

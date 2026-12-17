@@ -45,6 +45,7 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   var unfinished=PhoneGoalService.pendingProject(this);
   viewProject.setEnabled(!running&&!PhoneGoalService.lastProject(this).isEmpty());planner.setEnabled(!running&&unfinished==null);project.setEnabled(!running&&unfinished==null);projectResume.setEnabled(!running&&unfinished!=null);reviseProject.setEnabled(!running&&unfinished!=null&&unfinished.testJs()&&GoalProject.fileText(unfinished,"goal-tests.json")!=null);start.setEnabled(!running);resume.setEnabled(!running&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE);
   StringBuilder s=new StringBuilder(PhoneGoalService.status());
+  if(ProjectBilling.enabled(this)&&!ProjectBilling.allows(this))s.append("\\nاعتبار روزانه پروژه فعال نیست؛ فایل‌ها و هدف حذف نمی‌شوند.");
   String reason=PhoneGoalService.repairDecision(this);if(!reason.isEmpty())s.append("\\nمسیر آخر خوداصلاحی: ").append(reason);
   var objective=PhoneGoalService.pendingObjective(this);
   if(objective!=null&&unfinished==null&&!running)s.append("\\nهدف متنی ناتمام محفوظ است؛ بازیابی نشست مجاز برای ارسال دوباره لازم است.");

@@ -10,11 +10,16 @@ if (!subscriptionIssuer.isEmpty()) {
  def parsed = java.security.KeyFactory.getInstance('RSA').generatePublic(new java.security.spec.X509EncodedKeySpec(java.util.Base64.getDecoder().decode(subscriptionIssuer)))
  if (parsed.modulus.bitLength() < 2048) throw new GradleException('Issuer RSA key too short')
 }
+def projectBilling = providers.gradleProperty('jarvisProjectBillingEnabled').map { v ->
+ if (!(v in ['true','false'])) throw new GradleException('Invalid project billing flag')
+ return v == 'true'
+}.getOrElse(false)
+if (projectBilling && subscriptionIssuer.isEmpty()) throw new GradleException('Commercial project billing requires the owner issuer public key')
 android {
  buildFeatures { resValues = true }
  namespace 'com.amin.v15.tunnelreview'
  compileSdk 35
- defaultConfig { resValue 'string', 'jarvis_subscription_configured_key', subscriptionIssuer; applicationId 'com.amin.v15.jarvisreview'; minSdk 26; targetSdk 35; versionCode 18; versionName '0.1.18-independent-tunnel-review'; testInstrumentationRunner 'com.amin.v15.tunnelreview.ReviewInstrumentation'; ndk { abiFilters (emulatorReview ? 'x86_64' : 'arm64-v8a') } }
+ defaultConfig { resValue 'bool', 'jarvis_project_billing_enabled', projectBilling.toString(); resValue 'string', 'jarvis_subscription_configured_key', subscriptionIssuer; applicationId 'com.amin.v15.jarvisreview'; minSdk 26; targetSdk 35; versionCode 18; versionName '0.1.18-independent-tunnel-review'; testInstrumentationRunner 'com.amin.v15.tunnelreview.ReviewInstrumentation'; ndk { abiFilters (emulatorReview ? 'x86_64' : 'arm64-v8a') } }
  if (emulatorReview) {
   buildTypes { debug { applicationIdSuffix '.emulatortest' } }
   sourceSets { main { assets.srcDir 'src/emulatorReview/assets' }; androidTest { java.srcDir '../research/voice/android' } }
