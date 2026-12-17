@@ -103,7 +103,8 @@ assert.ok(main.includes('heading.setText("JARVIS AMIN")'));
 assert.ok(browser.includes('brand.setText("JARVIS AMIN")'));
 assert.ok(browser.includes('origin.setText("https://chatgpt.com")'));
 const brandedContent=read("gecko-shell/app/src/main/assets/jarvis/content.js");
-assert.ok(brandedContent.includes('if(!visible())return;'));
+assert.ok(brandedContent.includes('location.origin!=="https://chatgpt.com"'));
+assert.ok(brandedContent.includes('||!composer())return;'));
 assert.ok(brandedContent.includes('node.textContent.trim()==="ChatGPT"'));
 console.log("JARVIS_AMIN_BRAND_AND_ORIGIN_CONTRACT=PASS");
 
