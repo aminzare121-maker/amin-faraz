@@ -20,7 +20,9 @@ public final class MessengerProtocolTest {
   try{MessengerProtocol.replyText("رسید واریز");throw new AssertionError("unrequested reply");}catch(IllegalArgumentException expected){n++;}
   check(!MessengerProtocol.requested("stop"));
   check(!MessengerProtocol.validId("chat/../../"));
-  check(MessengerProtocol.INTRO.contains("۳۶۵")&&MessengerProtocol.INTRO.contains("فعلاً خرید و پرداخت فعال نیست"));
+  check(MessengerProtocol.INTRO.contains("۴ دلار")&&MessengerProtocol.INTRO.contains("۳۰ روز")&&MessengerProtocol.INTRO.contains("۵ دلار")&&MessengerProtocol.INTRO.contains("فعلاً خرید و پرداخت فعال نیست"));
+  check(MessengerProtocol.REGISTRATION_REPLY.contains("۴ دلار")&&MessengerProtocol.REGISTRATION_REPLY.contains("۳۰ روز")&&MessengerProtocol.REGISTRATION_REPLY.contains("۵ دلار")&&MessengerProtocol.REGISTRATION_REPLY.contains("هیچ وجهی واریز نکنید"));
+  check(!MessengerProtocol.INTRO.contains("۳۶۵")&&!MessengerProtocol.REGISTRATION_REPLY.contains("۳۶۵"));
   System.out.println("MESSENGER_PROTOCOL_TESTS="+n+"; pure policy only; no live bot credentials or API tests");
  }
 }
