@@ -49,6 +49,8 @@ public final class GoalProjectTest{
    long delay=500;for(int n=0;n<10000;n++)delay=GoalRepairPolicy.nextDelay(delay);
    if(delay!=30000)throw new AssertionError("retry interval");
    System.out.println("GOAL_REPAIR_POLICY_ROUTES=PASS");
+   var mission=GoalRecovery.Mission.create(js,new GoalRecovery.Objective("same objective",true));
+   if(!GoalRecovery.Mission.decode(mission.encode()).equals(mission)||!mission.accepts(revision)||mission.accepts(missing)||mission.accepts(s))throw new AssertionError("mission acceptance integrity");
    String recoveryPin=GoalRecovery.pin(js);
    if(!GoalRecovery.matches(js,recoveryPin)||GoalRecovery.matches(revision,recoveryPin)||GoalRecovery.matches(js,null))throw new AssertionError("recovery scope");
    var objective=new GoalRecovery.Objective("هدف آزمایشی",true);if(!GoalRecovery.Objective.decode(objective.encode()).equals(objective))throw new AssertionError("objective recovery");

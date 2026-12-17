@@ -30,6 +30,26 @@ final class GoalRecovery {
    return new Plan(fields[0],fields[1],fields[2]);
   }
  }
+ /** Retain the original objective and acceptance identity separately from a revision. */
+ record Mission(String root,String objective,String acceptance){
+  Mission{
+   if(root==null||!root.matches("[a-f0-9-]{36}")||objective==null||objective.length()>2800||acceptance==null||!acceptance.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("mission");
+   if(!objective.isEmpty())Objective.decode(objective);
+  }
+  static String acceptance(GoalProject.Spec spec)throws Exception{
+   String text=GoalProject.fileText(spec,"goal-tests.json");
+   return GoalProject.digest(((spec.testJs()?"JS:":"FILES:")+(text==null?"ABSENT":"PRESENT:"+text)).getBytes(StandardCharsets.UTF_8));
+  }
+  static Mission create(GoalProject.Spec spec,Objective objective)throws Exception{return new Mission(spec.id(),objective==null?"":objective.encode(),acceptance(spec));}
+  boolean accepts(GoalProject.Spec spec){try{return acceptance.equals(acceptance(spec));}catch(Exception e){return false;}}
+  String encode(){return root+"|"+objective+"|"+acceptance;}
+  static Mission decode(String raw){
+   if(raw==null||raw.length()>3000)throw new IllegalArgumentException();
+   String[] fields=raw.split("\\|",-1);
+   if(fields.length!=3)throw new IllegalArgumentException();
+   return new Mission(fields[0],fields[1],fields[2]);
+  }
+ }
  static boolean conversation(String path){return path!=null&&path.length()<=512&&path.matches("/(?:g/[A-Za-z0-9_-]+/)?c/[A-Za-z0-9_-]+/?");}
  record Remote(String root,String path,java.math.BigInteger round,String projectPin){
   Remote{

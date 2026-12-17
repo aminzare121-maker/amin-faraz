@@ -57,18 +57,25 @@ public final class PhoneGoalService extends Service {
   catch(RuntimeException e){status="هدف محفوظ است؛ سیستم شروع بازیابی را فعلاً مجاز ندانست.";}
  }
  private static boolean savePlanned(Context c,GoalProject.Spec spec,String path)throws Exception{
-  var edit=store(c).edit().putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE).remove(PLAN_ORIGIN);
+  var original=GoalRecovery.Mission.create(spec,pendingObjective(c));
+  var edit=store(c).edit().putString(MISSION,original.encode()).putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE).remove(PLAN_ORIGIN);
   if(GoalRecovery.conversation(path))edit.putString(REMOTE,new GoalRecovery.Remote(spec.id(),path,java.math.BigInteger.ZERO,GoalRecovery.pin(spec)).encode());else edit.remove(REMOTE);
   return edit.commit();
  }
  private boolean saveRevision(GoalProject.Spec prior,GoalProject.Spec next)throws Exception{
-  var edit=store(this).edit().putString("revision_"+prior.id(),GoalProject.encode(prior)).putString(PROJECT,GoalProject.encode(next)).putString(RECOVERY,GoalRecovery.pin(next));
+  var original=mission(this);
+  if(original==null)original=GoalRecovery.Mission.create(prior,null);
+  if(!original.accepts(prior)||!original.accepts(next))throw new SecurityException("acceptance changed");
+  var edit=store(this).edit().putString(MISSION,original.encode()).putString("revision_"+prior.id(),GoalProject.encode(prior)).putString(PROJECT,GoalProject.encode(next)).putString(RECOVERY,GoalRecovery.pin(next));
   var origin=remote(this);
   if(origin!=null&&origin.matches(prior,origin.path()))edit.putString(REMOTE,origin.forProject(next).encode());else edit.remove(REMOTE);
   return edit.commit();
  }
  private static boolean saveLocal(Context c,GoalProject.Spec spec)throws Exception{
-  return store(c).edit().putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE).remove(PLAN_ORIGIN).commit();
+  var original=pendingProject(c)==null?null:mission(c);
+  if(original==null)original=GoalRecovery.Mission.create(spec,null);
+  if(!original.accepts(spec))throw new SecurityException("acceptance changed");
+  return store(c).edit().putString(MISSION,original.encode()).putString(PROJECT,GoalProject.encode(spec)).putString(RECOVERY,GoalRecovery.pin(spec)).remove(OBJECTIVE).remove(PLAN_ORIGIN).commit();
  }
  private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project,String request,boolean testJs){}
  private static Entry pending;
@@ -84,7 +91,8 @@ public final class PhoneGoalService extends Service {
  private Thread worker;
  private volatile String planningRequest;
  private long runtimeDelay=500L;
- private static final String REPAIR_RECEIPT="last_repair_decision";
+ private static final String REPAIR_RECEIPT="last_repair_decision",MISSION="pending_mission",LAST_MISSION="last_verified_mission";
+ private static GoalRecovery.Mission mission(Context c){try{return GoalRecovery.Mission.decode(store(c).getString(MISSION,null));}catch(RuntimeException e){return null;}}
  static String repairDecision(Context c){
   try{var r=GoalRepairPolicy.Receipt.decode(store(c).getString(REPAIR_RECEIPT,null));return r.decision().basis()+" / "+r.decision().route();}catch(RuntimeException e){return "";}
  }
@@ -373,6 +381,9 @@ public final class PhoneGoalService extends Service {
   finally{h.post(this::stopSelf);}
  }
  private GoalProject.Spec executeProjectStep(GoalProject.Spec spec,boolean allowAlternatives)throws Exception{
+   var original=mission(this);
+   if(original==null){original=GoalRecovery.Mission.create(spec,null);if(!store(this).edit().putString(MISSION,original.encode()).commit())throw new IllegalStateException("mission checkpoint");}
+   if(!original.accepts(spec)){disarmRemote(this);decision(spec,GoalRepairPolicy.Basis.MISSION,GoalRepairPolicy.Route.SECURITY_HOLD);throw new SecurityException("acceptance changed");}
    var receipts=GoalProject.run(new File(getFilesDir(),"goal-projects").toPath(),spec,this::permitted,r->{
     synchronized(lock){if(permitted())status="پروژه "+spec.id()+" | "+r.id()+" | "+r.state()+" | "+r.detail();}
    });
@@ -421,9 +432,11 @@ public final class PhoneGoalService extends Service {
    String manifestHash=materialized?GoalProject.manifestDigest(new File(getFilesDir(),"goal-projects").toPath(),spec):"";
    synchronized(lock){if(running){
     boolean complete=permitted()&&materialized&&(!spec.testJs()||tests!=null&&tests.verified());
-    if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(LAST_PROJECT,spec.id()).putString(LAST_MANIFEST,spec.id()+"|"+manifestHash).putString(LAST_TEST,spec.id()+"|"+(spec.testJs()?tests.summary():"not_requested")).remove(PROJECT).remove(RECOVERY).remove(REMOTE).commit())complete=false;
-    if(complete)decision(spec,GoalRepairPolicy.Basis.TARGET,GoalRepairPolicy.Route.COMPLETE);
-    else disarm(this); // deterministic failure remains pending for correction, not a crash loop
+    if(complete){
+     var finalReceipt=new GoalRepairPolicy.Receipt(GoalRecovery.pin(spec),new GoalRepairPolicy.Decision(GoalRepairPolicy.Basis.TARGET,GoalRepairPolicy.Route.COMPLETE));
+     complete=store(this).edit().putString(LAST_PROJECT,spec.id()).putString(LAST_MANIFEST,spec.id()+"|"+manifestHash).putString(LAST_TEST,spec.id()+"|"+(spec.testJs()?tests.summary():"not_requested")).putString(LAST_MISSION,original.encode()).putString(REPAIR_RECEIPT,finalReceipt.encode()).remove(MISSION).remove(PROJECT).remove(RECOVERY).remove(REMOTE).commit();
+    }
+    if(!complete)disarm(this); // deterministic failure remains pending for correction, not a crash loop
     status=complete?"پروژه محلی "+spec.id()+"؛ فایل‌ها و هش‌ها تأیید شدند."+(spec.testJs()?" آزمون منطق JS: "+tests.summary()+"؛ نه ساخت یا نصب APK.":" اجرای کد درخواست نشده."):"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده."+(spec.testJs()?" آزمون JS: "+(tests==null?"انجام نشده":tests.summary()):"");
     running=false;
    }}
