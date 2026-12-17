@@ -1,0 +1,50 @@
+name: Jarvis Android 13 ARM64 compatibility candidate lab
+on:
+  push:
+    branches: [jarvis-public-build-20261216]
+    paths: ['.github/workflows/jarvis-api33-vdso-lab.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LAB_API: 33
+      LAB_TARGET: google_apis_playstore
+      EXPECTED_SOURCE: 539de29ffc593ad151178dd14c77fdabadeedca6
+      LAB_CANDIDATE_NATIVE: /tmp/libamin_tunnel-candidate.so
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.5'
+          cache: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+      - uses: actions/download-artifact@v4
+        with:
+          name: jarvis-staged-owner-signing-input
+          path: lab-input
+          run-id: '50032332100'
+          github-token: ${{ github.token }}
+      - name: Build isolated compatibility candidate
+        run: bash qa/build_vdso_candidate.sh
+      - name: Install candidate and run identical instrumented acceptance
+        run: bash qa/api33_vdso_candidate_lab.sh lab-input lab-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jarvis-api33-vdso-candidate-evidence-only
+          path: lab-evidence/
+          retention-days: 7
