@@ -203,7 +203,8 @@ public final class PhoneGoalService extends Service {
   }catch(Exception e){pause("طرح معتبر و قابل اجرا دریافت نشد؛ هیچ کد یا فرمان خارجی اجرا نشده است.");}
   finally{JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;h.post(this::stopSelf);}
  }
- private void executeProject(GoalProject.Spec spec){
+ private void executeProject(GoalProject.Spec spec){executeProject(spec,true);}
+ private void executeProject(GoalProject.Spec spec,boolean allowAlternatives){
   try{
    var receipts=GoalProject.run(new File(getFilesDir(),"goal-projects").toPath(),spec,this::permitted,r->{
     synchronized(lock){if(permitted())status="پروژه "+spec.id()+" | "+r.id()+" | "+r.state()+" | "+r.detail();}
@@ -213,6 +214,27 @@ public final class PhoneGoalService extends Service {
    if(materialized&&spec.testJs()&&permitted()){
     status="در حال اجرای آزمون واقعی منطق جاوااسکریپت در فرایند جداگانه";
     tests=GoalJsTestClient.run(this,GoalProject.fileText(spec,"main.js"),GoalProject.fileText(spec,"goal-tests.json"),this::permitted);
+   }
+   // If the original code fails, try only candidates included in the initial
+   // owner-approved plan, under exactly the same isolated acceptance tests.
+   // Preserve the original and commit a new revision before executing it.
+   if(allowAlternatives&&materialized&&spec.testJs()&&tests!=null&&!tests.verified()&&"failed".equals(tests.state())&&permitted()){
+    for(String candidate:GoalProject.alternatives(spec)){
+     if(!permitted())break;
+     status="آزمون خودکار نسخه جایگزین با همان معیارها؛ بدون ارسال اطلاعات";
+     var candidateTests=GoalJsTestClient.run(this,candidate,GoalProject.fileText(spec,"goal-tests.json"),this::permitted);
+     if(!candidateTests.verified())continue;
+     var revision=GoalProject.revisedJs(spec,UUID.randomUUID().toString(),candidate);
+     synchronized(lock){
+      if(!permitted())return;
+      var current=pendingProject(this);
+      if(current==null||!current.equals(spec))throw new IllegalStateException("pending project changed");
+      if(!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString("revision_"+spec.id(),GoalProject.encode(spec)).putString(PROJECT,GoalProject.encode(revision)).commit())throw new IllegalStateException("automatic revision checkpoint");
+     }
+     // The new revision is materialized and independently tested again.
+     // Its primary source passed already; no recursive automatic retries.
+     executeProject(revision,false);return;
+    }
    }
    String manifestHash=materialized?GoalProject.manifestDigest(new File(getFilesDir(),"goal-projects").toPath(),spec):"";
    synchronized(lock){if(running){

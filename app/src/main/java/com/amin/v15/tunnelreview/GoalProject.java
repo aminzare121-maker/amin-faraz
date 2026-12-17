@@ -80,6 +80,17 @@ final class GoalProject {
   if(Files.isSymbolicLink(base)||!Files.isDirectory(path.getParent(),LinkOption.NOFOLLOW_LINKS)||!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)!=exact.length||!Arrays.equals(Files.readAllBytes(path),exact))throw new IOException("manifest receipt mismatch");
   return digest(exact);
  }
+ /** Candidate sources are part of the original approved plan, not new external data.
+  * Only the source file changes; the original acceptance suite is never replaced. */
+ static List<String> alternatives(Spec spec){
+  if(!spec.testJs()||fileText(spec,"main.js")==null||fileText(spec,"goal-tests.json")==null)return List.of();
+  List<String> values=new ArrayList<>();
+  for(String name:List.of("main.alt1.js","main.alt2.js")){
+   String value=fileText(spec,name);
+   if(value!=null&&!value.isBlank()&&!value.equals(fileText(spec,"main.js"))&&!values.contains(value))values.add(value);
+  }
+  return List.copyOf(values);
+ }
  static String fileText(Spec spec,String name){for(FileSpec f:spec.files())if(f.name().equals(name))return f.text();return null;}
  static String digest(byte[] bytes)throws GeneralSecurityException{
   byte[] hash=MessageDigest.getInstance("SHA-256").digest(bytes);

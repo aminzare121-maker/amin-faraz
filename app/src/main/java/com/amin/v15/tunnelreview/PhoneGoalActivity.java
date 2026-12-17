@@ -72,10 +72,10 @@ public final class PhoneGoalActivity extends ProtectedReviewActivity {
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},91);return;}
   final boolean runTests=testJs.isChecked();
   final String input=goalText.getText().toString();
-  final String exact=runTests?input+"\nبرای آزمون محلی منطق، main.js با تابع solve و goal-tests.json با cases شامل args و expected (مقادیر ساده JSON) بساز. بدون I/O و دسترسی خارجی.":input;
+  final String exact=runTests?input+"\nبرای آزمون محلی منطق، main.js با تابع solve و goal-tests.json با cases شامل args و expected (مقادیر ساده JSON) بساز. در صورت نیاز main.alt1.js و main.alt2.js را برای رفع خطای منطق با همان تابع و معیارها اضافه کن. بدون I/O و دسترسی خارجی.":input;
   if(input.isBlank()||exact.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>2048){status.setText("هدف متنی نامعتبر است.");return;}
   if(!TunnelService.hasLocalPeer()){status.setText("پل مرورگر داخلی متصل نیست؛ ابتدا نشست GOAL را راه‌اندازی کن.");return;}
-  new AlertDialog.Builder(this).setTitle("مجوز یک‌باره همین هدف").setMessage("متن زیر به ChatGPT در گفتگوی مجاز ارسال می‌شود:\n"+exact+"\nبدون اطلاعات بانکی یا رمز. فقط ساخت فایل‌های خصوصی"+(runTests?" و آزمون منطق JS در محیط جداگانه بدون مجوز":"؛ بدون اجرای کد")+"؛ پس از دریافت طرح، پردازش محلی می‌تواند با نمایشگر خاموش ادامه یابد. بدون نصب یا خروج فایل و عکس.").setNegativeButton("لغو",null).setPositiveButton("اجرای هدف",(d,w)->{
+  new AlertDialog.Builder(this).setTitle("مجوز یک‌باره همین هدف").setMessage("متن زیر به ChatGPT در گفتگوی مجاز ارسال می‌شود:\n"+exact+"\nبدون اطلاعات بانکی یا رمز. فقط ساخت فایل‌های خصوصی"+(runTests?" و آزمون منطق JS و انتخاب خودکار نسخه جایگزین مجاز در محیط جداگانه بدون دسترسی خارجی":"؛ بدون اجرای کد")+"؛ پس از دریافت طرح، پردازش محلی می‌تواند با نمایشگر خاموش ادامه یابد. بدون نصب یا خروج فایل و عکس.").setNegativeButton("لغو",null).setPositiveButton("اجرای هدف",(d,w)->{
    if(!active||!permitValid()||!input.equals(goalText.getText().toString())||runTests!=testJs.isChecked())return;
    try{
     PhoneGoalService.launchPlanner(this,exact,runTests);

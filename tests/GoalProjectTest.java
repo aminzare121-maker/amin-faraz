@@ -9,6 +9,8 @@ public final class GoalProjectTest{
    if(!GoalProject.decode(GoalProject.encode(s)).equals(s))throw new AssertionError("checkpoint content");
    var js=GoalProject.parse(id,"=== main.js ===\nfunction solve(a,b){return a+b;}\n=== goal-tests.json ===\n{\"cases\":[{\"args\":[2,3],\"expected\":5}]}",true);
    if(!GoalProject.decode(GoalProject.encode(js)).equals(js)||!js.testJs()||!GoalProject.fileText(js,"main.js").contains("solve"))throw new AssertionError("test scope lost");
+   var options=GoalProject.parse(id,"=== main.js ===\nfunction solve(a,b){return 0;}\n=== goal-tests.json ===\n{}\n=== main.alt1.js ===\nfunction solve(a,b){return a+b;}\n=== main.alt2.js ===\nfunction solve(a,b){return a+b;}",true);
+   if(!GoalProject.alternatives(options).equals(List.of("function solve(a,b){return a+b;}")))throw new AssertionError("candidate selection");
    var revision=GoalProject.revisedJs(js,UUID.randomUUID().toString(),"function solve(a,b){return Number(a)+Number(b);}");
    if(revision.id().equals(js.id())||!GoalProject.fileText(revision,"goal-tests.json").equals(GoalProject.fileText(js,"goal-tests.json"))||!js.testJs()||!revision.testJs())throw new AssertionError("revision changed acceptance");
    try{GoalProject.revisedJs(js,id,"other");throw new AssertionError("overwriting revision");}catch(IllegalArgumentException expected){}

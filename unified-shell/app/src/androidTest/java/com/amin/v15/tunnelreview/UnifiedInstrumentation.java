@@ -88,6 +88,21 @@ public final class UnifiedInstrumentation extends Instrumentation {
   if(!pin.matches("[0-9a-f]{64}")||!GoalProject.review(base,next.id(),pin).contains("return a+b"))throw new AssertionError("missing completion pin");
   if(!new String(java.nio.file.Files.readAllBytes(base.resolve(originalId).resolve("main.js")),java.nio.charset.StandardCharsets.UTF_8).contains("return 0"))throw new AssertionError("prior source overwritten");
  }
+ private void testAutomaticAlternative(Context c)throws Exception{
+  String cases="{\"cases\":[{\"args\":[2,3],\"expected\":5},{\"args\":[0,1],\"expected\":1}]}";
+  String originalId=java.util.UUID.randomUUID().toString();
+  var original=GoalProject.parse(originalId,"=== main.js ===\nfunction solve(a,b){return 0;}\n=== main.alt1.js ===\nfunction solve(a,b){return a-b;}\n=== main.alt2.js ===\nfunction solve(a,b){return a+b;}\n=== goal-tests.json ===\n"+cases,true);
+  Activity first=startActivitySync(ProtectedReviewActivity.permittedIntent(c,PhoneGoalActivity.class,120000L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  runOnMainSync(()->{PhoneGoalService.launchProject((PhoneGoalActivity)first,original);first.finish();});
+  String previous=PhoneGoalService.lastProject(c);
+  await("automatic candidate revision failed",60000,()->!PhoneGoalService.active()&&PhoneGoalService.pendingProject(c)==null&&!PhoneGoalService.lastProject(c).equals(previous));
+  String selected=PhoneGoalService.lastProject(c);
+  if(selected.equals(originalId)||!"passed 2/2".equals(PhoneGoalService.lastTestReceipt(c,selected)))throw new AssertionError("automatic revision receipt");
+  java.nio.file.Path base=new java.io.File(c.getFilesDir(),"goal-projects").toPath();
+  if(!new String(java.nio.file.Files.readAllBytes(base.resolve(selected).resolve("main.js")),java.nio.charset.StandardCharsets.UTF_8).equals("function solve(a,b){return a+b;}"))throw new AssertionError("wrong candidate selected");
+  if(!new String(java.nio.file.Files.readAllBytes(base.resolve(selected).resolve("goal-tests.json")),java.nio.charset.StandardCharsets.UTF_8).equals(cases))throw new AssertionError("acceptance cases changed");
+  if(!new String(java.nio.file.Files.readAllBytes(base.resolve(originalId).resolve("main.js")),java.nio.charset.StandardCharsets.UTF_8).contains("return 0"))throw new AssertionError("original overwritten");
+ }
  @Override public void onStart(){
   Bundle out=new Bundle();Activity main=null,web=null;
   try{
@@ -155,7 +170,8 @@ public final class UnifiedInstrumentation extends Instrumentation {
    if(denied.verified())throw new AssertionError("host Java access accepted");
    testMonthlyMerchant(c);
    testProjectRevision(c);
-   out.putString("stream","\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   testAutomaticAlternative(c);
+   out.putString("stream","\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}
