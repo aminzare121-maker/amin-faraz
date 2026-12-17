@@ -1,7 +1,8 @@
 package com.amin.v15.tunnelreview;
 import java.text.Normalizer;
 final class MerchantRules {
- static final int PRICE_USD=4, TERM_DAYS=30;
+ static final int PRICE_USD=4, TERM_DAYS=30, PROJECT_DAY_USD=5;
+ static final String PROJECT_NETWORK="BSC (BEP20)";
  static final long TERM_MS=TERM_DAYS*86400000L, QUOTE_MS=86400000L, MAX_RATE_AGE_MS=120000L;
  static final String RATE_SOURCE="abantether_ask";
  // price_buy is what the exchange charges a buyer (the exchange's sell/ask).
@@ -11,7 +12,22 @@ final class MerchantRules {
   }
   boolean fresh(long now){return now>=observedAt&&now-observedAt<=MAX_RATE_AGE_MS;}
   long amount(){return (Math.multiplyExact(askMinor,PRICE_USD)+99L)/100L;}
+  long projectAmount(int days){return Math.addExact(Math.multiplyExact(askMinor,projectUsd(days)),99L)/100L;}
   String toman(){return java.math.BigDecimal.valueOf(askMinor,2).stripTrailingZeros().toPlainString();}
+ }
+ static long projectUsd(int days){
+  if(days<1)throw new IllegalArgumentException("positive project days required");
+  return Math.multiplyExact((long)days,PROJECT_DAY_USD);
+ }
+ static String destination(String method,String raw){
+  if(raw==null)throw new IllegalArgumentException("missing destination");
+  String value=raw.trim();
+  if("usdt_bsc".equals(method)){
+   if(!value.matches("0x[0-9a-fA-F]{40}")||value.substring(2).matches("0{40}"))throw new IllegalArgumentException("invalid address");
+  }else if("toman".equals(method)){
+   if(value.isBlank()||value.length()>240||value.codePoints().anyMatch(c->Character.isISOControl(c)||Character.getType(c)==Character.FORMAT))throw new IllegalArgumentException("invalid payment instructions");
+  }else throw new IllegalArgumentException("payment method");
+  return value;
  }
  static long rateMinor(String rate){
   String s=digits(rate).trim();

@@ -46,6 +46,20 @@ public final class UnifiedInstrumentation extends Instrumentation {
    }
    try(MerchantLedger ledger=new MerchantLedger(c)){
     String newId=ledger.quote(customer,"fixture",33,"arm64-v8a",true,rate);
+    String address="0x"+"1".repeat(40);
+    String usdt=ledger.projectQuote(customer,"fixture project",2,"usdt_bsc",address,null);
+    String toman=ledger.projectQuote(customer,"fixture project",1,"toman","fixture payment instructions",rate);
+    try(android.database.Cursor projects=ledger.projectQuotes(customer)){
+     boolean crypto=false,local=false;while(projects.moveToNext()){
+      if(usdt.equals(projects.getString(0)))crypto=projects.getInt(2)==2&&projects.getLong(3)==10&&address.equals(projects.getString(5))&&projects.isNull(6);
+      if(toman.equals(projects.getString(0)))local=projects.getLong(3)==5&&projects.getLong(6)==1352682L&&projects.getLong(9)==27053625L;
+     }
+     if(!crypto||!local)throw new AssertionError("daily tariff or destination snapshot");
+    }
+    ledger.projectReceipt(usdt,"fixture_project_tx");
+    try{ledger.receipt(newId,"fixture_project_tx");throw new AssertionError("receipt reused across services");}catch(IllegalStateException expected){}
+    try{ledger.projectReceipt(toman,"synthetic");throw new AssertionError("legacy receipt reused");}catch(IllegalStateException expected){}
+    try{ledger.projectQuote(customer,"fixture project",1,"toman","fixture",null);throw new AssertionError("missing rate");}catch(IllegalArgumentException expected){}
     try(android.database.Cursor rows=ledger.quotes(customer)){
      boolean old=false,monthly=false;
      while(rows.moveToNext()){
@@ -207,7 +221,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    testAutomaticAlternative(c);
    testLocalRecovery(c);
    testInstalledUpdateIdentity(c);
-   out.putString("stream","\nUNIFIED_ANDROID_UPDATE_IDENTITY=PASS (actual installed archive; no install)\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_REPAIR_CLASSIFICATION=PASS\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   out.putString("stream","\nUNIFIED_ANDROID_UPDATE_IDENTITY=PASS (actual installed archive; no install)\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_PROJECT_DAILY_QUOTES=PASS (synthetic rate and destination; actual SQLite)\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_REPAIR_CLASSIFICATION=PASS\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}

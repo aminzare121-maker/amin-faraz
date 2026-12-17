@@ -12,6 +12,11 @@ public final class MerchantRulesTest{
   check(MerchantRules.TERM_MS==2592000000L);
   var quote=MerchantRules.observed("270536","268610",1000000L);
   check(quote.amount()==1082144&&quote.toman().equals("270536"));
+  check(MerchantRules.projectUsd(1)==5&&MerchantRules.projectUsd(4)==20);
+  check(quote.projectAmount(1)==1352680&&MerchantRules.observed("100000.01","99000",1000000L).projectAmount(1)==500001);
+  String fixtureAddress="0x"+"1".repeat(40);check(MerchantRules.destination("usdt_bsc",fixtureAddress).equals(fixtureAddress));
+  for(String invalid:new String[]{"","0x"+"0".repeat(40),"0x123","TRON"})try{MerchantRules.destination("usdt_bsc",invalid);throw new AssertionError("invalid address");}catch(IllegalArgumentException expected){n++;}
+  try{MerchantRules.projectUsd(0);throw new AssertionError("invalid days");}catch(IllegalArgumentException expected){n++;}
   check(quote.fresh(1120000L)&&!quote.fresh(1120001L)&&!quote.fresh(999999L));
   try{MerchantRules.observed("268610","270536",1000000L);throw new AssertionError("wrong side");}catch(IllegalArgumentException expected){n++;}
   check(MerchantRules.compatible(33,"arm64-v8a",true));

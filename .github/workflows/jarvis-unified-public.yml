@@ -151,6 +151,7 @@ jobs:
           grep -F UNIFIED_ANDROID_GOAL_JS_TEST=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_REPAIR_CLASSIFICATION=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_PROJECT_DAILY_QUOTES=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_REVISION=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS unified-runtime.txt
