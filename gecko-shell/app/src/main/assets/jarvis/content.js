@@ -6,8 +6,9 @@
  const attempted=new Set();
  const host=document.createElement("div");
  host.style.cssText="position:fixed;right:8px;top:80px;z-index:2147483647;display:none";
- let entry=null;
+ let entry=null,controlsPath=null;
  const showControls=()=>{
+  controlsPath=path();
   host.style.display="block";
   if(entry?.isConnected){
    const r=entry.getBoundingClientRect();
@@ -16,7 +17,7 @@
    entry.setAttribute("aria-expanded","true");
   }
  };
- const hideControls=()=>{host.style.display="none";if(entry)entry.setAttribute("aria-expanded","false");};
+ const hideControls=()=>{controlsPath=null;host.style.display="none";if(entry)entry.setAttribute("aria-expanded","false");};
  const root=host.attachShadow({mode:"closed"});
  const wrap=document.createElement("div");wrap.style.cssText="background:#fff;color:#111;border:1px solid #555;border-radius:8px;padding:6px;max-width:min(280px,calc(100vw - 24px));max-height:70vh;overflow:auto;box-shadow:0 6px 24px #0003;font:14px sans-serif;direction:rtl";
  const brand=document.createElement("strong");brand.textContent="JARVIS AMIN";brand.style.cssText="display:block;direction:ltr;font-size:15px;margin:3px 4px 8px";wrap.append(brand);
@@ -81,9 +82,11 @@
   return candidates.length===1?candidates[0]:null;
  }
  function syncPluginEntry(){
-  if(!ordinaryPage()){entry?.remove();entry=null;hideControls();return;}
+  // A native connection request opens a standalone panel. Missing web anchors must not close it.
+  if(controlsPath!==null&&(controlsPath!==path()||!visible()))hideControls();
+  if(!ordinaryPage()){entry?.remove();entry=null;if(!visible())hideControls();return;}
   const anchor=findPluginAnchor();
-  if(!anchor){entry?.remove();entry=null;hideControls();return;}
+  if(!anchor){entry?.remove();entry=null;return;}
   if(!entry){
    entry=document.createElement("button");entry.type="button";entry.id="jarvis-amin-plugin-entry";
    entry.textContent="افزونه جارویس";
@@ -220,7 +223,6 @@
     if(r?.ok){uiReceipt=key;uiReceiptAt=performance.now();}
    }catch(e){}
   }else uiReceipt="";
-  if(visible())try{const p=await browser.runtime.sendMessage({op:"poll_controls"});if(p?.ok&&typeof p.request==="string"&&visible()){showControls();await browser.runtime.sendMessage({op:"controls_opened",request:p.request});}}catch(e){}
   if(session&&!auto()){stop();return;}
   if(!session&&visible())await resumeGoal();
   if(current&&!valid(current)){current=null;status.textContent="اعتبار پیام قبلی پایان یافته؛ وضعیت همان درخواست دوباره بررسی می‌شود.";}
@@ -275,9 +277,14 @@
   if(sender.id!==browser.runtime.id||m?.op!=="show_controls"||!visible())return {ok:false};
   showControls();return {ok:true};
  });
- let timer=null,uiTimer=null;
+ let timer=null,uiTimer=null,controlsPolling=false;
+ async function pollNativeControls(){
+  if(controlsPolling||!visible())return;
+  controlsPolling=true;const before=path();
+  try{const p=await browser.runtime.sendMessage({op:"poll_controls"});if(p?.ok&&typeof p.request==="string"&&visible()&&path()===before){showControls();await browser.runtime.sendMessage({op:"controls_opened",request:p.request});}}catch(e){}finally{controlsPolling=false;}
+ }
  function refreshUi(){try{syncPluginEntry();}catch(e){status.textContent="نمایش افزونه در این صفحه تأیید نشد.";}try{brandConversationHeader();}catch(e){}}
- function startTimers(){if(timer!==null)return;refreshUi();uiTimer=setInterval(refreshUi,800);timer=setInterval(()=>{if(tickRunning)return;tickRunning=true;tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();}).finally(()=>{tickRunning=false;});},1500);}
+ function startTimers(){if(timer!==null)return;refreshUi();uiTimer=setInterval(()=>{refreshUi();void pollNativeControls();},800);timer=setInterval(()=>{if(tickRunning)return;tickRunning=true;tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();}).finally(()=>{tickRunning=false;});},1500);}
  startTimers();
  window.addEventListener("pagehide",()=>{clearInterval(timer);clearInterval(uiTimer);timer=null;uiTimer=null;entry?.remove();entry=null;hideControls();if(session?.kind!=="goal_project")stop(true);});
  window.addEventListener("pageshow",startTimers);
