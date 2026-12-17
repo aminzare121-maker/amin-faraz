@@ -12,18 +12,26 @@ final class MessengerApi {
  record Batch(List<Inbound> inquiries,String nextOffset){}
  private final MessengerProtocol.Provider provider;
  private final String token;
- MessengerApi(MessengerProtocol.Provider p,String t){MessengerProtocol.url(p,t,MessengerProtocol.Method.getMe);provider=p;token=t;}
+ private final MessengerRequestGate gate;
+ MessengerApi(MessengerProtocol.Provider p,String t,java.util.function.BooleanSupplier allowed){MessengerProtocol.url(p,t,MessengerProtocol.Method.getMe);provider=p;token=t;gate=new MessengerRequestGate(allowed);}
+ void close(){gate.close();}
  private JSONObject request(MessengerProtocol.Method method,JSONObject body)throws Exception {
+  gate.check();
   HttpsURLConnection c=(HttpsURLConnection)new URL(MessengerProtocol.url(provider,token,method)).openConnection();
+  Runnable abort=c::disconnect;
   try{
+   gate.attach(abort);
    c.setInstanceFollowRedirects(false);c.setConnectTimeout(12000);c.setReadTimeout(15000);
    c.setRequestMethod("POST");c.setDoOutput(true);c.setUseCaches(false);
    c.setRequestProperty("Content-Type","application/json; charset=utf-8");
    byte[] b=body.toString().getBytes(StandardCharsets.UTF_8);c.setFixedLengthStreamingMode(b.length);
-   try(OutputStream o=c.getOutputStream()){o.write(b);}
+   gate.check();
+   try(OutputStream o=c.getOutputStream()){gate.check();o.write(b);}
+   gate.check();
    if(c.getResponseCode()!=200)throw new IOException("provider HTTP failure");
    ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buf=new byte[4096];int n;
-   try(InputStream in=c.getInputStream()){while((n=in.read(buf))!=-1){if(n==0||out.size()+n>262144)throw new IOException("response size");out.write(buf,0,n);}}
+   try(InputStream in=c.getInputStream()){while((n=in.read(buf))!=-1){gate.check();if(n==0||out.size()+n>262144)throw new IOException("response size");out.write(buf,0,n);}}
+   gate.check();
    JSONObject envelope=new JSONObject(out.toString("UTF-8"));
    if(provider==MessengerProtocol.Provider.BALE){
     if(!envelope.optBoolean("ok",false)||!envelope.has("result"))throw new IOException("provider rejected");
@@ -32,7 +40,7 @@ final class MessengerApi {
    }
    if(!"OK".equals(envelope.optString("status")))throw new IOException("provider rejected");
    return envelope.getJSONObject("data");
-  }finally{c.disconnect();}
+  }finally{gate.detach(abort);c.disconnect();}
  }
  String identity()throws Exception{
   JSONObject o=request(MessengerProtocol.Method.getMe,new JSONObject());

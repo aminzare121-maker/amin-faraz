@@ -98,6 +98,8 @@ jobs:
           java -cp review-out com.amin.v15.tunnelreview.LocalCommandTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/MessengerProtocol.java tests/MessengerProtocolTest.java
           java -cp review-out com.amin.v15.tunnelreview.MessengerProtocolTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/MessengerRequestGate.java tests/MessengerRequestGateTest.java
+          java -cp review-out com.amin.v15.tunnelreview.MessengerRequestGateTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/ProcedureMatcher.java tests/ProcedureMatcherTest.java
           java -cp review-out com.amin.v15.tunnelreview.ProcedureMatcherTest
       - name: Build and test Android native tunnel

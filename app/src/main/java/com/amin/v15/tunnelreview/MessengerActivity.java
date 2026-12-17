@@ -28,6 +28,7 @@ public final class MessengerActivity extends Activity {
  private TextView status;private LinearLayout list;
  private volatile boolean active=false,authorized=false;
  private boolean busy,registered;private long expires;
+ private MessengerApi inFlight;
  private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction()))revoke();}};
  private static final class Session{
   final MessengerApi api;final String identity;String offset="";
@@ -38,8 +39,14 @@ public final class MessengerActivity extends Activity {
   KeyguardManager km=getSystemService(KeyguardManager.class);
   return active&&authorized&&!isFinishing()&&SystemClock.elapsedRealtime()<expires&&km!=null&&!km.isDeviceLocked()&&!km.isKeyguardLocked();
  }
+ private void closeConnections(){
+  if(inFlight!=null){inFlight.close();inFlight=null;}
+  for(Session s:sessions.values())s.api.close();
+  sessions.clear();inbox.clear();
+  if(list!=null)render();
+ }
  private void revoke(){
-  authorized=false;active=false;sessions.clear();inbox.clear();
+  authorized=false;active=false;closeConnections();
   if(bale!=null)bale.setText("");if(rubika!=null)rubika.setText("");finish();
  }
  @Override protected void onCreate(Bundle b){
@@ -70,11 +77,11 @@ public final class MessengerActivity extends Activity {
   if(!allowed()||busy)return;
   String t=field.getText().toString().trim();field.setText("");
   final MessengerApi api;
-  try{api=new MessengerApi(p,t);}catch(Exception e){status.setText("فرمت توکن نامعتبر است.");return;}
-  sessions.remove(p);inbox.removeIf(x->x.p()==p);render();busy=true;status.setText("در حال بررسی هویت از API رسمی...");
+  try{api=new MessengerApi(p,t,this::allowed);}catch(Exception e){status.setText("فرمت توکن نامعتبر است.");return;}
+  Session old=sessions.remove(p);if(old!=null)old.api.close();inbox.removeIf(x->x.p()==p);render();busy=true;inFlight=api;status.setText("در حال بررسی هویت از API رسمی...");
   new Thread(()->{
-   try{String identity=api.identity();h.post(()->{if(allowed()){sessions.put(p,new Session(api,identity));status.setText(p+" — هویت واقعی ربات: "+identity);}busy=false;});}
-   catch(Exception e){h.post(()->{if(allowed())status.setText("اتصال تأیید نشد؛ توکن، دسترسی شبکه یا پاسخ سرویس را بررسی کن.");busy=false;});}
+   try{String identity=api.identity();h.post(()->{if(inFlight==api&&allowed()){sessions.put(p,new Session(api,identity));status.setText(p+" — هویت واقعی ربات: "+identity);}else api.close();if(inFlight==api)inFlight=null;busy=false;});}
+   catch(Exception e){api.close();h.post(()->{if(inFlight==api){inFlight=null;if(allowed())status.setText("اتصال تأیید نشد؛ توکن، دسترسی شبکه یا پاسخ سرویس را بررسی کن.");}busy=false;});}
   },"jarvis-bot-connect").start();
  }
  private void poll(MessengerProtocol.Provider p){
@@ -145,7 +152,7 @@ public final class MessengerActivity extends Activity {
   },"jarvis-bot-reply").start();
  }
  @Override protected void onResume(){super.onResume();active=authorized;}
- @Override protected void onPause(){active=false;super.onPause();}
+ @Override protected void onPause(){active=false;closeConnections();super.onPause();}
  @Override protected void onStop(){revoke();super.onStop();}
- @Override protected void onDestroy(){authorized=false;active=false;if(registered)unregisterReceiver(locked);super.onDestroy();}
+ @Override protected void onDestroy(){authorized=false;active=false;closeConnections();h.removeCallbacksAndMessages(null);if(registered)unregisterReceiver(locked);super.onDestroy();}
 }
