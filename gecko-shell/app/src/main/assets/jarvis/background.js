@@ -117,6 +117,13 @@ function connectNative(){
    else if(m?.op==="show_controls"&&nativeVisible){
     if(!ready||performance.now()>=pairDeadline||typeof m.path!=="string"||validPath("https://chatgpt.com"+m.path)!==m.path||typeof m.request!=="string"||!/^[a-f0-9-]{36}$/.test(m.request)){notice("select_chat");return;}
     controlsRequest={path:m.path,id:m.request,deadline:performance.now()+8000};
+    // Best-effort push to the single active, exact-origin conversation. Independent polling remains the fallback.
+    if(browser.tabs?.query&&browser.tabs?.sendMessage){const expected=controlsRequest;
+     Promise.resolve(browser.tabs.query({active:true})).then(tabs=>{
+      const exact=tabs.filter(t=>validPath(t.url)===expected.path&&Number.isInteger(t.id));
+      if(exact.length===1&&controlsRequest===expected&&nativeVisible&&ready&&performance.now()<expected.deadline)return browser.tabs.sendMessage(exact[0].id,{op:"show_controls",path:expected.path},{frameId:0});
+     }).catch(()=>{});
+    }
    }
   });
   p.onDisconnect.addListener(()=>{

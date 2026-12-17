@@ -119,7 +119,7 @@ assert.ok(brandedContent.includes('entry.id="jarvis-amin-plugin-entry"'));
 assert.ok(brandedContent.includes('entry.textContent="افزونه جارویس"'));
 assert.ok(brandedContent.includes('anchor.insertAdjacentElement("afterend",entry)'));
 assert.ok(brandedContent.includes('if(!e.isTrusted||!ordinaryPage())return;'));
-assert.ok(brandedContent.includes('entry?.remove();entry=null;hideControls();return;'));
+assert.ok(brandedContent.includes('entry?.remove();entry=null;if(!keepPanel)hideControls();return;'));
 const pluginBackground=read("gecko-shell/app/src/main/assets/jarvis/background.js");
 assert.ok(pluginBackground.includes('if(sender.frameId!==0||!nativeVisible||!native)return {ok:false};'));
 assert.ok(browser.includes('if("open_native_tools".equals(s))'));
@@ -127,7 +127,7 @@ console.log("JARVIS_SINGLE_PLUGIN_ENTRY_AND_LOCAL_MENU_SCOPE=PASS (source assert
 
 const currentExtension=JSON.parse(read("gecko-shell/app/src/main/assets/jarvis/manifest.json"));
 const previousExtension=JSON.parse(read("unified-shell/fixtures/previous-extension/jarvis-old/manifest.json"));
-assert.equal(currentExtension.version,"0.1.6");assert.equal(previousExtension.version,"0.1.2");
+assert.equal(currentExtension.version,"0.1.7");assert.equal(previousExtension.version,"0.1.2");
 assert.equal(currentExtension.browser_specific_settings.gecko.id,previousExtension.browser_specific_settings.gecko.id);
 assert.ok(browser.includes('!EXT_VERSION.equals(ext.metaData.version)'));
 assert.ok(browser.includes('boolean fallback=false;'));
@@ -177,3 +177,7 @@ assert.ok(browser.includes("downloadPageScope(pageUrl)"));
 assert.ok(browser.includes("downloadResponseAllowed(response.uri,response.statusCode)"));
 assert.ok(browser.includes("jarvis-download-status"));
 console.log("JARVIS_DOWNLOAD_POLICY_AND_STAGE_REPORT=PASS (not a live ChatGPT file download)");
+
+assert.ok(brandedContent.includes("controlsTimer=setInterval(pollConnectionControls,500)"));
+assert.ok(pluginBackground.includes("browser.tabs.sendMessage(exact[0].id"));
+console.log("JARVIS_CONTROL_POLL_INDEPENDENT_OF_DEVICE_RPC_SOURCE=PASS");
