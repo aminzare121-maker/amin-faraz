@@ -106,6 +106,27 @@ for n in 1 2; do
   [[ -s "$OUT/pid-$n.txt" ]]
   a shell uiautomator dump /sdcard/jarvis-lab.xml >/dev/null
   a pull /sdcard/jarvis-lab.xml "$OUT/ui-$n.xml" >/dev/null
+  # Inspect the exact permission dialog observed in the first API35 run.
+  # Consent here is solely for the disposable, synthetic emulator, never an owner phone.
+  POINT="$(python3 - "$OUT/ui-$n.xml" <<'PY'
+import sys,re,xml.etree.ElementTree as ET
+nodes=list(ET.parse(sys.argv[1]).getroot().iter('node'))
+if not any(n.get('package','').endswith('permissioncontroller') and 'JARVIS AMIN' in n.get('text','') and 'notifications' in n.get('text','').lower() for n in nodes):
+    sys.exit(0)
+buttons=[n for n in nodes if n.get('package','').endswith('permissioncontroller') and n.get('resource-id','').endswith(':id/permission_allow_button')]
+assert len(buttons)==1
+x1,y1,x2,y2=map(int,re.findall(r'\d+',buttons[0].get('bounds')))
+print((x1+x2)//2,(y1+y2)//2)
+PY
+)"
+  if [[ -n "$POINT" ]]; then
+    cp "$OUT/ui-$n.xml" "$OUT/notification-dialog-$n.xml"
+    read -r x y <<< "$POINT"
+    a shell input tap "$x" "$y"
+    sleep 2
+    a shell uiautomator dump /sdcard/jarvis-lab.xml >/dev/null
+    a pull /sdcard/jarvis-lab.xml "$OUT/ui-$n.xml" >/dev/null
+  fi
   python3 - "$OUT/ui-$n.xml" <<'PY'
 import sys,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
@@ -119,6 +140,59 @@ PY
 done
 a logcat -d -b crash > "$OUT/crash.log"
 ! grep -F "Process: $PKG" "$OUT/crash.log"
+# Run a separately built, separately signed instrumentation harness against the
+# exact installed release payload (never install the Gradle-generated target APK).
+# Isolated emulator and disposable certificate only. Source checkout is pinned.
+LAB_SRC="$TMP/pinned-source"
+git worktree add --detach "$LAB_SRC" "$EXPECTED_SOURCE"
+python3 - "$LAB_SRC/unified-shell/app/src/androidTest/java/com/amin/v15/tunnelreview/UnifiedInstrumentation.java" <<'PY'
+import sys,pathlib
+p=pathlib.Path(sys.argv[1]);s=p.read_text()
+def replace(old,new):
+    global s
+    assert old in s, old
+    s=s.replace(old,new,1)
+replace('if(!c.getPackageName().endsWith(".emulatortest"))throw new SecurityException();','if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified")||!Build.HARDWARE.contains("ranchu"))throw new SecurityException();')
+replace('if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");','if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified")||!Build.HARDWARE.contains("ranchu")||(Build.VERSION.SDK_INT!=33&&Build.VERSION.SDK_INT!=35)||!java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"))throw new SecurityException("disposable translated ARM64 emulator required");')
+replace('if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v21",false))throw new AssertionError("previous APK profile not seeded");','// Fresh exact-payload test: no previous APK upgrade claimed.')
+replace('UNIFIED_ANDROID_BUILTIN_EXTENSION_UPGRADE=PASS','UNIFIED_ANDROID_BUILTIN_EXTENSION_LOAD=PASS')
+replace('Isolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.','Exact staged ARM64 application payload, disposable test certificate and translated emulator; no physical phone, actual upgrade, live account, call, or final signing.')
+# Add checkpoint log messages only after the original assertions succeed.
+for old,new in [
+('String nonce=RoundTripProbe.nonce()', 'android.util.Log.i("JarvisExactLab","LOCAL_NATIVE_GECKO=PASS");\n   String nonce=RoundTripProbe.nonce()'),
+('// Verify the same-app binding', 'android.util.Log.i("JarvisExactLab","BATTERY_NONCE_RECEIPT=PASS");\n   // Verify the same-app binding'),
+('// No old task may survive explicit revocation.', 'android.util.Log.i("JarvisExactLab","SCOPED_QUEUE=PASS");\n   // No old task may survive explicit revocation.'),
+('// Exercise the new service', 'android.util.Log.i("JarvisExactLab","REVOCATION=PASS");\n   // Exercise the new service'),
+('testMonthlyMerchant(c);','android.util.Log.i("JarvisExactLab","GOAL_AND_JS=PASS");\n   testMonthlyMerchant(c);\n   android.util.Log.i("JarvisExactLab","MERCHANT_FIXTURE=PASS");'),
+('testProjectRevision(c);','testProjectRevision(c);\n   android.util.Log.i("JarvisExactLab","GOAL_REVISION=PASS");'),
+('testAutomaticAlternative(c);','testAutomaticAlternative(c);\n   android.util.Log.i("JarvisExactLab","GOAL_ALTERNATIVE=PASS");'),
+('testLocalRecovery(c);','testLocalRecovery(c);\n   android.util.Log.i("JarvisExactLab","LOCAL_RECOVERY=PASS");')
+]: replace(old,new)
+p.write_text(s)
+PY
+"$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 'platforms;android-37.2'
+(cd "$LAB_SRC/unified-shell"; bash "$LAB_SRC/scripts/gradle_maven_retry.sh" :app:assembleDebugAndroidTest)
+HARNESS="$LAB_SRC/unified-shell/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk"
+test -f "$HARNESS"
+"$TOOLS/zipalign" -f -P 16 4 "$HARNESS" "$TMP/harness-aligned.apk"
+"$TOOLS/apksigner" sign --ks "$TMP/lab.p12" --ks-key-alias lab --ks-pass pass:lab-only-123 --key-pass pass:lab-only-123 --out "$TMP/harness.apk" "$TMP/harness-aligned.apk"
+"$TOOLS/apksigner" verify "$TMP/harness.apk"
+a install "$TMP/harness.apk"
+# Pre-grant only notification permission to the already-consented test app.
+a shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+a shell am force-stop "$PKG"
+a shell am instrument -w -r "$PKG.test/com.amin.v15.tunnelreview.UnifiedInstrumentation" | tee "$OUT/exact-instrumentation.txt"
+a logcat -d -s JarvisExactLab:I '*:S' > "$OUT/exact-checkpoints.txt"
+grep -F UNIFIED_ANDROID_BUILTIN_EXTENSION_LOAD=PASS "$OUT/exact-instrumentation.txt"
+for marker in DOWNLOAD_STREAM ORDINARY_CAPTURE_POLICY NATIVE_GECKO_BATTERY NONCE_RECEIPT CHAT_BOUND_PROBE_QUEUE REVOKE GOAL_SERVICE GOAL_PROJECT GOAL_JS_TEST GOAL_REVISION GOAL_AUTO_ALTERNATIVE GOAL_LOCAL_RECOVERY MONTHLY_MERCHANT_MIGRATION UPDATE_IDENTITY RELEASE_PREFLIGHT; do
+  grep -F "UNIFIED_ANDROID_${marker}=PASS" "$OUT/exact-instrumentation.txt"
+done
+grep -F 'INSTRUMENTATION_CODE: -1' "$OUT/exact-instrumentation.txt"
+! grep -F UNIFIED_ANDROID_FAILED "$OUT/exact-instrumentation.txt"
+# Recheck exact payload after instrumentation; no target rebuild was installed.
+a pull "$P" "$TMP/installed-after.apk" >/dev/null
+cmp "$TMP/test.apk" "$TMP/installed-after.apk"
+echo EXACT_PAYLOAD_INSTRUMENTATION=PASS | tee "$OUT/exact-payload-test.txt"
 # This is intentionally NOT a full release acceptance receipt.
 printf 'ANDROID_API=%s\n' "$LAB_API" > "$OUT/result.txt"
 cat >> "$OUT/result.txt" <<'EOF'
