@@ -2,7 +2,7 @@
 // Explicit, time-limited consent for the visible, selected conversation.
 // No cookies, credentials, private API endpoints, or arbitrary commands.
 (()=>{
- let current=null,session=null,busy=false;
+ let current=null,session=null,busy=false,resuming=false;
  const attempted=new Set();
  const host=document.createElement("div");
  host.style.cssText="position:fixed;right:8px;top:80px;z-index:2147483647;display:none";
@@ -42,6 +42,18 @@
   return !submit;
  }
  function send(m){return browser.runtime.sendMessage(session?{...m,sessionId:session.id}:m);}
+ async function resumeGoal(){
+  if(session||resuming||busy||!visible())return;
+  resuming=true;const before=path();
+  try{
+   const r=await browser.runtime.sendMessage({op:"resume_goal_session"});
+   if(session||!visible()||path()!==before||!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)||!Number.isSafeInteger(r.remaining))return;
+   const left=Math.min(r.until-Date.now(),r.remaining);
+   if(left<=0)return;
+   session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+left,kind:"goal_project"};
+   status.textContent="همان نشست مجاز GOAL بازیابی شد.";
+  }catch(e){}finally{resuming=false;}
+ }
  function stop(){const old=session;session=null;current=null;attempted.clear();if(old)browser.runtime.sendMessage({op:"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
  async function startSession(kind){
   if(!visible()){status.textContent="ابتدا گفتگوی مشخص ChatGPT را باز کنید.";return;}
@@ -73,6 +85,16 @@
    if((q.kind==="goal_repair"?"goal_project":q.kind??"task")!==(session?.kind??"task")||["secretary_review","goal_project","goal_repair"].includes(q.kind)&&(!automatic||!auto()))return;
    if(automatic&&attempted.has(q.id))return;
    const text=JarvisProtocol.prompt(q),baseline=latest();
+   if(["goal_project","goal_repair"].includes(q.kind)){
+    if(q.claimed){
+     // A page reload may have occurred after clicking send. Never resend
+     // uncertain input; recover only a reply with the exact request ID.
+     current={id:q.id,kind:q.kind,path:before,expires:q.expires,baseline:null,marker:null,seenAt:0,actionAttempted:false,replyAttempted:false};
+     return;
+    }
+    const claim=await send({op:"claim_goal_request",id:q.id});
+    if(!claim?.ok||session!==grant||!auto()||!visible()||path()!==before)return;
+   }
    attempted.add(q.id);
    if(!await put(text,automatic)){status.textContent="انتقال تأیید نشد؛ ارسال خودکار تکرار نمی‌شود.";return;}
    current={id:q.id,kind:q.kind??"task",path:before,expires:q.expires,baseline,marker:null,seenAt:0,actionAttempted:false,replyAttempted:false};
@@ -96,6 +118,7 @@
  async function tick(){
   if(visible())try{const p=await browser.runtime.sendMessage({op:"poll_controls"});if(p?.ok&&typeof p.request==="string"&&visible()){showControls();await browser.runtime.sendMessage({op:"controls_opened",request:p.request});}}catch(e){}
   if(session&&!auto()){stop();return;}
+  if(!session&&visible())await resumeGoal();
   if(current&&!valid(current)){current=null;status.textContent="مهلت درخواست یا گفتگوی آن پایان یافته است.";}
   if(busy||!visible())return;
   if(!current){if(auto())await transfer(true);return;}
@@ -149,5 +172,5 @@
   showControls();return {ok:true};
  });
  const timer=setInterval(()=>{tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();});},1500);
- window.addEventListener("pagehide",()=>{clearInterval(timer);stop();},{once:true});
+ window.addEventListener("pagehide",()=>{clearInterval(timer);if(session?.kind!=="goal_project")stop();},{once:true});
 })();

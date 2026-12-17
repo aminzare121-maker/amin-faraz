@@ -151,6 +151,12 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   return {ok:true};
  }
  // Opening the owner-selected controls must not wait for an in-flight device RPC.
+ if(m?.op==="resume_goal_session"){
+  if(!bound||bound.kind!=="goal_project"||bound.path!==path)return {ok:false};
+  const remaining=Math.floor(Math.min(pairDeadline,bound.deadline)-performance.now());
+  if(remaining<=0||bound.until<=Date.now())return {ok:false};
+  return {ok:true,sessionId:bound.id,until:bound.until,remaining};
+ }
  if(busy)return {ok:false};
  if(m?.op==="bind_session"){
   if(bound||task&&task.path!==path)return {ok:false};
@@ -166,6 +172,11 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
  const connection=ws;
  busy=true;
  try{
+  if(m?.op==="claim_goal_request"){
+   if(!bound||bound.kind!=="goal_project"||!task||task.path!==path||task.id!==m.id||!["goal_project","goal_repair"].includes(task.kind)||task.expires<=Date.now())return {ok:false};
+   if(task.claimed)return {ok:false};
+   task.claimed=true;return {ok:true};
+  }
   if(m?.op==="read"){
    const q=await call("read_request",{});
    if(ws!==connection||!ready||!nativeVisible||q.state!=="pending"||!/^[a-f0-9-]{36}$/.test(q.id)||typeof q.text!=="string"||!Number.isSafeInteger(q.expires_at_ms)||q.expires_at_ms<=Date.now())return {ok:false};
@@ -177,7 +188,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    if(kind==="secretary_review"&&(!bound||q.expires_at_ms>Date.now()+60000))return {ok:false};
    if(task&&task.id===q.id&&(task.path!==path||task.kind!==kind))return {ok:false};
    if(!task||task.id!==q.id)task={id:q.id,path,kind,expires:q.expires_at_ms,action:null};
-   return {ok:true,id:q.id,text:q.text,kind,expires:q.expires_at_ms};
+   return {ok:true,id:q.id,text:q.text,kind,expires:q.expires_at_ms,claimed:task.claimed===true};
   }
   if(m?.op==="device_action"&&task&&task.kind==="task"&&task.path===path&&task.id===m.id&&task.expires>Date.now()){
    const allowed=["status","battery","storage","connection","open_wifi_settings","open_jarvis_settings","diagnose","open_chatgpt","open_github","store_chatgpt","store_github"];
