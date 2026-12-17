@@ -67,7 +67,8 @@ public final class PhoneGoalService extends Service {
   var original=mission(this);
   if(original==null)original=GoalRecovery.Mission.create(prior,null);
   if(!original.accepts(prior)||!original.accepts(next))throw new SecurityException("acceptance changed");
-  var edit=store(this).edit().putString(MISSION,original.encode()).putString("revision_"+prior.id(),GoalProject.encode(prior)).putString(PROJECT,GoalProject.encode(next)).putString(RECOVERY,GoalRecovery.pin(next));
+  String archivePin=GoalRevisionArchive.save(new File(getFilesDir(),"goal-revisions").toPath(),prior);
+  var edit=store(this).edit().putString(MISSION,original.encode()).putString("revision_pin_"+prior.id(),archivePin).putString(PROJECT,GoalProject.encode(next)).putString(RECOVERY,GoalRecovery.pin(next));
   var origin=remote(this);
   if(origin!=null&&origin.matches(prior,origin.path()))edit.putString(REMOTE,origin.forProject(next).encode());else edit.remove(REMOTE);
   return edit.commit();
@@ -128,7 +129,8 @@ public final class PhoneGoalService extends Service {
   if(prior==null||!prior.id().equals(oldId))throw new IllegalStateException("project changed");
   GoalProject.Spec next=GoalProject.revisedJs(prior,UUID.randomUUID().toString(),source);
   var prefs=owner.getSharedPreferences(STORE,MODE_PRIVATE);
-  if(!prefs.edit().putString("revision_"+prior.id(),GoalProject.encode(prior)).putString(PROJECT,GoalProject.encode(next)).remove(REMOTE).commit())throw new IllegalStateException("revision checkpoint");
+  String archivePin=GoalRevisionArchive.save(new File(owner.getFilesDir(),"goal-revisions").toPath(),prior);
+  if(!prefs.edit().putString("revision_pin_"+prior.id(),archivePin).putString(PROJECT,GoalProject.encode(next)).remove(REMOTE).commit())throw new IllegalStateException("revision checkpoint");
   return next;
  }
  static GoalProject.Spec pendingProject(Context c){
@@ -295,10 +297,10 @@ public final class PhoneGoalService extends Service {
   }catch(RuntimeException ex){if(e.request()!=null)JarvisQueue.clearGoalProject(getFilesDir(),e.request());pause("شروع هدف تأیید نشد.");stopSelf();}
   return START_NOT_STICKY;
  }
- private String read(OwnerRecipe.Step s){
+ private String read(OwnerRecipe.Step s)throws Exception{
   return switch(s){
    case DEVICE->PhoneActions.status(this);
-   case BATTERY->{String value=PhoneActions.battery(this);if(!value.matches("شارژ باتری: (?:100|[1-9]?[0-9])٪"))throw new IllegalStateException();yield value;}
+   case BATTERY->{String value=PhoneActions.battery(this);if(!value.matches("شارژ باتری: (?:100|[1-9]?[0-9])٪"))throw new GoalGraph.Retryable("battery reading temporarily unavailable");yield value;}
    case STORAGE->PhoneActions.storage(this);
    case NETWORK->PhoneActions.connection(this);
    case APPS->PhoneActions.appState(this,SetupPlan.Dependency.CHATGPT)+" / "+PhoneActions.appState(this,SetupPlan.Dependency.GITHUB);
@@ -466,7 +468,7 @@ public final class PhoneGoalService extends Service {
      if(PhoneGoal.verified(r)){
       if(!persist(saved.accept(r)))throw new IllegalStateException("receipt write failed");
       status="هدف: "+saved.verified().size()+" از "+saved.plan().size()+" مرحله تأیید شده؛ آخرین مرحله "+r.step();
-     }else status="مرحله "+r.step()+" پس از "+r.attempts()+" تلاش تأیید نشد.";
+     }else status="مرحله "+r.step()+" پس از "+r.attempts()+" تلاش "+("retry_wait".equals(r.state())?"در انتظار تلاش مجدد است.":"تأیید نشد.");
      report.put(r.step(),r);
     }
    });

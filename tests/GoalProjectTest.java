@@ -51,6 +51,13 @@ public final class GoalProjectTest{
    System.out.println("GOAL_REPAIR_POLICY_ROUTES=PASS");
    var mission=GoalRecovery.Mission.create(js,new GoalRecovery.Objective("same objective",true));
    if(!GoalRecovery.Mission.decode(mission.encode()).equals(mission)||!mission.accepts(revision)||mission.accepts(missing)||mission.accepts(s))throw new AssertionError("mission acceptance integrity");
+   var archiveDir=base.resolve("archive");
+   String archivePin=GoalRevisionArchive.save(archiveDir,js);
+   if(!GoalRevisionArchive.read(archiveDir,js.id(),archivePin).equals(js)||!archivePin.equals(GoalRevisionArchive.save(archiveDir,js)))throw new AssertionError("revision archive");
+   try{GoalRevisionArchive.save(archiveDir,GoalProject.parse(js.id(),"=== main.js ===\nchanged"));throw new AssertionError("archive overwrite");}catch(SecurityException expected){}
+   Files.writeString(archiveDir.resolve(js.id()+".spec"),"tampered");
+   try{GoalRevisionArchive.read(archiveDir,js.id(),archivePin);throw new AssertionError("archive tampering");}catch(SecurityException expected){}
+   System.out.println("GOAL_REVISION_ARCHIVE_INTEGRITY=PASS");
    String recoveryPin=GoalRecovery.pin(js);
    if(!GoalRecovery.matches(js,recoveryPin)||GoalRecovery.matches(revision,recoveryPin)||GoalRecovery.matches(js,null))throw new AssertionError("recovery scope");
    var objective=new GoalRecovery.Objective("هدف آزمایشی",true);if(!GoalRecovery.Objective.decode(objective.encode()).equals(objective))throw new AssertionError("objective recovery");

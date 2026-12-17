@@ -57,7 +57,7 @@ final class GoalGraph {
     for(Node n:nodes.values()){
      if(!permit.getAsBoolean()||inFlight.size()>=4)break;
      if(verified.contains(n.id())||failed.contains(n.id())||inFlight.contains(n.id())||!verified.containsAll(n.after()))continue;
-     if(System.nanoTime()<retryAt.getOrDefault(n.id(),Long.MIN_VALUE))continue;
+     Long due=retryAt.get(n.id());if(due!=null&&System.nanoTime()-due<0)continue;
      inFlight.add(n.id());int count=attempts.compute(n.id(),(k,v)->v==null?1:v==Integer.MAX_VALUE?v:v+1);queue.submit(()->attempt(n.id(),count,permit,work));
     }
     if(inFlight.isEmpty()){
