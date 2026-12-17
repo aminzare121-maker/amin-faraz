@@ -1,0 +1,46 @@
+name: Jarvis exact APK Android 13 preinstall laboratory
+on:
+  push:
+    branches: [jarvis-public-build-20261216]
+    paths: ['.github/workflows/jarvis-exact-apk-lab.yml', 'unified-shell/exact_apk_lab.sh']
+  workflow_dispatch:
+    inputs:
+      build_run_id:
+        description: Completed unified build run ID
+        required: true
+        default: '50032332100'
+      source_commit:
+        description: Exact source commit for staged package
+        required: true
+        default: '539de29ffc593ad151178dd14c77fdabadeedca6'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  exact-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      EXPECTED_SOURCE: ${{ inputs.source_commit || '539de29ffc593ad151178dd14c77fdabadeedca6' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: jarvis-staged-owner-signing-input
+          path: lab-input
+          run-id: ${{ inputs.build_run_id || '50032332100' }}
+          github-token: ${{ github.token }}
+      - name: Start disposable Android 13 and execute exact ARM64 payload
+        run: bash unified-shell/exact_apk_lab.sh lab-input lab-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jarvis-exact-apk-lab-evidence
+          path: lab-evidence/
+          retention-days: 7

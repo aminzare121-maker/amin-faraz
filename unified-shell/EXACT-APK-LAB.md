@@ -1,0 +1,5 @@
+# Exact APK pre-install laboratory
+
+This laboratory uses the existing staged 0.1.27 artifact, not a new application version. It verifies its source pin and checksum, signs a disposable test copy without the owner key, compares every payload entry, installs with ARM64 ABI on an Android 13 emulator that advertises native translation, pulls the installed APK to verify exact bytes, launches it twice and checks actual visible home controls and crash logs. No credentials or owner phone are used. Test APK and ephemeral signing material are removed; only diagnostics are uploaded.
+
+Fail closed if the emulator does not support arm64-v8a or the exact APK fails to install or launch. A successful smoke test does NOT establish live account connection, live downloads, native ARM64 hardware equivalence, existing owner certificate, or full acceptance. Full release remains blocked on those required checks. Reuse with the exact successful build run and source SHA through workflow_dispatch. No new APK version is introduced by the lab.
