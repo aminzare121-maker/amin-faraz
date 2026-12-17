@@ -1,11 +1,11 @@
 "use strict";
-let native,ws=null,ready=false,task=null,seq=0,pending=new Map(),busy=false,nativeVisible=false,bound=null,pairDeadline=0,controlsRequest=null;
+let native,ws=null,ready=false,task=null,seq=0,pending=new Map(),busy=false,nativeVisible=false,bound=null,pairDeadline=0,controlsRequest=null,nativeTaskAuthorization=null;
 const validPath=url=>{try{const u=new URL(url);return u.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)?u.pathname:null;}catch(e){return null;}};
 const notice=state=>{try{native.postMessage({state});}catch(e){}};
 let recoveryAddress=null,recoveryTimer=null,recoveryDelay=500;
 function close(recover=false){
  const keep=recover&&bound?.kind==="goal_project"&&recoveryAddress&&performance.now()<pairDeadline&&performance.now()<bound.deadline&&bound.until>Date.now();
- const old=ws;ws=null;ready=false;busy=false;controlsRequest=null;
+ const old=ws;ws=null;ready=false;busy=false;controlsRequest=null;nativeTaskAuthorization=null;
  if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}
  if(!keep){task=null;bound=null;pairDeadline=0;recoveryAddress=null;recoveryDelay=500;}
  if(old)old.close();
@@ -111,9 +111,15 @@ function connectNative(){
   const p=browser.runtime.connectNative("jarvis_bridge");native=p;
   p.onMessage.addListener(m=>{
    if(native!==p)return;
-   if(m?.op==="visibility"){nativeAttempts=0;nativeVisible=m.visible===true;if(!nativeVisible)controlsRequest=null;else if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();return;}
+   if(m?.op==="visibility"){nativeAttempts=0;nativeVisible=m.visible===true;if(!nativeVisible){controlsRequest=null;nativeTaskAuthorization=null;}else if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();return;}
    if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
    else if(m?.op==="local_self_test"){return localSelfTest(m.request);}
+   else if(m?.op==="authorize_task"&&nativeVisible){
+    if(!ready||bound||task||performance.now()>=pairDeadline||typeof m.path!=="string"||validPath("https://chatgpt.com"+m.path)!==m.path||typeof m.request!=="string"||!/^[a-f0-9-]{36}$/.test(m.request)){
+     try{native.postMessage({state:"task_authorization_rejected",request:m.request});}catch(e){}return;
+    }
+    nativeTaskAuthorization={path:m.path,id:m.request,deadline:performance.now()+20000};
+   }
    else if(m?.op==="show_controls"&&nativeVisible){
     if(!ready||performance.now()>=pairDeadline||typeof m.path!=="string"||validPath("https://chatgpt.com"+m.path)!==m.path||typeof m.request!=="string"||!/^[a-f0-9-]{36}$/.test(m.request)){notice("select_chat");return;}
     controlsRequest={path:m.path,id:m.request,deadline:performance.now()+8000};
@@ -162,6 +168,11 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
  if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id&&path===bound.path){close();return {ok:true};}
  if(!ready||!nativeVisible)return {ok:false,reason:"local_not_ready"};
  if(performance.now()>=pairDeadline||bound&&(bound.until<=Date.now()||performance.now()>=bound.deadline)){close();return {ok:false};}
+ if(m?.op==="poll_native_task"){
+  const a=nativeTaskAuthorization;
+  if(!a||bound||performance.now()>=a.deadline||a.path!==path)return {ok:false};
+  return {ok:true,request:a.id};
+ }
  if(m?.op==="poll_controls"){
   const c=controlsRequest;
   if(!c||performance.now()>=c.deadline||path!==c.path)return {ok:false};
@@ -186,6 +197,12 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   if(bound||task&&task.path!==path)return {ok:false};
   const kind=m.kind??"task";
   if(!["task","secretary_review","goal_project"].includes(kind))return {ok:false};
+  // A native authorization is short-lived, exact-conversation, and one-use.
+  if(m.nativeAuthorization!==undefined){
+   const a=nativeTaskAuthorization;
+   if(kind!=="task"||!a||a.id!==m.nativeAuthorization||a.path!==path||performance.now()>=a.deadline)return {ok:false};
+  }
+  nativeTaskAuthorization=null;
   const remaining=Math.floor(pairDeadline-performance.now());
   const duration=Math.min(remaining,kind==="secretary_review"?600000:86400000);
   if(duration<=0){close();return {ok:false};}

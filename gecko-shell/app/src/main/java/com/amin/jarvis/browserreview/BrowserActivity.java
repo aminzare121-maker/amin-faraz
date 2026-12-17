@@ -34,7 +34,7 @@ public final class BrowserActivity extends Activity {
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
  private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
- private static final String EXT_VERSION="0.1.7";
+ private static final String EXT_VERSION="0.1.8";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -67,7 +67,26 @@ public final class BrowserActivity extends Activity {
    return;
   }
   if(conversationPath(pageUrl)==null){status.setText("پل گوشی آماده است؛ یک گفتگوی موجود را باز کنید یا گفتگو را شروع کنید.");Toast.makeText(this,"پل گوشی آماده است؛ ابتدا یک گفتگوی ChatGPT را باز کنید.",Toast.LENGTH_LONG).show();return;}
-  requestConversationControls();
+  confirmConversationConnection();
+ }
+ private String taskAuthorization="";
+ private final Runnable taskAuthorizationTimeout=()->{if(!taskAuthorization.isEmpty()){taskAuthorization="";status.setText("صفحه گفتگو مجوز اتصال را دریافت نکرد؛ افزونه یا مسیر گفتگو پاسخ نداد.");Toast.makeText(this,"اتصال گفتگوی واقعی تأیید نشد؛ پل داخلی ممکن است سالم باشد.",Toast.LENGTH_LONG).show();}};
+ private void confirmConversationConnection(){
+  final String path=conversationPath(pageUrl);
+  if(!active||!unlocked()||!localReady||port==null||path==null||pairedUntil<=SystemClock.elapsedRealtime())return;
+  if(!taskAuthorization.isEmpty()){Toast.makeText(this,"در انتظار پاسخ همین درخواست اتصال.",Toast.LENGTH_SHORT).show();return;}
+  new AlertDialog.Builder(this).setTitle("اتصال واقعی همین گفتگو")
+   .setMessage("آزمون باتری و بازگشت شناسه تصادفی در همین گفتگو انجام شود؟ سپس فقط درخواست‌های ثبت‌شده جارویس و ابزارهای عادی مجاز تا پایان پل مالک در همین گفتگو مبادله می‌شوند. فایل، اطلاعات بانکی، میکروفون و تغییر تنظیمات بدون مجوز جداگانه مجاز نیستند.")
+   .setNegativeButton("لغو",null).setPositiveButton("اتصال و آزمون",(dialog,which)->{
+    if(!active||!unlocked()||!localReady||port==null||!path.equals(conversationPath(pageUrl))||pairedUntil<=SystemClock.elapsedRealtime())return;
+    try{
+     taskAuthorization=java.util.UUID.randomUUID().toString();
+     setControlsVisible(false);
+     status.setText("مجوز مالک ثبت شد؛ در انتظار دریافت آن توسط همین گفتگو…");
+     timer.removeCallbacks(taskAuthorizationTimeout);timer.postDelayed(taskAuthorizationTimeout,22000L);
+     port.postMessage(new JSONObject().put("op","authorize_task").put("path",path).put("request",taskAuthorization));
+    }catch(Exception e){taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);status.setText("تحویل مجوز به افزونه ناموفق بود.");}
+   }).show();
  }
  private void requestConversationControls(){
   if(!active||!unlocked()||port==null||!localReady)return;
@@ -551,11 +570,12 @@ public final class BrowserActivity extends Activity {
         }
         if("ready".equals(s)){localReady=true;pendingPairAddress=null;timer.removeCallbacks(pairRetry);pairing.setText("");offerConversation=true;status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");setControlsVisible(false);if(conversationPath(pageUrl)!=null)requestConversationControls();}
         else if(("self_test_pass".equals(s)||"self_test_fail".equals(s))&&!selfTestId.isEmpty()&&selfTestId.equals(((JSONObject)msg).optString("request"))){if(selfTestStatus!=null)selfTestStatus.setText("self_test_pass".equals(s)?"آزمون داخلی: رفت‌وبرگشت پل و باتری انجام شد؛ برای رسید به دستیار برگردید.":"آزمون داخلی ناموفق؛ اتصال یا نتیجه باتری تأیید نشد.");selfTestId="";}
+        else if("task_authorization_rejected".equals(s)&&!taskAuthorization.isEmpty()&&taskAuthorization.equals(((JSONObject)msg).optString("request"))){taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);status.setText("اتصال تازه پذیرفته نشد؛ نشست یا درخواست دیگری فعال است.");Toast.makeText(this,"اتصال تازه پذیرفته نشد؛ وضعیت نشست را بررسی کنید.",Toast.LENGTH_LONG).show();}
         else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);offerConversation=false;status.setText("برای فعال‌سازی JARVIS AMIN، اجازه همین گفتگو را تأیید کنید.");setControlsVisible(false);}
         else if("select_chat".equals(s)){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("اتصال گفتگو تأیید نشد؛ یک گفتگوی مشخص را باز کنید.");}
         else if("task_session_bound".equals(s)&&isUnified()&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
           String path=((JSONObject)msg).optString("path");
-          if(path.equals(conversationPath(pageUrl))){sendBroadcast(new Intent("com.amin.jarvis.TASK_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));status.setText("در انتظار آزمون واقعی باتری در همین گفتگو.");}
+          if(path.equals(conversationPath(pageUrl))){taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);sendBroadcast(new Intent("com.amin.jarvis.TASK_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));status.setText("در انتظار آزمون واقعی باتری در همین گفتگو.");}
          }
          else if("connection_probe_pass".equals(s)&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()&&((JSONObject)msg).optString("path").equals(conversationPath(pageUrl))){status.setText("آزمون ارتباط واقعی: پاسخ و رسید باتری ثبت شد.");}
          else if("goal_session_bound".equals(s)&&isUnified()&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
@@ -616,7 +636,7 @@ public final class BrowserActivity extends Activity {
  }
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);acceptInternalPairing(intent);acceptSelfTest(intent);setIntent(intent);}
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
- private void disconnect(){pendingPairAddress=null;localReady=false;offerConversation=false;timer.removeCallbacks(pairRetry);controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
+ private void disconnect(){taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);pendingPairAddress=null;localReady=false;offerConversation=false;timer.removeCallbacks(pairRetry);controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
  @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();tryInternalPairing();if(offerConversation&&localReady&&conversationPath(pageUrl)!=null)requestConversationControls();showUploadConsent();if(!selfTestId.isEmpty())timer.postDelayed(this::runSelfTest,400L);}
  @Override protected void onPause(){active=false;cancelViewImage();if(!uploadPickerOpen)cancelUpload();stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
  @Override protected void onDestroy(){cancelDownload();cancelViewImage();cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}

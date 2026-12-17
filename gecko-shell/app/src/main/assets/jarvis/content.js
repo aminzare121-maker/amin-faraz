@@ -102,18 +102,19 @@
  function auto(){return session&&session.path===path()&&session.until>Date.now()&&session.deadline>performance.now();}
  function latest(){return Array.from(document.querySelectorAll('[data-message-author-role="assistant"]')).at(-1)||null;}
  function generation(){return !!document.querySelector('[data-testid="stop-button"],[data-testid="stop-generating-button"]');}
- function composer(){const b=document.getElementById("prompt-textarea");return b&&b.isContentEditable&&b.getBoundingClientRect().width?b:null;}
+ function composer(){const b=uiComposer();return b&&!b.disabled&&!b.readOnly?b:null;}
+ function draftText(b){return b?(b.tagName==="TEXTAREA"?b.value:b.innerText||"").trim():"";}
  async function put(text,submit){
   if(!visible()||generation())return false;
-  const b=composer(),grant=session,before=path();if(!b||b.innerText.trim())return false;
+  const b=composer(),grant=session,before=path();if(!b||draftText(b))return false;
   b.focus();
   document.execCommand("insertText",false,text);
-  if(b.innerText.trim()!==text.trim())return false;
+  if(draftText(b)!==text.trim())return false;
   if(submit&&auto()){
    // React may update the send control after the input event, not in the
    // same JavaScript turn. Wait for that update, never click a different draft.
    for(let i=0;i<20;i++){
-    if(!visible()||session!==grant||!auto()||path()!==before||composer()!==b||b.innerText.trim()!==text.trim()||generation())return false;
+    if(!visible()||session!==grant||!auto()||path()!==before||composer()!==b||draftText(b)!==text.trim()||generation())return false;
     const buttons=Array.from(document.querySelectorAll('button[data-testid="send-button"],button[data-testid="composer-submit-button"]')).filter(x=>!x.disabled&&x.getAttribute("aria-disabled")!=="true"&&x.getBoundingClientRect().width&&x.getBoundingClientRect().height);
     if(buttons.length===1){
      buttons[0].click();status.textContent="درخواست به رابط ارسال تحویل شد؛ منتظر پاسخ همان گفتگو.";return true;
@@ -138,15 +139,15 @@
   }catch(e){}finally{resuming=false;}
  }
  function stop(navigation=false){const old=session;session=null;current=null;attempted.clear();if(old)browser.runtime.sendMessage({op:navigation&&old.kind==="task"?"release_idle_conversation":"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
- async function startSession(kind){
+ async function startSession(kind,nativeAuthorization){
   if(!visible()){status.textContent="ابتدا گفتگوی مشخص ChatGPT را باز کنید.";return;}
   if(auto()){status.textContent="نشست همین گفتگو از قبل فعال است.";return;}
   const disclosure=kind==="goal_project"?"نشست GOAL پروژه محلی: فقط متن هدف غیرحساس تأییدشده و شناسه و تعداد آزمون‌های ناموفق برای اصلاح آن به همین گفتگو ارسال می‌شوند. پاسخ فقط به‌صورت طرح فایل‌های جدید به گوشی برمی‌گردد؛ هیچ فرمان گوشی، فایل، عکس، فیلم یا داده بانکی ارسال نمی‌شود.":kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"آزمون اولیه خواندن شارژ باتری و بازگشت یک شناسه تصادفی به همین گفتگو انجام شود؟ سپس تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه ابزارهای فقط‌خواندنی و عیب‌یابی چندمرحله‌ای، و باز کردن صفحات رسمی تنظیمات، برنامه یا فروشگاه (فقط با تأیید جداگانه مالک) در همین گفتگو مبادله شوند؟ هیچ تنظیمی خودکار تغییر نمی‌کند.";
-  if(!confirm(disclosure))return;
+  if(nativeAuthorization===undefined&&!confirm(disclosure))return;
   if(busy)return;
   const before=path();busy=true;
   try{
-   const r=await browser.runtime.sendMessage({op:"bind_session",kind});
+   const r=await browser.runtime.sendMessage(nativeAuthorization===undefined?{op:"bind_session",kind}:{op:"bind_session",kind,nativeAuthorization});
    if(!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)){
     if(r?.reason==="local_not_ready"&&path()===before&&visible()){
      status.textContent="در حال باز کردن راه‌انداز اتصال محلی گوشی؛ مجوز مالک لازم است.";
@@ -175,7 +176,7 @@
   }catch(e){status.textContent="اتصال به امکانات گوشی برقرار نیست.";}
  });
  async function transfer(automatic){
-  if(busy||current&&valid(current)||!visible()||generation()||!composer()||composer().innerText.trim()||automatic&&!auto())return;
+  if(busy||current&&valid(current)||!visible()||generation()||!composer()||draftText(composer())||automatic&&!auto())return;
   const before=path(),grant=session;busy=true;
   try{
    const q=await send({op:"read"});
@@ -279,6 +280,12 @@
   if(controlPolling||!visible())return;
   const before=path();controlPolling=true;
   try{
+   if(!session&&!busy){
+    const a=await browser.runtime.sendMessage({op:"poll_native_task"});
+    if(a?.ok&&JarvisProtocol.validId(a.request)&&visible()&&before===path()){
+     await startSession("task",a.request);return;
+    }
+   }
    const p=await browser.runtime.sendMessage({op:"poll_controls"});
    if(p?.ok&&typeof p.request==="string"&&visible()&&before===path()&&showControls())await browser.runtime.sendMessage({op:"controls_opened",request:p.request});
   }catch(e){}finally{controlPolling=false;}
