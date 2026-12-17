@@ -79,6 +79,25 @@ public final class BrowserActivity extends Activity {
  private String downloadPage;
  private boolean downloadPickerOpen;
  private boolean savingDownload;
+ private TextView downloadStatus;
+ private void downloadNote(String text){if(downloadStatus!=null)downloadStatus.setText(text);}
+ public static String downloadPageScope(String url){
+  try{java.net.URI u=new java.net.URI(url);String p=u.getRawPath();
+   if(!"https".equalsIgnoreCase(u.getScheme())||!"chatgpt.com".equalsIgnoreCase(u.getHost())||u.getUserInfo()!=null||(u.getPort()!=-1&&u.getPort()!=443)||p==null)return null;
+   if(p.isEmpty()||"/".equals(p))return "/";
+   return p.matches("/(?:g/[A-Za-z0-9_-]+/)?c/[A-Za-z0-9_-]+/?")?p.replaceFirst("/$",""):null;
+  }catch(Exception e){return null;}
+ }
+ public static boolean downloadResponseAllowed(String uri,int code){
+  try{
+   java.net.URI u=new java.net.URI(uri);
+   if("blob".equalsIgnoreCase(u.getScheme())){
+    java.net.URI inner=new java.net.URI(u.getRawSchemeSpecificPart());
+    return "https".equalsIgnoreCase(inner.getScheme())&&"chatgpt.com".equalsIgnoreCase(inner.getHost())&&inner.getUserInfo()==null&&(inner.getPort()==-1||inner.getPort()==443)&&inner.getRawQuery()==null&&inner.getRawFragment()==null&&inner.getRawPath()!=null&&inner.getRawPath().matches("/[a-fA-F0-9-]{36}")&&(code==0||code==200);
+   }
+   return "https".equalsIgnoreCase(u.getScheme())&&u.getHost()!=null&&u.getUserInfo()==null&&code>=200&&code<300&&code!=204&&code!=205&&code!=206;
+  }catch(Exception e){return false;}
+ }
  private boolean uploadPickerOpen;
  private long uploadGeneration;
  private final Runnable uploadExpiry=this::cancelUpload;
@@ -242,27 +261,33 @@ public final class BrowserActivity extends Activity {
  }
  private void offerDownload(GeckoSession source,WebResponse response){
   if(response==null)return;
-  if(source!=session||!active||!unlocked()||!captureAllowedUrl(pageUrl)||pendingDownload!=null||savingDownload||response.body==null||response.statusCode<200||response.statusCode>=300){
+  if(android.os.Looper.myLooper()!=android.os.Looper.getMainLooper()){runOnUiThread(()->offerDownload(source,response));return;}
+  if(source!=session||!active||!unlocked()||downloadPageScope(pageUrl)==null){closeDownload(response);return;}
+  if(pendingDownload!=null||savingDownload){closeDownload(response);downloadNote("یک دانلود دیگر در حال انجام است.");return;}
+  if(response.body==null||!downloadResponseAllowed(response.uri,response.statusCode)){
+   downloadNote("مرورگر پاسخ داد، اما جریان فایل معتبر نیست (کد "+response.statusCode+").");
    closeDownload(response);
    if(active&&source==session)Toast.makeText(this,"دریافت فایل از مرورگر کامل نشد.",Toast.LENGTH_LONG).show();
    return;
   }
+  response.setReadTimeoutMillis(120000L);
+  downloadNote("جریان فایل دریافت شد؛ انتخاب محل ذخیره لازم است.");
   String type=response.headers.get("content-type");
   if(type==null)type="application/octet-stream";
   type=type.split(";",2)[0].trim();
   if(!type.matches("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+"))type="application/octet-stream";
   String name=safeDownloadName(android.webkit.URLUtil.guessFileName(response.uri,response.headers.get("content-disposition"),type));
-  pendingDownload=response;downloadPage=pageUrl;downloadPickerOpen=true;
+  pendingDownload=response;downloadPage=downloadPageScope(pageUrl);downloadPickerOpen=true;
   // ACTION_CREATE_DOCUMENT is the user's explicit save confirmation; no storage permission or auto-install.
   Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE,name);
   try{startActivityForResult(save,SAVE_DOWNLOAD);}catch(RuntimeException e){cancelDownload();Toast.makeText(this,"انتخاب محل ذخیره در دسترس نیست.",Toast.LENGTH_LONG).show();}
  }
  private void finishDownload(int resultCode,Intent data){
   WebResponse response=pendingDownload;String page=downloadPage;
-  boolean authorized=downloadPickerOpen&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme())&&unlocked()&&page!=null&&page.equals(pageUrl)&&captureAllowedUrl(pageUrl);
+  boolean authorized=downloadPickerOpen&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme())&&unlocked()&&page!=null&&page.equals(downloadPageScope(pageUrl));
   pendingDownload=null;downloadPage=null;downloadPickerOpen=false;
-  if(!authorized||response==null){closeDownload(response);return;}
-  android.net.Uri target=data.getData();savingDownload=true;
+  if(!authorized||response==null){closeDownload(response);downloadNote("ذخیره لغو شد یا مجوز قبلی معتبر نیست.");return;}
+  android.net.Uri target=data.getData();savingDownload=true;downloadNote("در حال ذخیره؛ کامل بودن هنوز تأیید نشده است.");
   Toast.makeText(this,"در حال ذخیره فایل…",Toast.LENGTH_SHORT).show();
   new Thread(()->{
    boolean complete=false;
@@ -274,7 +299,7 @@ public final class BrowserActivity extends Activity {
     complete=true;
    }catch(Exception ignored){try{android.provider.DocumentsContract.deleteDocument(getContentResolver(),target);}catch(Exception ignoredAgain){}}
    final boolean ok=complete;
-   runOnUiThread(()->{savingDownload=false;if(!isDestroyed())Toast.makeText(this,ok?"فایل ذخیره شد؛ نصب خودکار انجام نمی‌شود.":"ذخیره فایل ناموفق بود؛ فایل کامل تأیید نشد.",Toast.LENGTH_LONG).show();});
+   runOnUiThread(()->{savingDownload=false;if(!isDestroyed()){downloadNote(ok?"ذخیره فایل کامل شد.":"ذخیره جریان فایل ناموفق بود؛ حذف خروجی ناقص درخواست شد.");Toast.makeText(this,ok?"فایل ذخیره شد؛ نصب خودکار انجام نمی‌شود.":"ذخیره فایل ناموفق بود؛ فایل کامل تأیید نشد.",Toast.LENGTH_LONG).show();}});
   },"jarvis-owner-download").start();
  }
  static boolean captureAllowedUrl(String url){
@@ -338,7 +363,7 @@ public final class BrowserActivity extends Activity {
  private final Handler timer=new Handler(Looper.getMainLooper());
  private final Runnable expirePair=this::disconnect;
  private boolean lockRegistered;
- private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancelViewImage();BrowserImageProvider.revoke();cancelUpload();stopWebMicrophone();disconnect();}}};
+ private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){cancelDownload();cancelViewImage();BrowserImageProvider.revoke();cancelUpload();stopWebMicrophone();disconnect();}}};
  private boolean unlocked(){KeyguardManager k=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);return k!=null&&p!=null&&p.isInteractive()&&!k.isDeviceLocked()&&!k.isKeyguardLocked();}
  private static final String EXT_ID="jarvis-builtin-review@amin.local";
  @Override public void onCreate(Bundle b){
@@ -362,6 +387,7 @@ public final class BrowserActivity extends Activity {
   }
   controls=new LinearLayout(this);controls.setOrientation(1);controls.setFocusableInTouchMode(true);root.addView(controls);
   extensionReceipt=new TextView(this);extensionReceipt.setTag("jarvis-extension-version");extensionReceipt.setText("در انتظار بررسی نسخه افزونه");controls.addView(extensionReceipt);
+  downloadStatus=new TextView(this);downloadStatus.setTag("jarvis-download-status");downloadStatus.setText("دانلود: هنوز جریان فایل از مرورگر دریافت نشده است.");controls.addView(downloadStatus);
   if(isUnified()){
    Button assistant=new Button(this);assistant.setText("دستیار و پروژه‌ها");assistant.setTag("jarvis-return-assistant");controls.addView(assistant);
    assistant.setOnClickListener(v->{if(active&&unlocked())startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));});

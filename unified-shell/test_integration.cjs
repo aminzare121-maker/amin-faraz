@@ -172,3 +172,8 @@ assert.ok(brandedContent.includes('op:"open_native_connection"'));
 assert.ok(browser.includes('"com.amin.jarvis.TASK_SESSION_BOUND"'));
 assert.ok(pluginBackground.includes('current.kind==="connection_probe"'));
 console.log("JARVIS_CHAT_BOUND_CONNECTION_PROBE_SOURCE=PASS (live phone pending)");
+
+assert.ok(browser.includes("downloadPageScope(pageUrl)"));
+assert.ok(browser.includes("downloadResponseAllowed(response.uri,response.statusCode)"));
+assert.ok(browser.includes("jarvis-download-status"));
+console.log("JARVIS_DOWNLOAD_POLICY_AND_STAGE_REPORT=PASS (not a live ChatGPT file download)");
