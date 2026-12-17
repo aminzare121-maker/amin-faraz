@@ -301,5 +301,19 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.equal(ack,2);assert.equal(binds,0,"showing controls must never grant permission");
  loc.pathname="/account";intervals.find(x=>x.ms===800).fn();assert.equal(host.style.display,"none");
  console.log("GECKO_CONTENT_PANEL_WITHOUT_COMPOSER_ANCHOR=PASS (isolated DOM fixture)");
+ // Actual rendered response shape: ChatGPT may expose code-toolbar text
+ // alongside the JSON. Do not treat arbitrary prose or multiple blocks as commands.
+ const frameId="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
+ const batteryFrame=JSON.stringify({jarvis_action:{id:frameId,action:"battery"}});
+ const rendered=(text,codes)=>({innerText:text,querySelectorAll:s=>s==="pre code"?codes.map(innerText=>({innerText})):[]});
+ assert.equal(protocol.parse("json\nCopy code\n"+batteryFrame,frameId),null);
+ assert.equal(protocol.renderedFrameText(rendered("json\nCopy code\n"+batteryFrame,[batteryFrame]),frameId),batteryFrame);
+ assert.equal(protocol.renderedFrameText(rendered("json\nکپی کد\n"+batteryFrame,[batteryFrame]),frameId),batteryFrame);
+ assert.equal(protocol.renderedFrameText(rendered("Example only:\n"+batteryFrame,[batteryFrame]),frameId),null);
+ assert.equal(protocol.renderedFrameText(rendered("json\nCopy code\n"+batteryFrame,[]),frameId),null);
+ assert.equal(protocol.renderedFrameText(rendered("json\n"+batteryFrame+"\n"+batteryFrame,[batteryFrame,batteryFrame]),frameId),null);
+ assert.equal(protocol.renderedFrameText(rendered("json\n"+batteryFrame,[batteryFrame]),"bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb"),null);
+ assert.equal(protocol.renderedFrameText(rendered(batteryFrame,[]),frameId),batteryFrame);
+ console.log("V30_RENDERED_JSON_TOOLBAR_FRAME=PASS (isolated response fixture)");
  console.log("GECKO_BRIDGE_FIXTURE=PASS; scoped session, foreground, allowed actions, exact reply; mock native port and WebSocket, no live account");
 })().catch(e=>{console.error(e);process.exitCode=1;});

@@ -252,9 +252,9 @@
    return;
   }
   if(generation())return;
-  const old=current,node=["goal_project","goal_repair"].includes(old.kind)&&old.baseline===null?Array.from(document.querySelectorAll('[data-message-author-role="assistant"]')).reverse().find(n=>JarvisProtocol.parse(n.innerText||"",old.id)?.op==="reply")||latest():latest();
+  const old=current,node=["goal_project","goal_repair"].includes(old.kind)&&old.baseline===null?Array.from(document.querySelectorAll('[data-message-author-role="assistant"]')).reverse().find(n=>JarvisProtocol.parse(JarvisProtocol.renderedFrameText(n,old.id),old.id)?.op==="reply")||latest():latest();
   if(!node||node===old.baseline)return;
-  const raw=node.innerText||"",frame=JarvisProtocol.parse(raw,old.id);
+  const raw=JarvisProtocol.renderedFrameText(node,old.id),frame=JarvisProtocol.parse(raw,old.id);
   if(!frame||["secretary_review","goal_project","goal_repair"].includes(old.kind)&&frame.op!=="reply")return;
   if(old.marker!==raw){old.marker=raw;old.seenAt=Date.now();return;}
   if(Date.now()-old.seenAt<750)return;

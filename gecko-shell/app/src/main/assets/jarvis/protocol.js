@@ -18,6 +18,24 @@ const JarvisProtocol=(()=>{
    return {op:"reply",id,text:o.jarvis_reply.text};
   return null;
  }
+ // Rendered ChatGPT code blocks can include language and copy-button labels in
+ // the outer message text. Accept only one exact code block, with known UI
+ // labels outside it; never extract a command from explanatory prose.
+ function renderedFrameText(node,id){
+  const raw=node?.innerText;
+  if(typeof raw!=="string"||length(raw)>16384)return null;
+  if(parse(raw,id))return raw;
+  const blocks=node.querySelectorAll?.("pre code");
+  if(!blocks||blocks.length!==1)return null;
+  const code=(blocks[0].innerText||blocks[0].textContent||"").trim();
+  if(!parse(code,id))return null;
+  const offset=raw.indexOf(code);
+  if(offset<0||raw.indexOf(code,offset+code.length)!==-1)return null;
+  const labels=new Set(["json","copy","copy code","کپی","کپی کد"]);
+  const outside=(raw.slice(0,offset)+"\n"+raw.slice(offset+code.length)).split(/\r?\n/).map(x=>x.trim().toLowerCase()).filter(Boolean);
+  if(outside.some(x=>!labels.has(x)))return null;
+  return code;
+ }
  function prompt(q){
   if(!validId(q.id)||typeof q.text!=="string"||!q.text.trim()||length(q.text)>2048)throw Error("invalid task");
   if(q.kind==="connection_probe"){
@@ -38,6 +56,6 @@ const JarvisProtocol=(()=>{
     +"\nپس از دریافت jarvis_result، یا اگر نیازی به ابزار نیست، پاسخ نهایی را فقط در قالب زیر بنویس؛ متن نمونه را با پاسخ واقعی جایگزین کن:\n"
     +JSON.stringify({jarvis_reply:{id:q.id,text:"پاسخ نهایی"}});
  }
- return Object.freeze({parse,prompt,validId,actions});
+ return Object.freeze({parse,renderedFrameText,prompt,validId,actions});
 })();
 if(typeof module!=="undefined"&&module.exports)module.exports=JarvisProtocol;
