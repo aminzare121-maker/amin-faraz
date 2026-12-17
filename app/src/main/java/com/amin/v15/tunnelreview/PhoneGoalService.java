@@ -18,8 +18,8 @@ public final class PhoneGoalService extends Service {
   try{return GoalRecovery.Objective.decode(store(c).getString(OBJECTIVE,null));}catch(RuntimeException e){return null;}
  }
  static boolean recoverable(Context c){return GoalRecovery.matches(pendingProject(c),store(c).getString(RECOVERY,null));}
- static void recoverLocal(Context c){
-  if(active||!recoverable(c)||!notificationsAllowed(c))return;
+ static synchronized void recoverLocal(Context c){
+  if(active||pending!=null||!recoverable(c)||!notificationsAllowed(c))return;
   try{c.startForegroundService(new Intent(c,PhoneGoalService.class).setAction(RECOVER));}
   catch(RuntimeException e){status="پروژه محفوظ است؛ سیستم شروع خودکار را فعلاً مجاز ندانست.";}
  }
@@ -107,9 +107,9 @@ public final class PhoneGoalService extends Service {
  }
  static void cancel(Context c){
   synchronized(PhoneGoalService.class){if(pending!=null&&pending.request()!=null)JarvisQueue.clearGoalProject(c.getFilesDir(),pending.request());pending=null;}
-  disarm(c);
   PhoneGoalService service=instance;
   if(service!=null)service.pause("توقف توسط مالک؛ رسید مراحل محفوظ است.");
+  disarm(c);
   c.stopService(new Intent(c,PhoneGoalService.class));
  }
  private boolean unlocked(){
@@ -153,7 +153,7 @@ public final class PhoneGoalService extends Service {
   return new Notification.Builder(this,"jarvis_goal").setSmallIcon(android.R.drawable.stat_notify_sync).setContentTitle("GOAL V15 در حال اجرا").setContentText("فقط هدف محلی مجاز؛ توقف فوری از همین اعلان").setOngoing(true).setContentIntent(open).addAction(new Notification.Action.Builder(null,"توقف GOAL",stop).build()).build();
  }
  @Override public int onStartCommand(Intent i,int flags,int startId){
-  if(i!=null&&STOP.equals(i.getAction())){disarm(this);pause("هدف به درخواست مالک متوقف شد.");stopSelf();return START_NOT_STICKY;}
+  if(i!=null&&STOP.equals(i.getAction())){pause("هدف به درخواست مالک متوقف شد.");disarm(this);stopSelf();return START_NOT_STICKY;}
   if(running)return localOnly?START_STICKY:START_NOT_STICKY;
   if(i==null||RECOVER.equals(i.getAction())){
    var project=pendingProject(this);

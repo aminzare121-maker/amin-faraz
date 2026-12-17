@@ -103,6 +103,27 @@ public final class UnifiedInstrumentation extends Instrumentation {
   if(!new String(java.nio.file.Files.readAllBytes(base.resolve(selected).resolve("goal-tests.json")),java.nio.charset.StandardCharsets.UTF_8).equals(cases))throw new AssertionError("acceptance cases changed");
   if(!new String(java.nio.file.Files.readAllBytes(base.resolve(originalId).resolve("main.js")),java.nio.charset.StandardCharsets.UTF_8).contains("return 0"))throw new AssertionError("original overwritten");
  }
+ private void testLocalRecovery(Context c)throws Exception{
+  // Exercise the real service recovery entry with a disposable private fixture.
+  // This is not a physical reboot, force-stop bypass, or remote session recovery.
+  String id=java.util.UUID.randomUUID().toString();
+  var spec=GoalProject.parse(id,"=== README.md ===\nrecovered private project");
+  var prefs=c.getSharedPreferences("jarvis_phone_goal",Context.MODE_PRIVATE);
+  if(!prefs.edit().putString("pending_local_project",GoalProject.encode(spec)).putString("local_recovery_pin",GoalRecovery.pin(spec)).commit())throw new AssertionError("fixture checkpoint");
+  if(!PhoneGoalService.recoverable(c))throw new AssertionError("valid recovery scope not recognized");
+  var notification=getUiAutomation();
+  notification.grantRuntimePermission(c.getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);
+  runOnMainSync(()->PhoneGoalService.recoverLocal(c));
+  await("local service recovery did not finish",25000,()->id.equals(PhoneGoalService.lastProject(c))&&PhoneGoalService.pendingProject(c)==null&&!PhoneGoalService.active());
+  if(PhoneGoalService.recoverable(c))throw new AssertionError("completed goal restart still armed");
+  var pending=GoalProject.parse(java.util.UUID.randomUUID().toString(),"=== README.md ===\nstopped");
+  if(!prefs.edit().putString("pending_local_project",GoalProject.encode(pending)).putString("local_recovery_pin",GoalRecovery.pin(pending)).commit())throw new AssertionError("fixture checkpoint");
+  runOnMainSync(()->PhoneGoalService.cancel(c));
+  if(PhoneGoalService.recoverable(c)||!pending.equals(PhoneGoalService.pendingProject(c)))throw new AssertionError("stop must disarm while preserving pending spec");
+  runOnMainSync(()->PhoneGoalService.recoverLocal(c));Thread.sleep(750);
+  if(PhoneGoalService.active()||!pending.equals(PhoneGoalService.pendingProject(c)))throw new AssertionError("stopped goal restarted");
+  prefs.edit().remove("pending_local_project").commit();
+ }
  @Override public void onStart(){
   Bundle out=new Bundle();Activity main=null,web=null;
   try{
@@ -171,7 +192,8 @@ public final class UnifiedInstrumentation extends Instrumentation {
    testMonthlyMerchant(c);
    testProjectRevision(c);
    testAutomaticAlternative(c);
-   out.putString("stream","\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   testLocalRecovery(c);
+   out.putString("stream","\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}
