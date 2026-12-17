@@ -26,9 +26,11 @@ dst.write_text(new)
 print(''.join(difflib.unified_diff(old.splitlines(True),new.splitlines(True),fromfile='original',tofile='candidate')))
 PY
 NDK="$(find "$ANDROID_HOME/ndk" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)"
-export CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
-test -x "$CC"
-(cd "$WORK/source/native"; go mod verify; go test ./...; CGO_ENABLED=1 GOOS=android GOARCH=arm64 go build -overlay="$WORK/overlay.json" -buildmode=pie -trimpath -o "$LAB_CANDIDATE_NATIVE" .) 2>&1 | tee lab-evidence/native-build.txt
+ARM_CC="$NDK/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+test -x "$ARM_CC"
+# Match the original release workflow: resolve dependencies, test on the host,
+# then select the NDK ARM compiler only for the Android ARM64 build.
+(cd "$WORK/source/native"; go mod tidy; go mod verify; env -u CC -u GOOS -u GOARCH go test ./...; CC="$ARM_CC" CGO_ENABLED=1 GOOS=android GOARCH=arm64 go build -overlay="$WORK/overlay.json" -buildmode=pie -trimpath -o "$LAB_CANDIDATE_NATIVE" .) 2>&1 | tee lab-evidence/native-build.txt
 go version -m "$LAB_CANDIDATE_NATIVE" > lab-evidence/candidate-go-build.txt
 sha256sum "$LAB_CANDIDATE_NATIVE" > lab-evidence/candidate-native-sha256.txt
 test -s "$LAB_CANDIDATE_NATIVE"
