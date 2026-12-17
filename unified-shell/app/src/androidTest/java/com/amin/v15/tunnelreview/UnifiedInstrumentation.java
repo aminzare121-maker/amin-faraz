@@ -59,6 +59,35 @@ public final class UnifiedInstrumentation extends Instrumentation {
    }
   }finally{c.deleteDatabase(filename);}
  }
+ private void testProjectRevision(Context c)throws Exception{
+  String cases="{\"cases\":[{\"args\":[2,3],\"expected\":5},{\"args\":[0,1],\"expected\":1}]}";
+  String originalId=java.util.UUID.randomUUID().toString();
+  var original=GoalProject.parse(originalId,"=== main.js ===\nfunction solve(a,b){return 0;}\n=== goal-tests.json ===\n"+cases,true);
+  Activity first=startActivitySync(ProtectedReviewActivity.permittedIntent(c,PhoneGoalActivity.class,120000L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  runOnMainSync(()->{PhoneGoalService.launchProject((PhoneGoalActivity)first,original);first.finish();});
+  await("failed test project did not retain pending state",25000,()->{
+   var pending=PhoneGoalService.pendingProject(c);
+   return pending!=null&&pending.equals(original)&&!PhoneGoalService.active()&&PhoneGoalService.status().contains("failed");
+  });
+  if(originalId.equals(PhoneGoalService.lastProject(c)))throw new AssertionError("failed project marked complete");
+  Activity edit=startActivitySync(ProtectedReviewActivity.permittedIntent(c,PhoneGoalActivity.class,120000L).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+  AtomicReference<GoalProject.Spec> revision=new AtomicReference<>();
+  AtomicReference<Exception> error=new AtomicReference<>();
+  runOnMainSync(()->{
+   try{
+    var next=PhoneGoalService.revisePending((PhoneGoalActivity)edit,originalId,"function solve(a,b){return a+b;}");
+    revision.set(next);PhoneGoalService.launchProject((PhoneGoalActivity)edit,next);
+   }catch(Exception e){error.set(e);}finally{edit.finish();}
+  });
+  if(error.get()!=null)throw error.get();
+  var next=revision.get();if(next==null||next.id().equals(originalId)||!GoalProject.fileText(next,"goal-tests.json").equals(cases))throw new AssertionError("revision changed acceptance cases");
+  await("revised project not completed",25000,()->!PhoneGoalService.active()&&next.id().equals(PhoneGoalService.lastProject(c))&&PhoneGoalService.pendingProject(c)==null);
+  if(!"passed 2/2".equals(PhoneGoalService.lastTestReceipt(c,next.id())))throw new AssertionError("missing test receipt");
+  java.nio.file.Path base=new java.io.File(c.getFilesDir(),"goal-projects").toPath();
+  String pin=PhoneGoalService.lastManifest(c,next.id());
+  if(!pin.matches("[0-9a-f]{64}")||!GoalProject.review(base,next.id(),pin).contains("return a+b"))throw new AssertionError("missing completion pin");
+  if(!new String(java.nio.file.Files.readAllBytes(base.resolve(originalId).resolve("main.js")),java.nio.charset.StandardCharsets.UTF_8).contains("return 0"))throw new AssertionError("prior source overwritten");
+ }
  @Override public void onStart(){
   Bundle out=new Bundle();Activity main=null,web=null;
   try{
@@ -125,7 +154,8 @@ public final class UnifiedInstrumentation extends Instrumentation {
    var denied=GoalJsTestClient.run(c,"function solve(a,b){return java.lang.System.getProperty('user.home');}",cases,()->true);
    if(denied.verified())throw new AssertionError("host Java access accepted");
    testMonthlyMerchant(c);
-   out.putString("stream","\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   testProjectRevision(c);
+   out.putString("stream","\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}

@@ -144,6 +144,7 @@ jobs:
           grep -F UNIFIED_ANDROID_GOAL_PROJECT=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_JS_TEST=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_GOAL_REVISION=PASS unified-runtime.txt
           grep -F 'INSTRUMENTATION_CODE: -1' unified-runtime.txt
           ! grep -F UNIFIED_ANDROID_FAILED unified-runtime.txt
       - uses: actions/upload-artifact@v4
