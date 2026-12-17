@@ -119,7 +119,7 @@ assert.ok(brandedContent.includes('entry.id="jarvis-amin-plugin-entry"'));
 assert.ok(brandedContent.includes('entry.textContent="افزونه جارویس"'));
 assert.ok(brandedContent.includes('anchor.insertAdjacentElement("afterend",entry)'));
 assert.ok(brandedContent.includes('if(!e.isTrusted||!ordinaryPage())return;'));
-assert.ok(brandedContent.includes('entry?.remove();entry=null;hideControls();return;'));
+assert.ok(brandedContent.includes('entry?.remove();entry=null;if(!visible())hideControls();return;'));
 const pluginBackground=read("gecko-shell/app/src/main/assets/jarvis/background.js");
 assert.ok(pluginBackground.includes('if(sender.frameId!==0||!nativeVisible||!native)return {ok:false};'));
 assert.ok(browser.includes('if("open_native_tools".equals(s))'));
@@ -127,7 +127,7 @@ console.log("JARVIS_SINGLE_PLUGIN_ENTRY_AND_LOCAL_MENU_SCOPE=PASS (source assert
 
 const currentExtension=JSON.parse(read("gecko-shell/app/src/main/assets/jarvis/manifest.json"));
 const previousExtension=JSON.parse(read("unified-shell/fixtures/previous-extension/jarvis-old/manifest.json"));
-assert.equal(currentExtension.version,"0.1.6");assert.equal(previousExtension.version,"0.1.2");
+assert.equal(currentExtension.version,"0.1.7");assert.equal(previousExtension.version,"0.1.2");
 assert.equal(currentExtension.browser_specific_settings.gecko.id,previousExtension.browser_specific_settings.gecko.id);
 assert.ok(browser.includes('!EXT_VERSION.equals(ext.metaData.version)'));
 assert.ok(browser.includes('boolean fallback=false;'));
@@ -163,7 +163,7 @@ assert.ok(pluginBackground.includes("nativeRetry===null&&nativeAttempts<12"));
 assert.ok(pluginBackground.includes("nativeRetry=setTimeout(connectNative,1500)"));
 assert.ok(browser.indexOf("p.setDelegate(new WebExtension.PortDelegate()")<browser.indexOf("publishVisibility();\n      tryInternalPairing();"));
 assert.ok(brandedContent.includes("window.addEventListener(\"pageshow\",startTimers)"));
-assert.ok(brandedContent.includes("uiTimer=setInterval(refreshUi,800)"));
+assert.ok(brandedContent.includes("uiTimer=setInterval(()=>{refreshUi();void pollNativeControls();},800)"));
 assert.ok(pluginBackground.includes("nativeAttempts=0;nativeVisible"));
 assert.ok(browser.includes("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+"));
 console.log("JARVIS_BOOT_ORDER_NO_STRIP_UI_RECOVERY_SOURCE=PASS (owner phone proof pending)");
@@ -177,3 +177,19 @@ assert.ok(browser.includes("downloadPageScope(pageUrl)"));
 assert.ok(browser.includes("downloadResponseAllowed(response.uri,response.statusCode)"));
 assert.ok(browser.includes("jarvis-download-status"));
 console.log("JARVIS_DOWNLOAD_POLICY_AND_STAGE_REPORT=PASS (not a live ChatGPT file download)");
+
+// Regression: execute the actual UI refresh function against a missing-anchor fixture.
+{
+ const vm=require("node:vm");
+ const sync=brandedContent.slice(brandedContent.indexOf(" function syncPluginEntry(){"),brandedContent.indexOf(" function valid(q)"));
+ assert.ok(sync.length>0);
+ const fixture={controlsPath:"/c/a",entry:null,currentPath:"/c/a",isVisible:true,ordinary:true,hidden:0};
+ fixture.path=()=>fixture.currentPath;fixture.visible=()=>fixture.isVisible;fixture.ordinaryPage=()=>fixture.ordinary;fixture.findPluginAnchor=()=>null;fixture.hideControls=()=>{fixture.hidden++;fixture.controlsPath=null;};
+ vm.runInNewContext(sync+"\n syncPluginEntry();",fixture);
+ assert.equal(fixture.hidden,0,"missing web anchor must not close native-opened panel");
+ fixture.ordinary=false;vm.runInNewContext("syncPluginEntry();",fixture);assert.equal(fixture.hidden,0,"temporary missing composer must not close panel");
+ fixture.currentPath="/c/b";vm.runInNewContext("syncPluginEntry();",fixture);assert.equal(fixture.hidden,1,"navigation must close prior panel");
+ fixture.controlsPath="/c/b";fixture.isVisible=false;vm.runInNewContext("syncPluginEntry();",fixture);assert.ok(fixture.hidden>=2,"hidden page must close panel");
+ assert.ok(brandedContent.includes("async function pollNativeControls()"));
+ console.log("NATIVE_PANEL_SURVIVES_MISSING_ANCHOR=PASS (mock DOM; physical phone pending)");
+}
