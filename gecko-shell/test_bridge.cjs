@@ -27,6 +27,11 @@ const context=vm.createContext({browser,WebSocket:Socket,URL,TextEncoder,perform
 vm.runInContext(fs.readFileSync(path.join(__dirname,"app/src/main/assets/jarvis/background.js"),"utf8"),context);
 const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
 (async()=>{
+ // The production extension deliberately delays its first native connection.
+ // Wait for the real listener registration in this fixture, not a mock success.
+ const startupDeadline=Date.now()+5000;
+ while(typeof onNative!=="function"&&Date.now()<startupDeadline)await new Promise(resolve=>setTimeout(resolve,25));
+ assert.equal(typeof onNative,"function","delayed native listener registration failed");
  onNative({op:"visibility",visible:true});
  onNative({op:"pair",address:"ws://example.com:18765/?token="+"a".repeat(64)});
  assert.equal(ws,undefined);
