@@ -1,0 +1,43 @@
+name: Jarvis exact staged v28 ARM64 acceptance
+on:
+  push:
+    branches: [jarvis-public-build-20261216]
+    paths: ['.github/workflows/jarvis-v28-exact.yml', 'qa/v28_exact_lab.sh']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      LAB_API: 35
+      LAB_TARGET: google_apis
+      EXPECTED_SOURCE: 215002db8e5be60e3e627d80d2bc027298aa85e7
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+      - uses: actions/download-artifact@v4
+        with:
+          name: jarvis-staged-owner-signing-input
+          path: lab-input
+          run-id: '50076423645'
+          github-token: ${{ github.token }}
+      - name: Install exact staged version 28 and run bounded acceptance
+        run: bash qa/v28_exact_lab.sh lab-input lab-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: jarvis-v28-exact-evidence-only
+          path: lab-evidence/
+          retention-days: 7
