@@ -10,7 +10,7 @@ import java.io.File;
  * external app inspection, capture, or file egress. A checkpoint never grants permission. */
 public final class PhoneGoalService extends Service {
  private static final String STOP="com.amin.jarvis.GOAL_STOP";
- private static final String STORE="jarvis_phone_goal",KEY="checkpoint",PROJECT="pending_local_project",LAST_PROJECT="last_verified_project",LAST_TEST="last_project_test_receipt";
+ private static final String STORE="jarvis_phone_goal",KEY="checkpoint",PROJECT="pending_local_project",LAST_PROJECT="last_verified_project",LAST_TEST="last_project_test_receipt",LAST_MANIFEST="last_project_manifest_receipt";
  private static final int NOTICE=248;
  private record Entry(String token,String plan,boolean resume,long deadline,GoalProject.Spec project,String request,boolean testJs){}
  private static Entry pending;
@@ -21,7 +21,8 @@ public final class PhoneGoalService extends Service {
  static String detail(String id,OwnerRecipe.Step step){if(!id.equals(reportId))return "";PhoneGoal.Receipt r=report.get(step);return r==null?"":r.state()+" | تلاش: "+r.attempts()+"\n"+r.value();}
  private static volatile PhoneGoalService instance;
  private final Object lock=new Object();
- private volatile boolean running;
+ private volatile boolean running,localOnly;
+ private PowerManager.WakeLock localWake;
  private Thread worker;
  private volatile String planningRequest;
  private GoalCheckpoint.Saved saved;
@@ -36,6 +37,19 @@ public final class PhoneGoalService extends Service {
  static String lastTestReceipt(Context c,String id){
   String value=c.getSharedPreferences(STORE,MODE_PRIVATE).getString(LAST_TEST,"");
   return value.startsWith(id+"|")?value.substring(id.length()+1):"";
+ }
+ static String lastManifest(Context c,String id){
+  String value=c.getSharedPreferences(STORE,MODE_PRIVATE).getString(LAST_MANIFEST,"");
+  return value.startsWith(id+"|")?value.substring(id.length()+1):"";
+ }
+ static synchronized GoalProject.Spec revisePending(PhoneGoalActivity owner,String oldId,String source)throws Exception{
+  if(!owner.permitValid()||owner.isFinishing()||active||pending!=null)throw new IllegalStateException("revision not authorized");
+  GoalProject.Spec prior=pendingProject(owner);
+  if(prior==null||!prior.id().equals(oldId))throw new IllegalStateException("project changed");
+  GoalProject.Spec next=GoalProject.revisedJs(prior,UUID.randomUUID().toString(),source);
+  var prefs=owner.getSharedPreferences(STORE,MODE_PRIVATE);
+  if(!prefs.edit().putString("revision_"+prior.id(),GoalProject.encode(prior)).putString(PROJECT,GoalProject.encode(next)).commit())throw new IllegalStateException("revision checkpoint");
+  return next;
  }
  static GoalProject.Spec pendingProject(Context c){
   try{return GoalProject.decode(c.getSharedPreferences(STORE,MODE_PRIVATE).getString(PROJECT,null));}catch(RuntimeException e){return null;}
@@ -80,12 +94,28 @@ public final class PhoneGoalService extends Service {
   KeyguardManager km=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);
   return km!=null&&p!=null&&p.isInteractive()&&!km.isDeviceLocked()&&!km.isKeyguardLocked();
  }
- private boolean permitted(){return running&&unlocked()&&!Thread.currentThread().isInterrupted();}
+ private boolean permitted(){return running&&(localOnly||unlocked())&&!Thread.currentThread().isInterrupted();}
  private boolean persist(GoalCheckpoint.Saved next){
   if(!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(KEY,next.encoded()).commit())return false;
   saved=next;return true;
  }
- private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){pause("صفحه خاموش شد؛ برای ادامه از همان نقطه یک مجوز تازه لازم است.");stopSelf();}};
+ private final BroadcastReceiver locked=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){
+  if(!localOnly){pause("صفحه خاموش شد؛ ارتباط بیرونی و بررسی گوشی متوقف شد.");stopSelf();}
+ }};
+ private void enterLocalOnly(){
+  // Only previously approved app-private file work and isolated JS tests.
+  PowerManager power=getSystemService(PowerManager.class);
+  if(power!=null&&localWake==null){
+   localWake=power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"jarvis:local-project");
+   localWake.setReferenceCounted(false);
+   localWake.acquire(120000L);
+  }
+  localOnly=true;
+ }
+ private void releaseLocalOnly(){
+  localOnly=false;
+  if(localWake!=null){if(localWake.isHeld())localWake.release();localWake=null;}
+ }
  @Override public IBinder onBind(Intent intent){return null;}
  @Override public void onCreate(){
   super.onCreate();instance=this;
@@ -120,7 +150,7 @@ public final class PhoneGoalService extends Service {
      var previous=pendingProject(this);
      if(previous!=null&&!previous.equals(e.project()))throw new IllegalStateException("unfinished project");
      if(!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(PROJECT,GoalProject.encode(e.project())).commit())throw new IllegalStateException("project checkpoint write failed");
-     running=true;active=true;status="پروژه محلی "+e.project().id()+" در حال اجرا؛ فقط فایل‌های جدید فضای خصوصی";
+     enterLocalOnly();running=true;active=true;status="پروژه محلی "+e.project().id()+" در حال اجرا؛ فقط فایل‌های جدید فضای خصوصی";
     }
     worker=new Thread(()->executeProject(e.project()),"jarvis-project-goal");worker.start();return START_NOT_STICKY;
    }
@@ -164,7 +194,7 @@ public final class PhoneGoalService extends Service {
      synchronized(lock){
       if(!permitted()||!id.equals(planningRequest)||pendingProject(this)!=null)break;
       if(!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(PROJECT,GoalProject.encode(spec)).commit())throw new IllegalStateException("project checkpoint");
-      JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;
+      JarvisQueue.clearGoalProject(getFilesDir(),id);planningRequest=null;enterLocalOnly();
      }
      executeProject(spec);return;
     }
@@ -184,9 +214,10 @@ public final class PhoneGoalService extends Service {
     status="در حال اجرای آزمون واقعی منطق جاوااسکریپت در فرایند جداگانه";
     tests=GoalJsTestClient.run(this,GoalProject.fileText(spec,"main.js"),GoalProject.fileText(spec,"goal-tests.json"),this::permitted);
    }
+   String manifestHash=materialized?GoalProject.manifestDigest(new File(getFilesDir(),"goal-projects").toPath(),spec):"";
    synchronized(lock){if(running){
-    boolean complete=materialized&&(!spec.testJs()||tests!=null&&tests.verified());
-    if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(LAST_PROJECT,spec.id()).putString(LAST_TEST,spec.id()+"|"+(spec.testJs()?tests.summary():"not_requested")).remove(PROJECT).commit())complete=false;
+    boolean complete=permitted()&&materialized&&(!spec.testJs()||tests!=null&&tests.verified());
+    if(complete&&!getSharedPreferences(STORE,MODE_PRIVATE).edit().putString(LAST_PROJECT,spec.id()).putString(LAST_MANIFEST,spec.id()+"|"+manifestHash).putString(LAST_TEST,spec.id()+"|"+(spec.testJs()?tests.summary():"not_requested")).remove(PROJECT).commit())complete=false;
     status=complete?"پروژه محلی "+spec.id()+"؛ فایل‌ها و هش‌ها تأیید شدند."+(spec.testJs()?" آزمون منطق JS: "+tests.summary()+"؛ نه ساخت یا نصب APK.":" اجرای کد درخواست نشده."):"پروژه "+spec.id()+" ناتمام؛ خروجی محلی حفظ شده."+(spec.testJs()?" آزمون JS: "+(tests==null?"انجام نشده":tests.summary()):"");
     running=false;
    }}
@@ -220,7 +251,7 @@ public final class PhoneGoalService extends Service {
  }
  private void pause(String why){
   synchronized(lock){
-   boolean wasRunning=running;running=false;
+   boolean wasRunning=running;running=false;releaseLocalOnly();
    String request=planningRequest;planningRequest=null;if(request!=null)JarvisQueue.clearGoalProject(getFilesDir(),request);
    if(wasRunning&&saved!=null&&saved.phase()!=GoalCheckpoint.Phase.COMPLETE&&!persist(saved.phase(GoalCheckpoint.Phase.PAUSED)))status="ذخیره توقف تأیید نشد؛ آخرین رسید معتبر باقی می‌ماند.";
    else if(wasRunning||"هدف فعال نیست.".equals(status))status=why;

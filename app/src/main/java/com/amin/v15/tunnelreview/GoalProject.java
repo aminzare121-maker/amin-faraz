@@ -65,6 +65,21 @@ final class GoalProject {
   }
   return new Spec(fields[1],files,current&&fields[2].equals("JS"));
  }
+ /** Revise source only, under a new ID. Acceptance cases and all other files are immutable. */
+ static Spec revisedJs(Spec prior,String nextId,String source){
+  if(prior==null||!prior.testJs()||prior.id().equals(nextId)||fileText(prior,"goal-tests.json")==null||fileText(prior,"main.js")==null||source==null||source.isBlank()||source.equals(fileText(prior,"main.js")))throw new IllegalArgumentException("revision");
+  List<FileSpec> files=new ArrayList<>();
+  for(FileSpec f:prior.files())files.add(f.name().equals("main.js")?new FileSpec(f.name(),source):f);
+  return new Spec(nextId,files,true);
+ }
+ static String manifestDigest(Path base,Spec spec)throws Exception{
+  StringBuilder manifest=new StringBuilder();
+  for(FileSpec f:spec.files())manifest.append(digest(f.text().getBytes(StandardCharsets.UTF_8))).append("  ").append(f.name()).append('\n');
+  byte[] exact=manifest.toString().getBytes(StandardCharsets.UTF_8);
+  Path path=base.resolve(spec.id()).resolve("manifest.sha256");
+  if(Files.isSymbolicLink(base)||!Files.isDirectory(path.getParent(),LinkOption.NOFOLLOW_LINKS)||!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)!=exact.length||!Arrays.equals(Files.readAllBytes(path),exact))throw new IOException("manifest receipt mismatch");
+  return digest(exact);
+ }
  static String fileText(Spec spec,String name){for(FileSpec f:spec.files())if(f.name().equals(name))return f.text();return null;}
  static String digest(byte[] bytes)throws GeneralSecurityException{
   byte[] hash=MessageDigest.getInstance("SHA-256").digest(bytes);
@@ -129,10 +144,12 @@ final class GoalProject {
   },progress);
  }
  /** Verify a finished project's persisted manifest before displaying any local output. */
- static String review(Path base,String id)throws Exception{
+ static String review(Path base,String id)throws Exception{return review(base,id,null);}
+ static String review(Path base,String id,String expectedDigest)throws Exception{
   if(id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))throw new IllegalArgumentException("project id");
   Path root=base.resolve(id),manifest=root.resolve("manifest.sha256");
   if(Files.isSymbolicLink(base)||!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS)||!Files.isRegularFile(manifest,LinkOption.NOFOLLOW_LINKS)||Files.size(manifest)>4096)throw new IOException("manifest missing");
+  if(expectedDigest!=null&&!digest(Files.readAllBytes(manifest)).equals(expectedDigest))throw new IOException("stored manifest receipt mismatch");
   List<String> rows=Files.readAllLines(manifest,StandardCharsets.UTF_8);
   if(rows.isEmpty()||rows.size()>12)throw new IOException("manifest size");
   Set<String> names=new HashSet<>();StringBuilder report=new StringBuilder("پروژه "+id+"\n");

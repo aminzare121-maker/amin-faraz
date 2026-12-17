@@ -9,10 +9,15 @@ public final class GoalProjectTest{
    if(!GoalProject.decode(GoalProject.encode(s)).equals(s))throw new AssertionError("checkpoint content");
    var js=GoalProject.parse(id,"=== main.js ===\nfunction solve(a,b){return a+b;}\n=== goal-tests.json ===\n{\"cases\":[{\"args\":[2,3],\"expected\":5}]}",true);
    if(!GoalProject.decode(GoalProject.encode(js)).equals(js)||!js.testJs()||!GoalProject.fileText(js,"main.js").contains("solve"))throw new AssertionError("test scope lost");
+   var revision=GoalProject.revisedJs(js,UUID.randomUUID().toString(),"function solve(a,b){return Number(a)+Number(b);}");
+   if(revision.id().equals(js.id())||!GoalProject.fileText(revision,"goal-tests.json").equals(GoalProject.fileText(js,"goal-tests.json"))||!js.testJs()||!revision.testJs())throw new AssertionError("revision changed acceptance");
+   try{GoalProject.revisedJs(js,id,"other");throw new AssertionError("overwriting revision");}catch(IllegalArgumentException expected){}
    var blank=GoalProject.parse(id,"=== blank.txt ===\n\nline\n");if(!blank.files().get(0).text().equals("\nline\n"))throw new AssertionError("lost line");
    var r=GoalProject.run(base,s,()->true,x->{});
    if(!GoalProject.complete(s,r)||!Files.readString(base.resolve(id).resolve("Main.java")).equals("class Main {}")||Files.readAllLines(base.resolve(id).resolve("manifest.sha256")).size()!=3)throw new AssertionError(r);
-   if(!GoalProject.review(base,id).contains("class Main {}"))throw new AssertionError("local review");
+   String pin=GoalProject.manifestDigest(base,s);
+   if(!GoalProject.review(base,id,pin).contains("class Main {}"))throw new AssertionError("local review");
+   try{GoalProject.review(base,id,"0".repeat(64));throw new AssertionError("wrong receipt accepted");}catch(java.io.IOException expected){}
    r=GoalProject.run(base,s,()->true,x->{});if(!GoalProject.complete(s,r))throw new AssertionError("idempotent recovery");
    Files.writeString(base.resolve(id).resolve("Main.java"),"different");
    try{GoalProject.review(base,id);throw new AssertionError("tampered project shown");}catch(java.io.IOException expected){}

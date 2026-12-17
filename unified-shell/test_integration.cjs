@@ -71,5 +71,10 @@ assert.doesNotMatch(goalService,/MAX_MS|elapsedRealtime\(\)<deadline/);
 console.log("GOAL_PLANNER_REPLY_ONLY_SOURCE_CONTRACT=PASS");
 
 assert.match(manifest,/android:name="\.GoalJsTestService" android:exported="false" android:isolatedProcess="true"/);
-assert.match(goalService,/materialized&&\(!spec\.testJs\(\)\|\|tests!=null&&tests\.verified\(\)\)/);
+assert.match(goalService,/permitted\(\)&&materialized&&\(!spec\.testJs\(\)\|\|tests!=null&&tests\.verified\(\)\)/);
 console.log("GOAL_JS_SCOPE_SOURCE_ASSERTIONS=PASS");
+
+assert.match(goalService,/if\(!localOnly\)\{pause\(/);
+assert.match(goalService,/JarvisQueue\.clearGoalProject\(getFilesDir\(\),id\);planningRequest=null;enterLocalOnly\(\)/);
+assert.match(manifest,/android:name="android.permission.WAKE_LOCK"/);
+console.log("LOCAL_ONLY_PROJECT_SCREEN_OFF_SCOPE=PASS (source assertions)");
