@@ -227,6 +227,40 @@ for old,new in [
 ('testAutomaticAlternative(c);','testAutomaticAlternative(c);\n   android.util.Log.i("JarvisExactLab","GOAL_ALTERNATIVE=PASS");'),
 ('testLocalRecovery(c);','testLocalRecovery(c);\n   android.util.Log.i("JarvisExactLab","LOCAL_RECOVERY=PASS");')
 ]: replace(old,new)
+# Trace the precise blocking substep of automatic alternative selection.
+a=s.index(' private void testAutomaticAlternative(Context c)')
+b=s.index(' private void testLocalRecovery(Context c)',a)
+part=s[a:b]
+def mark(old,new):
+    global part
+    assert part.count(old)==1,old
+    part=part.replace(old,new,1)
+mark('  Activity first=startActivitySync(', '  android.util.Log.i("JarvisExactLab","ALT_ACTIVITY_START");\n  Activity first=startActivitySync(')
+mark('  String previous=PhoneGoalService.lastProject(c);','  android.util.Log.i("JarvisExactLab","ALT_ACTIVITY_STARTED");\n  String previous=PhoneGoalService.lastProject(c);')
+mark('  runOnMainSync(()->{PhoneGoalService.launchProject((PhoneGoalActivity)first,original);first.finish();});','  android.util.Log.i("JarvisExactLab","ALT_LAUNCH_START");\n  runOnMainSync(()->{PhoneGoalService.launchProject((PhoneGoalActivity)first,original);first.finish();});\n  android.util.Log.i("JarvisExactLab","ALT_LAUNCH_RETURNED");')
+mark('  String selected=PhoneGoalService.lastProject(c);','  android.util.Log.i("JarvisExactLab","ALT_SERVICE_COMPLETED");\n  String selected=PhoneGoalService.lastProject(c);')
+# Watchdog runs only in this disposable test process and records stack locations,
+# not thread-local values, credentials or real user information.
+part=part.replace('  String cases=', '''  final Thread testThread=Thread.currentThread();
+  final Thread mainThread=android.os.Looper.getMainLooper().getThread();
+  final java.util.concurrent.atomic.AtomicBoolean done=new java.util.concurrent.atomic.AtomicBoolean(false);
+  Thread watchdog=new Thread(()->{
+   for(int i=0;i<6&&!done.get();i++){
+    try{Thread.sleep(10000);}catch(InterruptedException e){return;}
+    if(done.get())return;
+    for(Thread t:new Thread[]{testThread,mainThread}){
+     android.util.Log.i("JarvisExactLab","ALT_WATCHDOG "+t.getName()+" "+t.getState());
+     for(StackTraceElement frame:t.getStackTrace())android.util.Log.i("JarvisExactLab","  "+frame);
+    }
+   }
+  },"lab-alt-watchdog");
+  watchdog.setDaemon(true);watchdog.start();
+  try{
+  String cases=''',1)
+end=part.rfind(' }')
+assert end>=0
+part=part[:end]+'  }finally{done.set(true);watchdog.interrupt();}\n'+part[end:]
+s=s[:a]+part+s[b:]
 p.write_text(s)
 PY
 "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --channel=3 'platforms;android-37.2'
