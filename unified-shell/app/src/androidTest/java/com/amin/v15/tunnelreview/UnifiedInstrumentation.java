@@ -124,6 +124,13 @@ public final class UnifiedInstrumentation extends Instrumentation {
   if(PhoneGoalService.active()||!pending.equals(PhoneGoalService.pendingProject(c)))throw new AssertionError("stopped goal restarted");
   prefs.edit().remove("pending_local_project").commit();
  }
+ private void testInstalledUpdateIdentity(Context c)throws Exception{
+  var current=UpdateIdentity.installed(c);
+  var apk=new java.io.File(c.getApplicationInfo().sourceDir);
+  var actual=UpdateIdentity.archive(c,apk);
+  if(!current.equals(actual)||!current.signer().matches("[0-9a-f]{64}"))throw new AssertionError("installed APK identity readback");
+  try{UpdateIdentity.validate(c,apk);throw new AssertionError("same version APK accepted");}catch(IllegalArgumentException expected){}
+ }
  @Override public void onStart(){
   Bundle out=new Bundle();Activity main=null,web=null;
   try{
@@ -193,7 +200,8 @@ public final class UnifiedInstrumentation extends Instrumentation {
    testProjectRevision(c);
    testAutomaticAlternative(c);
    testLocalRecovery(c);
-   out.putString("stream","\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   testInstalledUpdateIdentity(c);
+   out.putString("stream","\nUNIFIED_ANDROID_UPDATE_IDENTITY=PASS (actual installed archive; no install)\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}
