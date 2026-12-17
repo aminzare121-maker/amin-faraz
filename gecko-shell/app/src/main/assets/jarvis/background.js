@@ -103,14 +103,14 @@ async function localSelfTest(request){
  finally{if(ws===connection)busy=false;}
 }
 function connectNative(){
- if(native||nativeAttempts>=12)return;
- nativeAttempts++;
- const retry=()=>{if(!native&&nativeAttempts<12)setTimeout(connectNative,500);};
+ if(native)return;
+ nativeAttempts=Math.min(nativeAttempts+1,12);
+ const retry=()=>{if(!native)setTimeout(connectNative,Math.min(8000,500*nativeAttempts));};
  try{
   const p=browser.runtime.connectNative("jarvis_bridge");native=p;
   p.onMessage.addListener(m=>{
    if(native!==p)return;
-   if(m?.op==="visibility"){nativeVisible=m.visible===true;if(!nativeVisible)controlsRequest=null;else if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();return;}
+   if(m?.op==="visibility"){nativeAttempts=0;nativeVisible=m.visible===true;if(!nativeVisible)controlsRequest=null;else if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();return;}
    if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
    else if(m?.op==="local_self_test"){return localSelfTest(m.request);}
    else if(m?.op==="show_controls"&&nativeVisible){

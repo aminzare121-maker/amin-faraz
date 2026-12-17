@@ -108,7 +108,7 @@ assert.ok(brandedContent.includes('||!uiComposer())return;'));
 assert.ok(brandedContent.includes('node.textContent.trim()==="ChatGPT"'));
 console.log("JARVIS_AMIN_BRAND_AND_ORIGIN_CONTRACT=PASS");
 
-assert.ok(browser.includes('boolean show=expanded||!captureSafePage||fallback;'));
+assert.ok(browser.includes('boolean show=expanded||!captureSafePage;'));
 assert.ok(browser.includes('shellToolbar.setVisibility(mode)'));
 assert.ok(browser.includes('root.addView(view,new LinearLayout.LayoutParams(-1,0,1))'));
 assert.ok(browser.includes('onBackPressed()'));
@@ -127,10 +127,10 @@ console.log("JARVIS_SINGLE_PLUGIN_ENTRY_AND_LOCAL_MENU_SCOPE=PASS (source assert
 
 const currentExtension=JSON.parse(read("gecko-shell/app/src/main/assets/jarvis/manifest.json"));
 const previousExtension=JSON.parse(read("unified-shell/fixtures/previous-extension/jarvis-old/manifest.json"));
-assert.equal(currentExtension.version,"0.1.3");assert.equal(previousExtension.version,"0.1.2");
+assert.equal(currentExtension.version,"0.1.4");assert.equal(previousExtension.version,"0.1.2");
 assert.equal(currentExtension.browser_specific_settings.gecko.id,previousExtension.browser_specific_settings.gecko.id);
 assert.ok(browser.includes('!EXT_VERSION.equals(ext.metaData.version)'));
-assert.ok(browser.includes('boolean fallback=captureSafePage&&!expanded&&!pageUiReady;'));
+assert.ok(browser.includes('boolean fallback=false;'));
 assert.ok(main.includes('simple_offered_v22'));
 assert.ok(brandedContent.includes('op:"page_ui_ready"'));
 console.log("JARVIS_UPGRADE_VERSION_AND_FALLBACK_CONTRACT=PASS (source assertions)");
@@ -154,3 +154,11 @@ assert.ok(browser.includes("Intent.ACTION_CREATE_DOCUMENT"));
 assert.ok(browser.includes("copyDownload(in,out,512L*1024L*1024L)"));
 assert.ok(browser.includes("closeDownload(response)"));
 console.log("JARVIS_OWNER_DOWNLOAD_SOURCE_CONTRACT=PASS (live website test required)");
+
+assert.ok(browser.includes("openInitialPage();"));
+assert.ok(browser.indexOf("p.setDelegate(new WebExtension.PortDelegate()")<browser.indexOf("publishVisibility();\n      tryInternalPairing();"));
+assert.ok(brandedContent.includes("window.addEventListener(\"pageshow\",startTimers)"));
+assert.ok(brandedContent.includes("uiTimer=setInterval(refreshUi,800)"));
+assert.ok(pluginBackground.includes("nativeAttempts=0;nativeVisible"));
+assert.ok(browser.includes("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+"));
+console.log("JARVIS_BOOT_ORDER_NO_STRIP_UI_RECOVERY_SOURCE=PASS (owner phone proof pending)");

@@ -30,7 +30,9 @@ public final class BrowserActivity extends Activity {
  private TextView shellOrigin,shellBrand,extensionReceipt;
  private Button shellMenu,shellTools;
  private boolean pageUiReady=false;
- private static final String EXT_VERSION="0.1.3";
+ private boolean initialPageLoaded=false;
+ private void openInitialPage(){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
+ private static final String EXT_VERSION="0.1.4";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -248,7 +250,7 @@ public final class BrowserActivity extends Activity {
   String type=response.headers.get("content-type");
   if(type==null)type="application/octet-stream";
   type=type.split(";",2)[0].trim();
-  if(!type.matches("[A-Za-z0-9!# static boolean captureAllowedUrl(String url){^_.+-]+/[A-Za-z0-9!# static boolean captureAllowedUrl(String url){^_.+-]+"))type="application/octet-stream";
+  if(!type.matches("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+"))type="application/octet-stream";
   String name=safeDownloadName(android.webkit.URLUtil.guessFileName(response.uri,response.headers.get("content-disposition"),type));
   pendingDownload=response;downloadPage=pageUrl;downloadPickerOpen=true;
   // ACTION_CREATE_DOCUMENT is the user's explicit save confirmation; no storage permission or auto-install.
@@ -288,8 +290,9 @@ public final class BrowserActivity extends Activity {
  private void refreshShellChrome(){
   if(!isUnified()||shellToolbar==null||controls==null)return;
   boolean expanded=controls.getVisibility()==android.view.View.VISIBLE;
-  boolean fallback=captureSafePage&&!expanded&&!pageUiReady;
-  boolean show=expanded||!captureSafePage||fallback;
+  // No extra native strip on the ordinary conversation; Android Back remains a manual entry.
+  boolean fallback=false;
+  boolean show=expanded||!captureSafePage;
   int mode=show?android.view.View.VISIBLE:android.view.View.GONE;
   shellToolbar.setVisibility(mode);
   if(shellMenu!=null){
@@ -459,14 +462,13 @@ public final class BrowserActivity extends Activity {
   runtime.getWebExtensionController().ensureBuiltIn("resource://android/assets/jarvis/",EXT_ID).accept(
    ext->{
     if(isDestroyed())return;
-    if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)||ext.metaData==null||!EXT_VERSION.equals(ext.metaData.version)){status.setText("نسخه افزونه معتبر نیست؛ اتصال تأیید نشد.");extensionReceipt.setText("ناموفق");return;}
+    if(!ext.isBuiltIn||!EXT_ID.equals(ext.id)||ext.metaData==null||!EXT_VERSION.equals(ext.metaData.version)){status.setText("نسخه افزونه معتبر نیست؛ اتصال تأیید نشد.");extensionReceipt.setText("ناموفق");openInitialPage();return;}
     extensionReceipt.setText(ext.metaData.version);
     ext.setMessageDelegate(new WebExtension.MessageDelegate(){
      @Override public void onConnect(WebExtension.Port p){
       if(isDestroyed()||p.sender.environmentType!=WebExtension.MessageSender.ENV_TYPE_EXTENSION||p.sender.session!=null||!EXT_ID.equals(p.sender.webExtension.id)){p.disconnect();return;}
       if(port!=null)port.disconnect();port=p;
       status.setText("در حال آماده‌سازی ارتباط گوشی…");
-      publishVisibility();
       p.setDelegate(new WebExtension.PortDelegate(){
        @Override public void onPortMessage(Object msg,WebExtension.Port from){
         if(port!=from||!active||!(msg instanceof JSONObject))return;
@@ -496,11 +498,13 @@ public final class BrowserActivity extends Activity {
        }
        @Override public void onDisconnect(WebExtension.Port from){if(port==from){port=null;localReady=false;pageUiReady=false;status.setText("پل قطع است.");refreshShellChrome();}}
       });
+      publishVisibility();
       tryInternalPairing();
      }
     },"jarvis_bridge");
     status.setText("در حال آماده‌سازی اتصال داخلی…");
-   },e->{if(!isDestroyed()){status.setText("بارگذاری افزونه داخلی ناموفق بود.");extensionReceipt.setText("ناموفق");}});
+    openInitialPage();
+   },e->{if(!isDestroyed()){status.setText("بارگذاری افزونه داخلی ناموفق بود.");extensionReceipt.setText("ناموفق");openInitialPage();}});
   pair.setOnClickListener(v->{
    String a=pairing.getText().toString().trim();
    if(!active||!unlocked()||port==null||!a.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){status.setText("نشانی محلی معتبر یا افزونه آماده نیست.");return;}
@@ -513,7 +517,7 @@ public final class BrowserActivity extends Activity {
   back.setOnClickListener(v->session.goBack());
   setControlsVisible(false);
   acceptInternalPairing(getIntent());acceptSelfTest(getIntent());
-  session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");
+  // Initial navigation waits for extension installation and delegate registration.
  }
  private boolean isUnified(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest");}
  private void acceptInternalPairing(Intent incoming){

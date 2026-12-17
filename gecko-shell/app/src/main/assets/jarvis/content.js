@@ -71,12 +71,12 @@
   const nav=Array.from(document.querySelectorAll("nav a[href],nav button,aside a[href],aside button,[role='navigation'] a[href],[role='navigation'] button"));
   const apps=nav.filter(n=>shown(n)&&(labels.has((n.getAttribute("aria-label")||n.textContent||"").trim().toLowerCase())||["/apps","/plugins"].includes(n.getAttribute("href"))));
   if(apps.length===1)return apps[0];
-  const plus=Array.from(document.querySelectorAll("#composer-plus-btn,button[data-testid='composer-plus-btn'],button[data-testid='composer-attachments-button']"));
+  const plus=Array.from(document.querySelectorAll("#composer-plus-btn,button[data-testid='composer-plus-btn'],button[data-testid='composer-attachments-button'],button[data-testid='composer-add-button']"));
   const unique=[...new Set(plus)].filter(shown);
   if(unique.length===1)return unique[0];
-  const form=uiComposer()?.closest("form");
+  const form=uiComposer()?.closest("form,[data-testid='composer']");
   if(!form)return null;
-  const toolLabels=new Set(["add files and more","add files","attach files","tools","افزودن فایل","افزودن فایل و موارد دیگر","ابزارها","پیوست فایل"]);
+  const toolLabels=new Set(["add files and more","add files","attach files","tools","افزودن فایل","افزودن فایل و موارد دیگر","افزودن فایل‌ها و موارد دیگر","افزودن فایل ها و موارد دیگر","ابزارها","پیوست فایل"]);
   const candidates=Array.from(form.querySelectorAll("button[aria-label],button[title]")).filter(n=>shown(n)&&toolLabels.has((n.getAttribute("aria-label")||n.getAttribute("title")||"").trim().toLowerCase()));
   return candidates.length===1?candidates[0]:null;
  }
@@ -205,7 +205,7 @@
  });
  let uiReceipt="",uiReceiptAt=0,tickRunning=false;
  async function tick(){
-  brandConversationHeader();syncPluginEntry();
+  // UI refresh is independent of bridge RPC progress.
   if(ordinaryPage()){
    const shown=!!(entry?.isConnected&&entry.getBoundingClientRect().width>0&&entry.getBoundingClientRect().height>0),key=path()+"|"+shown;
    if(key!==uiReceipt||performance.now()-uiReceiptAt>=10000)try{
@@ -268,7 +268,10 @@
   if(sender.id!==browser.runtime.id||m?.op!=="show_controls"||!visible())return {ok:false};
   showControls();return {ok:true};
  });
- syncPluginEntry();
- const timer=setInterval(()=>{if(tickRunning)return;tickRunning=true;tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();}).finally(()=>{tickRunning=false;});},1500);
- window.addEventListener("pagehide",()=>{clearInterval(timer);entry?.remove();if(session?.kind!=="goal_project")stop();},{once:true});
+ let timer=null,uiTimer=null;
+ function refreshUi(){try{syncPluginEntry();}catch(e){status.textContent="نمایش افزونه در این صفحه تأیید نشد.";}try{brandConversationHeader();}catch(e){}}
+ function startTimers(){if(timer!==null)return;refreshUi();uiTimer=setInterval(refreshUi,800);timer=setInterval(()=>{if(tickRunning)return;tickRunning=true;tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();}).finally(()=>{tickRunning=false;});},1500);}
+ startTimers();
+ window.addEventListener("pagehide",()=>{clearInterval(timer);clearInterval(uiTimer);timer=null;uiTimer=null;entry?.remove();entry=null;hideControls();if(session?.kind!=="goal_project")stop();});
+ window.addEventListener("pageshow",startTimers);
 })();
