@@ -126,20 +126,20 @@
   if(!frame||["secretary_review","goal_project"].includes(old.kind)&&frame.op!=="reply")return;
   if(old.marker!==raw){old.marker=raw;old.seenAt=Date.now();return;}
   if(Date.now()-old.seenAt<750)return;
-  if(frame.op==="device_action"&&old.actionAttempted||frame.op==="reply"&&old.replyAttempted)return;
+  if(frame.op==="device_action"&&old.actionAttempted||frame.op==="reply"&&(old.replyAttempted||old.retryAt>Date.now()))return;
   if(frame.op==="device_action"){old.actionAttempted=true;old.waitingAction=frame.action;old.baseline=node;old.marker=null;}else old.replyAttempted=true;
   busy=true;
   try{
    const r=await send(frame);
    if(current!==old||!valid(old))return;
-   if(!r?.ok){status.textContent="فرمان یا پاسخ تأیید نشد؛ تکرار خودکار انجام نمی‌شود.";return;}
+   if(!r?.ok){if(frame.op==="reply"&&old.kind==="goal_project"){old.replyAttempted=false;old.retryAt=Date.now()+5000;status.textContent="در انتظار بازیابی اتصال برای تحویل همان پاسخ.";}else status.textContent="فرمان یا پاسخ تأیید نشد؛ تکرار خودکار انجام نمی‌شود.";return;}
    if(frame.op==="reply"){current=null;status.textContent="پاسخ همان درخواست به گوشی تحویل شد.";return;}
    if(r.state==="awaiting_owner"){status.textContent="در انتظار تأیید/نتیجه همین فرمان؛ برای فرمان تنظیمات به دستیار جارویس برگردید.";return;}
    old.waitingAction=null;
    old.pendingResult=JSON.stringify({jarvis_result:{id:old.id,action:r.action,state:r.state,text:r.text}});
    old.baseline=node;old.marker=null;
    status.textContent="نتیجه واقعی ابزار دریافت شد؛ آماده انتقال به همین گفتگو.";
-  }catch(e){status.textContent="ارتباط قطع شد؛ تکرار خودکار انجام نمی‌شود.";}
+  }catch(e){if(frame.op==="reply"&&old.kind==="goal_project"&&current===old){old.replyAttempted=false;old.retryAt=Date.now()+5000;status.textContent="ارتباط قطع شد؛ تحویل همان پاسخ در انتظار بازیابی است.";}else status.textContent="ارتباط قطع شد؛ تکرار خودکار انجام نمی‌شود.";}
   finally{busy=false;}
  }
  button("پنهان کردن ابزارها",hideControls);

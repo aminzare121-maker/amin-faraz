@@ -90,7 +90,7 @@ public final class TunnelService extends Service {
      if(line.equals("AMIN_START"))state="شروع شد؛ انتظار اتصال";
      else if(line.equals("AMIN_LOCAL_READY")&&local&&!stopping&&TunnelLifetime.unexpired(startedElapsed,SystemClock.elapsedRealtime(),allowedMinutes)){ready=true;state="پل محلی گوشی آماده است؛ اتصال افزونه و پاسخ واقعی هنوز تأیید نشده است.";}
      else if(line.equals("AMIN_LOCAL_PEER_CONNECTED")&&local&&!stopping&&isReady()){localPeerConnected=true;state="مرورگر مستقل گوشی به تونل محلی متصل شد؛ حساب ChatGPT و رفت‌وبرگشت هنوز نیازمند آزمون است.";}
-     else if(line.equals("AMIN_LOCAL_PEER_DISCONNECTED")&&local){localPeerConnected=false;JarvisQueue.clear(getFilesDir());if(!stopping&&isReady())state="مرورگر از پل جدا شد؛ درخواست قبلی لغو شد. بازیابی اتصال داخلی را انتخاب کنید؛ هیچ فرمان قبلی تکرار نمی‌شود.";}
+     else if(line.equals("AMIN_LOCAL_PEER_DISCONNECTED")&&local){localPeerConnected=false;if(!stopping&&unlocked()&&ordinaryDiagnosticsEnabled())JarvisQueue.clearOnPeerLoss(getFilesDir());else JarvisQueue.clear(getFilesDir());if(!stopping&&isReady())state="مرورگر از پل جدا شد؛ فرمان‌های عادی لغو شدند. GOAL متنی معتبر می‌تواند در همان نشست بازیابی شود.";}
      else if(line.equals("AMIN_READY")&&!stopping&&TunnelLifetime.unexpired(startedElapsed,SystemClock.elapsedRealtime(),allowedMinutes)){ready=true;state="تونل آماده گزارش شده؛ آزمون echo و read_request از ChatGPT لازم است";}
      else if(line.equals("AMIN_RECONNECTING")&&!stopping){ready=false;JarvisQueue.clear(getFilesDir());state="اتصال قطع شد؛ در حال تلاش محدود برای اتصال مجدد؛ درخواست قبلی لغو شد";}
      else if(line.equals("AMIN_ECHO"))state="یک درخواست echo به گوشی رسید؛ پاسخ باید در چت دیده شود";

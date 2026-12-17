@@ -70,7 +70,11 @@ func replyRequestTool(ctx context.Context,_ *mcp.CallToolRequest,r Reply)(*mcp.C
  if ctx.Err()!=nil{return nil,QueueStatus{},ctx.Err()}
  q,e:=loadRequest(time.Now().UnixMilli())
  if e!=nil||q.ID!=r.ID||!utf8.ValidString(r.Text)||len(r.Text)==0||len(r.Text)>4096{return nil,QueueStatus{},errors.New("request ID expired, missing, or invalid text")}
- if hasReply(q.ID){return resultText(QueueStatus{State:"already_answered",ID:q.ID})}
+ if hasReply(q.ID){
+  var previous Reply
+  if q.Kind=="goal_project"&&readLimited(replyPath,&previous)==nil&&previous.ID==q.ID&&previous.Text==r.Text{return resultText(QueueStatus{State:"already_answered_exact",ID:q.ID})}
+  return resultText(QueueStatus{State:"already_answered",ID:q.ID})
+ }
  if q.Kind=="local_self_test"{var a DeviceActionResult;if r.Text!=q.Text||readLimited(actionResultPath,&a)!=nil||a.ID!=q.ID||a.Action!="battery"||a.State!="completed"||a.Text==""{return nil,QueueStatus{},errors.New("self-test requires exact nonce and completed device action")}}
  b,e:=json.Marshal(r);if e!=nil{return nil,QueueStatus{},e}
  f,e:=os.CreateTemp(".","jarvis-reply-*.tmp");if e!=nil{return nil,QueueStatus{},e};defer os.Remove(f.Name())

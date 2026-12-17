@@ -57,7 +57,7 @@ console.log("BROWSER_SURFACE_IMAGE_SCOPE=PASS (source assertions; runtime requir
 
 const tunnel=read("app/src/main/java/com/amin/v15/tunnelreview/TunnelService.java");
 assert.match(tunnel,/revokeOrdinaryDiagnostics\(\)\{ordinaryDiagnostics=false;localPairToken=null;\}/);
-assert.match(tunnel,/AMIN_LOCAL_PEER_DISCONNECTED"\)\&\&local\)\{localPeerConnected=false;JarvisQueue.clear\(getFilesDir\(\)\)/);
+assert.match(tunnel,/AMIN_LOCAL_PEER_DISCONNECTED"\)\&\&local\)\{localPeerConnected=false;if\(!stopping&&unlocked\(\)&&ordinaryDiagnosticsEnabled\(\)\)JarvisQueue.clearOnPeerLoss\(getFilesDir\(\)\)/);
 assert.match(main,/!address.equals\(TunnelService.recoveryAddress\(\)\)/);
 console.log("LOCAL_RECONNECT_REVOKES_STALE_TASK=PASS (source assertions)");
 

@@ -2,17 +2,33 @@
 let native,ws=null,ready=false,task=null,seq=0,pending=new Map(),busy=false,nativeVisible=false,bound=null,pairDeadline=0,controlsRequest=null;
 const validPath=url=>{try{const u=new URL(url);return u.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(u.pathname)?u.pathname:null;}catch(e){return null;}};
 const notice=state=>{try{native.postMessage({state});}catch(e){}};
-function close(){
- const old=ws;ws=null;ready=false;task=null;busy=false;bound=null;pairDeadline=0;controlsRequest=null;
+let recoveryAddress=null,recoveryTimer=null,recoveryDelay=500;
+function close(recover=false){
+ const keep=recover&&bound?.kind==="goal_project"&&recoveryAddress&&performance.now()<pairDeadline&&performance.now()<bound.deadline&&bound.until>Date.now();
+ const old=ws;ws=null;ready=false;busy=false;controlsRequest=null;
+ if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}
+ if(!keep){task=null;bound=null;pairDeadline=0;recoveryAddress=null;recoveryDelay=500;}
  if(old)old.close();
  for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error("closed"));}
  pending.clear();notice("disconnected");
+ if(keep)scheduleRecovery();
+}
+function scheduleRecovery(){
+ if(!recoveryAddress||!bound||bound.kind!=="goal_project"||performance.now()>=pairDeadline||performance.now()>=bound.deadline||bound.until<=Date.now()){close();return;}
+ if(!nativeVisible||ws||recoveryTimer!==null)return;
+ recoveryTimer=setTimeout(()=>{
+  recoveryTimer=null;
+  if(!nativeVisible)return;
+  if(!bound||performance.now()>=pairDeadline||performance.now()>=bound.deadline||bound.until<=Date.now()){close();return;}
+  pair(recoveryAddress,0,true);
+ },recoveryDelay);
+ recoveryDelay=Math.min(recoveryDelay*2,30000);
 }
 function rpc(method,params={}){
  if(!ws||ws.readyState!==WebSocket.OPEN)return Promise.reject(Error("closed"));
  const id=++seq;
  return new Promise((resolve,reject)=>{
-  const timer=setTimeout(()=>{pending.delete(id);reject(Error("timeout"));close();},8000);
+  const timer=setTimeout(()=>{pending.delete(id);reject(Error("timeout"));close(true);},8000);
   pending.set(id,{resolve,reject,timer});
   try{ws.send(JSON.stringify({jsonrpc:"2.0",id,method,params}));}catch(e){clearTimeout(timer);pending.delete(id);reject(e);}
  });
@@ -22,10 +38,12 @@ async function call(name,args){
  if(r.isError||r.content?.length!==1||r.content[0].type!=="text")throw Error("bad result");
  return JSON.parse(r.content[0].text);
 }
-function pair(address,durationMs=600000){
- close();
+function pair(address,durationMs=600000,resume=false){
+ if(!resume)close();
  if(typeof address!=="string"||!/^ws:\/\/127\.0\.0\.1:18765\/\?token=[0-9a-f]{64}$/.test(address)){notice("error");return;}
- const s=new WebSocket(address);ws=s;pairDeadline=performance.now()+(durationMs===86400000?86400000:600000);
+ recoveryAddress=address;
+ if(!resume)pairDeadline=performance.now()+(durationMs===86400000?86400000:600000);
+ let s;try{s=new WebSocket(address);}catch(e){close(true);return;}ws=s;
  s.onmessage=e=>{
   if(ws!==s)return;
   try{
@@ -36,8 +54,8 @@ function pair(address,durationMs=600000){
    if(msg.error)p.reject(Error("rejected"));else p.resolve(msg.result);
   }catch(e){close();}
  };
- s.onerror=()=>{if(ws===s){close();notice("error");}};
- s.onclose=()=>{if(ws===s)close();};
+ s.onerror=()=>{if(ws===s){close(true);notice("error");}};
+ s.onclose=()=>{if(ws===s)close(true);};
  s.onopen=async()=>{
   try{
    await rpc("initialize",{protocolVersion:"2025-03-26",capabilities:{},clientInfo:{name:"jarvis-builtin",version:"0.1.0"}});
@@ -47,8 +65,8 @@ function pair(address,durationMs=600000){
    if(ws!==s)return;
    const names=list.tools.map(t=>t.name).sort().join(",");
    if(names!=="echo,propose_device_action,read_device_action_result,read_request,reply_request")throw Error("unexpected server");
-   ready=true;notice("ready");
-  }catch(e){if(ws===s){close();notice("error");}}
+   ready=true;recoveryDelay=500;notice("ready");
+  }catch(e){if(ws===s){close(true);notice("error");}}
  };
 }
 let nativeAttempts=0;
@@ -91,7 +109,7 @@ function connectNative(){
   const p=browser.runtime.connectNative("jarvis_bridge");native=p;
   p.onMessage.addListener(m=>{
    if(native!==p)return;
-   if(m?.op==="visibility"){nativeVisible=m.visible===true;if(!nativeVisible)controlsRequest=null;return;}
+   if(m?.op==="visibility"){nativeVisible=m.visible===true;if(!nativeVisible)controlsRequest=null;else if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();return;}
    if(m?.op==="pair"&&nativeVisible)pair(m.address,m.duration_ms);else if(m?.op==="disconnect")close();
    else if(m?.op==="local_self_test"){return localSelfTest(m.request);}
    else if(m?.op==="show_controls"&&nativeVisible){
@@ -117,7 +135,7 @@ async function readActionResult(current,connection){
 browser.runtime.onMessage.addListener(async(m,sender)=>{
  const path=validPath(sender.url);
  if(!path||sender.frameId!==0)return {ok:false};
- if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id){close();return {ok:true};}
+ if(m?.op==="stop_session"&&bound&&m.sessionId===bound.id&&path===bound.path){close();return {ok:true};}
  if(!ready||!nativeVisible)return {ok:false};
  if(performance.now()>=pairDeadline||bound&&(bound.until<=Date.now()||performance.now()>=bound.deadline)){close();return {ok:false};}
  if(m?.op==="poll_controls"){
@@ -173,7 +191,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   }
   if(m?.op==="reply"&&task&&task.path===path&&task.id===m.id&&task.expires>Date.now()&&typeof m.text==="string"&&m.text.trim()&&new TextEncoder().encode(m.text).length<=4096){
    const current=task,r=await call("reply_request",{id:current.id,text:m.text});
-   if(ws!==connection||!nativeVisible||task!==current||r.state!=="reply_written"||r.id!==current.id)return {ok:false};
+   if(ws!==connection||!nativeVisible||task!==current||!(r.state==="reply_written"||current.kind==="goal_project"&&r.state==="already_answered_exact")||r.id!==current.id)return {ok:false};
    task=null;return {ok:true};
   }
   return {ok:false};

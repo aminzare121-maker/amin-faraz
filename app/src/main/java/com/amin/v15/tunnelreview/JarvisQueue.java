@@ -37,6 +37,10 @@ final class JarvisQueue {
  static synchronized String publishGoalProject(File dir,String message)throws Exception{
   return publishKind(dir,message,"goal_project",300000L);
  }
+ static synchronized void clearOnPeerLoss(File dir){
+  JSONObject current=current(dir);
+  if(current==null||!"goal_project".equals(current.optString("kind")))clear(dir);
+ }
  static synchronized void clearGoalProject(File dir,String id){
   JSONObject q=read(new File(dir,REQUEST));
   if(q!=null&&"goal_project".equals(q.optString("kind"))&&id!=null&&id.equals(q.optString("id")))clear(dir);
