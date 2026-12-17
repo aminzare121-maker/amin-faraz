@@ -12,6 +12,9 @@ public final class GoalProjectTest{
    var options=GoalProject.parse(id,"=== main.js ===\nfunction solve(a,b){return 0;}\n=== goal-tests.json ===\n{}\n=== main.alt1.js ===\nfunction solve(a,b){return a+b;}\n=== main.alt2.js ===\nfunction solve(a,b){return a+b;}",true);
    if(!GoalProject.alternatives(options).equals(List.of("function solve(a,b){return a+b;}")))throw new AssertionError("candidate selection");
    var revision=GoalProject.revisedJs(js,UUID.randomUUID().toString(),"function solve(a,b){return Number(a)+Number(b);}");
+   String recoveryPin=GoalRecovery.pin(js);
+   if(!GoalRecovery.matches(js,recoveryPin)||GoalRecovery.matches(revision,recoveryPin)||GoalRecovery.matches(js,null))throw new AssertionError("recovery scope");
+   var objective=new GoalRecovery.Objective("هدف آزمایشی",true);if(!GoalRecovery.Objective.decode(objective.encode()).equals(objective))throw new AssertionError("objective recovery");
    if(revision.id().equals(js.id())||!GoalProject.fileText(revision,"goal-tests.json").equals(GoalProject.fileText(js,"goal-tests.json"))||!js.testJs()||!revision.testJs())throw new AssertionError("revision changed acceptance");
    try{GoalProject.revisedJs(js,id,"other");throw new AssertionError("overwriting revision");}catch(IllegalArgumentException expected){}
    var blank=GoalProject.parse(id,"=== blank.txt ===\n\nline\n");if(!blank.files().get(0).text().equals("\nline\n"))throw new AssertionError("lost line");

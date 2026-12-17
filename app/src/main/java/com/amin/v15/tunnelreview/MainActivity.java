@@ -593,7 +593,7 @@ public final class MainActivity extends Activity {
  @Override protected void onStart(){super.onStart();foreground=true;}
  @Override protected void onStop(){foreground=false;resumed=false;if(!filePickerPending&&pendingDigest==null)cancelLocalRead();cancelOwnerAuth();super.onStop();}
  @Override protected void onDestroy(){closeReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();JarvisQueue.clear(getFilesDir());cancelOwnerAuth();destroyRecognizer();if(receiverRegistered){unregisterReceiver(screenLock);receiverRegistered=false;}super.onDestroy();}
- @Override protected void onResume(){super.onResume();resumed=true;updateSessionStatus();consumeDigest();SubscriptionNotice.check(this);updateSubscriptionStatus();h.post(refresh);}
+ @Override protected void onResume(){super.onResume();resumed=true;PhoneGoalService.recoverLocal(this);updateSessionStatus();consumeDigest();SubscriptionNotice.check(this);updateSubscriptionStatus();h.post(refresh);}
  @Override protected void onPostResume(){
   super.onPostResume();
   // Prompt once on first use; skipping is not a readiness or account attestation.
