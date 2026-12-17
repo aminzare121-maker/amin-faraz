@@ -77,6 +77,15 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  console.log("GECKO_CONTROLS_DURING_RPC=PASS");
  // Native owner consent is a one-use ticket scoped to the exact visible chat.
  const authId="cafe0000-0000-4000-8000-000000000001";
+ // The preceding slow read deliberately left an outstanding task. A new
+ // owner authorization must not replace it; assert rejection first.
+ onNative({op:"authorize_task",path:"/c/fixture-one",request:authId});
+ assert.equal(events.at(-1),"task_authorization_rejected");
+ assert.equal((await onRuntime({op:"poll_native_task"},owner)).ok,false);
+ // Start a separate disposable transport, as an explicit re-pair would.
+ // The mock server data is unchanged; no production task is cleared here.
+ onNative({op:"pair",address:"ws://127.0.0.1:18765/?token="+"a".repeat(64)});await ws.onopen();
+ assert.equal(events.at(-1),"ready");
  onNative({op:"authorize_task",path:"/c/fixture-one",request:authId});
  assert.equal((await onRuntime({op:"poll_native_task"},other)).ok,false);
  assert.equal((await onRuntime({op:"poll_native_task"},{...owner,frameId:1})).ok,false);
