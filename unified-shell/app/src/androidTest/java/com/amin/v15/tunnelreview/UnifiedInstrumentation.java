@@ -158,19 +158,8 @@ public final class UnifiedInstrumentation extends Instrumentation {
    await("native listener not ready",20000,TunnelService::isReady);
    web=startActivitySync(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("jarvis.internal.pair_address","ws://127.0.0.1:18765/?token="+token));
    final Activity target=web;
-   await("native Gecko port not ready",30000,()->label(target,"jarvis-bridge-status").contains("افزونه داخلی آماده است"));
-   runOnMainSync(()->{
-    EditText field=(EditText)tagged(target,"jarvis-pairing");field.setText("ws://127.0.0.1:18765/?token="+token);
-    if(!field.isShown())tagged(target,"jarvis-settings-menu").performClick();
-    tagged(target,"jarvis-pair").performClick();
-   });
-   // The synthetic consent is confined to this disposable test package.
-   await("pairing dialog not clicked",6000,()->{
-    var node=getUiAutomation().getRootInActiveWindow();if(node==null)return false;
-    for(var item:node.findAccessibilityNodeInfosByText("اتصال")){
-     if(item.isClickable()&&"اتصال".contentEquals(item.getText()==null?"":item.getText())&&item.performAction(android.view.accessibility.AccessibilityNodeInfo.ACTION_CLICK))return true;
-    }return false;
-   });
+   // Owner-authorized internal handoff must pair without copy, paste or a second local pairing prompt.
+   await("simple home missing",5000,()->{AtomicReference<Boolean> found=new AtomicReference<>(false);runOnMainSync(()->found.set(tagged(owner,"jarvis-simple-connect")!=null&&tagged(owner,"jarvis-advanced")!=null));return found.get();});
    await("browser/real native listener not connected",25000,()->TunnelService.hasLocalPeer()&&label(target,"jarvis-bridge-status").contains("پل محلی آماده"));
    String nonce=RoundTripProbe.nonce(),id=JarvisQueue.publishLocalSelfTest(c.getFilesDir(),nonce);
    runOnMainSync(()->target.startActivity(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("jarvis.internal.self_test_id",id)));

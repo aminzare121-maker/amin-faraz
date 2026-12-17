@@ -90,3 +90,10 @@ assert.ok(goalService.includes('GoalRecovery.Plan.create(id,path,objective)'));
 assert.ok(goalService.includes('plan.matches(objective,path)'));
 assert.ok(goalQueue.includes('publishBoundPlan'));
 console.log("GOAL_INITIAL_PLAN_RECOVERY_SCOPE=PASS (source assertions)");
+
+assert.match(main,/jarvis-simple-connect/);
+assert.match(main,/if\(simpleMode\)\{awaitLocalBrowser\(address,/);
+assert.match(browser,/pendingPairAddress=address;pairAttempts=0/);
+assert.match(browser,/tryInternalPairing\(\)/);
+assert.match(browser,/pendingPairAddress=null;localReady=false/);
+console.log("JARVIS_SIMPLE_INTERNAL_HANDOFF_SOURCE=PASS");

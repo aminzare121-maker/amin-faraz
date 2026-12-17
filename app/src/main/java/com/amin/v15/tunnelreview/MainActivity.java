@@ -51,10 +51,47 @@ public final class MainActivity extends Activity {
  private boolean foreground=false;
  private Runnable authTimeout;
  private final Handler h=new Handler(Looper.getMainLooper());
- private final Runnable refresh=new Runnable(){public void run(){status.setText(TunnelService.state);refreshQueue();refreshAction();updateSessionStatus();updateSubscriptionStatus();h.postDelayed(this,800);}};
+ private TextView simpleStatus;
+ private boolean simpleMode;
+ private boolean unifiedHome(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().endsWith(".unified.emulatortest");}
+ private void simpleConnection(){
+  if(!foreground||!deviceUnlocked())return;
+  if(!TunnelService.active){confirmLocalBridge();return;}
+  if(TunnelService.hasLocalPeer()){openApprovedBrowser(null);return;}
+  String address=TunnelService.recoveryAddress();
+  if(address!=null){openApprovedBrowser(address);return;}
+  if(simpleStatus!=null)simpleStatus.setText("اتصال هنوز آماده نیست؛ در صورت توقف، دوباره اتصال را بزنید.");
+ }
+ private void openApprovedBrowser(String address){
+  if(!foreground||!deviceUnlocked()||isFinishing())return;
+  if(address!=null&&!address.equals(TunnelService.recoveryAddress()))return;
+  Intent launch=new Intent().setClassName(getPackageName(),"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT);
+  if(launch.resolveActivity(getPackageManager())==null){Toast.makeText(this,"مرورگر داخلی در دسترس نیست.",Toast.LENGTH_LONG).show();return;}
+  if(address!=null)launch.putExtra("jarvis.internal.pair_address",address);
+  startActivity(launch);
+ }
+ private void awaitLocalBrowser(String address,long deadline){
+  if(!foreground||!deviceUnlocked()||isFinishing())return;
+  if(address.equals(TunnelService.recoveryAddress())){openApprovedBrowser(address);return;}
+  if(android.os.SystemClock.elapsedRealtime()<deadline){h.postDelayed(()->awaitLocalBrowser(address,deadline),300L);return;}
+  if(simpleStatus!=null)simpleStatus.setText("راه‌اندازی اتصال کامل نشد. از امکانات بیشتر، وضعیت اتصال را بررسی کنید.");
+ }
+ private final Runnable refresh=new Runnable(){public void run(){status.setText(TunnelService.state);if(simpleStatus!=null)simpleStatus.setText(TunnelService.hasLocalPeer()?"پل گوشی متصل است؛ اتصال همین گفتگو جداگانه بررسی می‌شود.":TunnelService.active?"در حال آماده‌سازی یا بازیابی اتصال گوشی…":"اتصال گوشی برقرار نیست.");refreshQueue();refreshAction();updateSessionStatus();updateSubscriptionStatus();h.postDelayed(this,800);}};
  @Override public void onCreate(Bundle b){super.onCreate(b);
   ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-  int p=(int)(16*getResources().getDisplayMetrics().density);l.setPadding(p,p,p,p);sc.addView(l);setContentView(sc);
+  int p=(int)(16*getResources().getDisplayMetrics().density);l.setPadding(p,p,p,p);simpleMode=unifiedHome();
+  if(simpleMode){
+   LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);shell.setPadding(p,p,p,p);l.setPadding(0,0,0,0);sc.addView(shell);
+   TextView heading=new TextView(this);heading.setText("جارویس");heading.setTextSize(26);shell.addView(heading);
+   simpleStatus=new TextView(this);simpleStatus.setTag("jarvis-simple-status");simpleStatus.setText("آماده اتصال");shell.addView(simpleStatus);
+   Button connect=new Button(this);connect.setTag("jarvis-simple-connect");connect.setText("شروع گفتگو و اتصال");shell.addView(connect);connect.setOnClickListener(v->simpleConnection());
+   Button project=new Button(this);project.setText("پروژه‌ها و GOAL");shell.addView(project);project.setOnClickListener(v->openPrivateCommand(PhoneGoalActivity.class,false,"مجوز هدف محلی"));
+   Button secretaryHome=new Button(this);secretaryHome.setText("منشی تلفنی");shell.addView(secretaryHome);secretaryHome.setOnClickListener(v->openPrivateCommand(SecretaryActivity.class,false,"باز کردن آرشیو خصوصی منشی"));
+   Button stopHome=new Button(this);stopHome.setText("قطع اتصال");shell.addView(stopHome);stopHome.setOnClickListener(v->stopTunnel());
+   Button advanced=new Button(this);advanced.setTag("jarvis-advanced");advanced.setText("امکانات بیشتر");shell.addView(advanced);shell.addView(l);l.setVisibility(View.GONE);
+   advanced.setOnClickListener(v->{boolean show=l.getVisibility()!=View.VISIBLE;l.setVisibility(show?View.VISIBLE:View.GONE);advanced.setText(show?"بستن امکانات بیشتر":"امکانات بیشتر");});
+  }else sc.addView(l);
+  setContentView(sc);
   TextView title=new TextView(this);title.setText("جارویس — بازوی مستقل اندروید");title.setTextSize(22);l.addView(title);
   TextView info=new TextView(this);info.setText("نسخه جداگانه آزمایش اتصال رسمی MCP. گفتار محلی فارسی، تشخیص نوع درخواست و صف متن MCP. فرمان‌های محلی محدود برای وضعیت گوشی، تنظیمات و هش فایل انتخابی؛ بدون کنترل خودکار صفحه یا VPN؛ نصب‌کننده هوشمند مسیرهای رسمی نصب و ورود را راهنمایی می‌کند. اتصال ۱۰ دقیقه یا تا ۲۴ ساعت در اندروید ۱۴ و پایین‌تر با انتخاب مالک؛ مجوز فرمان نوشتاری همچنان ۱۰ دقیقه، با اعلان و دکمه توقف. شناسه و کلید مخصوص تونل جدید را فقط اینجا وارد کنید؛ در چت نفرستید. کلید ذخیره نمی‌شود.");l.addView(info);
   Button guide=new Button(this);guide.setText("قابلیت‌ها و راهنمای استفاده");l.addView(guide);guide.setOnClickListener(v->startActivity(new Intent(this,CapabilityGuideActivity.class)));
@@ -70,7 +107,7 @@ public final class MainActivity extends Activity {
   Button setup=new Button(this);setup.setText("نصب‌کننده هوشمند — بررسی و تکمیل پیش‌نیازها");l.addView(setup);setup.setOnClickListener(v->startActivity(new Intent(this,SmartSetupActivity.class)));
   id=new EditText(this);id.setSingleLine(true);id.setHint("Tunnel ID");id.setSaveEnabled(false);id.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);l.addView(id);
   key=new EditText(this);key.setSingleLine(true);key.setHint("Runtime key (private)");key.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);key.setSaveEnabled(false);key.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);l.addView(key);
-  longTunnel=new CheckBox(this);longTunnel.setText("ارتباط تا ۲۴ ساعت (پل محلی با قفل یا خروج کامل قطع می‌شود)");longTunnel.setEnabled(Build.VERSION.SDK_INT<35);l.addView(longTunnel);
+  longTunnel=new CheckBox(this);longTunnel.setText("ارتباط تا ۲۴ ساعت (پل محلی با قفل یا خروج کامل قطع می‌شود)");longTunnel.setEnabled(Build.VERSION.SDK_INT<35);if(simpleMode)longTunnel.setChecked(Build.VERSION.SDK_INT<35);l.addView(longTunnel);
   Button start=new Button(this);start.setText("شروع نشست آزمایشی");l.addView(start);start.setOnClickListener(v->confirmStart());
   Button localBridge=new Button(this);localBridge.setText("شروع پل محلی مشابه V15 — بدون کلید OpenAI");l.addView(localBridge);localBridge.setOnClickListener(v->confirmLocalBridge());
   Button recover=new Button(this);recover.setText("بازیابی اتصال داخلی — بدون تکرار فرمان قبلی");l.addView(recover);recover.setOnClickListener(v->runOrdinary("بازیابی اتصال همان نشست محلی",false,this::recoverLocalBrowser));
@@ -128,6 +165,7 @@ public final class MainActivity extends Activity {
   actionStatus=new TextView(this);l.addView(actionStatus);
   approveAction=new Button(this);approveAction.setText("تأیید اجرای فرمان مشخص و ارسال همین نتیجه");l.addView(approveAction);approveAction.setOnClickListener(v->reviewDeviceAction(true));
   declineAction=new Button(this);declineAction.setText("رد درخواست اجرای گوشی");l.addView(declineAction);declineAction.setOnClickListener(v->reviewDeviceAction(false));
+  if(simpleMode){LinearLayout shell=(LinearLayout)l.getParent();for(View action:new View[]{actionStatus,approveAction,declineAction}){l.removeView(action);shell.addView(action,shell.indexOfChild(l));}}
   refreshAction();
   Button clear=new Button(this);clear.setText("لغو درخواست متنی و پاک کردن پاسخ");l.addView(clear);clear.setOnClickListener(v->{stopReplySpeech();cancelOwnerAuth();JarvisQueue.clear(getFilesDir());refreshQueue();});
   IntentFilter filter=new IntentFilter(Intent.ACTION_SCREEN_OFF);if(Build.VERSION.SDK_INT>=33)registerReceiver(screenLock,filter,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(screenLock,filter);receiverRegistered=true;
@@ -167,6 +205,7 @@ public final class MainActivity extends Activity {
  @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] results){
   super.onRequestPermissionsResult(code,permissions,results);
   if(code==15){SubscriptionNotice.check(this);updateSubscriptionStatus();}
+  if(code==1&&simpleMode&&results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED)h.postDelayed(()->{if(foreground&&deviceUnlocked()&&!TunnelService.active)confirmLocalBridge();},300L);
   if(code==71&&voiceStatus!=null)voiceStatus.setText(results.length>0&&results[0]==PackageManager.PERMISSION_GRANTED?"مجوز میکروفون داده شد؛ دوباره ثبت امن صدای مالک را بزنید و اثر انگشت را تأیید کنید.":"مجوز میکروفون رد شد؛ ثبت صدا انجام نمی‌شود.");
  }
  private void prepareEnrollment(){
@@ -193,7 +232,7 @@ public final class MainActivity extends Activity {
   if(!foreground||!deviceUnlocked()||TunnelService.active)return;
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},1);return;}
   final int localMinutes=TunnelLifetime.minutes(Build.VERSION.SDK_INT,longTunnel.isChecked());
-  new AlertDialog.Builder(this).setTitle("مجوز یکپارچه پل محلی جارویس").setMessage("فقط مرورگر سازگار و افزونه مورد اعتماد مالک روی همین گوشی؛ بدون شبکه عمومی، بدون کلید OpenAI. مدت ارتباط "+localMinutes+" دقیقه است و با خاموش شدن صفحه یا توقف دستی قطع می‌شود. با همین تأیید، برای وظیفه ثبت‌شده، وضعیت گوشی، باتری، فضای آزاد و وضعیت عمومی اتصال بدون تأیید تکراری خوانده و به همان نشست تحویل داده می‌شود. هیچ مجوز تازه‌ای برای فایل، حساب، دوربین، میکروفون یا کنترل گوشی اعطا نمی‌شود.").setNegativeButton("لغو",null).setPositiveButton("تأیید و ایجاد کد اتصال",(d,w)->authorizeOwner("فعال کردن پل محلی گوشی",()->{
+  new AlertDialog.Builder(this).setTitle("مجوز یکپارچه پل محلی جارویس").setMessage("فقط مرورگر سازگار و افزونه مورد اعتماد مالک روی همین گوشی؛ بدون شبکه عمومی، بدون کلید OpenAI. مدت ارتباط "+localMinutes+" دقیقه است و با خاموش شدن صفحه یا توقف دستی قطع می‌شود. با همین تأیید، برای وظیفه ثبت‌شده، وضعیت گوشی، باتری، فضای آزاد و وضعیت عمومی اتصال بدون تأیید تکراری خوانده و به همان نشست تحویل داده می‌شود. هیچ مجوز تازه‌ای برای فایل، حساب، دوربین، میکروفون یا کنترل گوشی اعطا نمی‌شود.").setNegativeButton("لغو",null).setPositiveButton(simpleMode?"اتصال":"تأیید و ایجاد کد اتصال",(d,w)->authorizeOwner("فعال کردن پل محلی گوشی",()->{
    if(!foreground||!deviceUnlocked()||TunnelService.active)return;
    byte[] random=new byte[32];new java.security.SecureRandom().nextBytes(random);
    StringBuilder buf=new StringBuilder();for(byte x:random)buf.append(String.format(java.util.Locale.ROOT,"%02x",x&255));java.util.Arrays.fill(random,(byte)0);
@@ -202,6 +241,7 @@ public final class MainActivity extends Activity {
    try{
     startForegroundService(i);grantOwnerSession();
     final String address="ws://127.0.0.1:18765/?token="+token;
+    if(simpleMode){awaitLocalBrowser(address,android.os.SystemClock.elapsedRealtime()+20000L);return;}
     AlertDialog dialog=new AlertDialog.Builder(this)
       .setTitle("نشانی خصوصی اتصال افزونه")
       .setMessage("روی کپی نشانی بزنید و فقط در مرورگر مورد اعتماد جارویس روی همین گوشی جای‌گذاری کنید. نشانی را در چت نفرستید. کد با پایان نشست نامعتبر می‌شود.\n"+address)
@@ -252,7 +292,7 @@ public final class MainActivity extends Activity {
   if(actionStatus==null||approveAction==null||declineAction==null)return;
   DeviceActionBridge.Proposal p=TunnelService.isReady()&&deviceUnlocked()?DeviceActionBridge.current(getFilesDir()):null;
   actionStatus.setText(p==null?"درخواست اجرایی مجاز از ChatGPT در انتظار نیست.":"درخواست ChatGPT برای همان وظیفه تأییدشده: "+DeviceActionBridge.label(p.action())+(DeviceActionBridge.readOnly(p.action())&&TunnelService.ordinaryDiagnosticsEnabled()?"\nاین فرمان فقط‌خواندنی در مجوز نشست محلی قرار دارد؛ تأیید مجدد لازم نیست.":"\nاین فرمان فقط با تأیید همین درخواست در دستیار اجرا می‌شود."));
-  approveAction.setEnabled(p!=null);declineAction.setEnabled(p!=null);
+  approveAction.setEnabled(p!=null);declineAction.setEnabled(p!=null);if(simpleMode){int v=p!=null?View.VISIBLE:View.GONE;actionStatus.setVisibility(v);approveAction.setVisibility(v);declineAction.setVisibility(v);}
  }
  private void reviewDeviceAction(boolean approve){
   if(!foreground||!deviceUnlocked()||!TunnelService.isReady())return;
@@ -625,6 +665,13 @@ public final class MainActivity extends Activity {
   super.onPostResume();
   // Prompt once on first use; skipping is not a readiness or account attestation.
   var prefs=getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE);
+  if(simpleMode){
+   if(!getPackageName().endsWith(".emulatortest")&&!prefs.getBoolean("simple_offered",false)&&!isFinishing()){
+    prefs.edit().putBoolean("simple_offered",true).apply();
+    h.post(()->{if(foreground&&deviceUnlocked()&&!isFinishing())simpleConnection();});
+   }
+   return;
+  }
   if(!prefs.getBoolean("offered",false)&&!isFinishing()){
    prefs.edit().putBoolean("offered",true).apply();
    new AlertDialog.Builder(this).setTitle("راه‌اندازی اولیه جارویس").setMessage("پیش‌نیازهای گوشی، برنامه‌های لازم و مسیر رسمی ورود به حساب‌ها را بررسی کن. هنوز هیچ اتصال یا نصب تأیید نشده است.").setPositiveButton("شروع راه‌انداز",(d,w)->{

@@ -29,8 +29,32 @@ public final class BrowserActivity extends Activity {
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
+ private String pendingPairAddress=null;
+ private int pairAttempts=0;
+ private boolean localReady=false,offerConversation=false;
+ private final Runnable pairRetry=()->tryInternalPairing();
+ private void tryInternalPairing(){
+  if(pendingPairAddress==null||!active||!unlocked()||port==null)return;
+  timer.removeCallbacks(pairRetry);
+  if(pairAttempts>=3){pendingPairAddress=null;status.setText("اتصال گوشی کامل نشد؛ از دستیار دوباره اتصال را بزنید.");return;}
+  pairAttempts++;
+  try{sendPair(pendingPairAddress);timer.postDelayed(pairRetry,12000L);}
+  catch(Exception e){timer.postDelayed(pairRetry,1000L);}
+ }
+ private void sendPair(String address)throws Exception{
+  long duration=android.os.Build.VERSION.SDK_INT<35?86400000L:600000L;
+  pairedUntil=SystemClock.elapsedRealtime()+duration;timer.removeCallbacks(expirePair);timer.postDelayed(expirePair,duration);
+  port.postMessage(new JSONObject().put("op","pair").put("address",address).put("duration_ms",duration));
+ }
+ private void requestConversationControls(){
+  if(!active||!unlocked()||port==null||!localReady)return;
+  String path=conversationPath(pageUrl);if(path==null){status.setText("یک گفتگوی ChatGPT را باز کنید.");return;}
+  if(!controlsRequest.isEmpty())return;
+  try{controlsRequest=java.util.UUID.randomUUID().toString();status.setText("در حال آماده‌سازی اتصال همین گفتگو…");timer.removeCallbacks(controlsTimeout);timer.postDelayed(controlsTimeout,10000L);port.postMessage(new JSONObject().put("op","show_controls").put("path",path).put("request",controlsRequest));}
+  catch(Exception e){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("آماده‌سازی گفتگو ناموفق بود.");}
+ }
  private TextView selfTestStatus;
- private final Runnable controlsTimeout=()->{if(!controlsRequest.isEmpty()){controlsRequest="";status.setText("ابزارها پاسخ ندادند؛ اتصال محلی و باز بودن همین گفتگو را بررسی کنید.");setControlsVisible(true);}};
+ private final Runnable controlsTimeout=()->{if(!controlsRequest.isEmpty()){controlsRequest="";status.setText("اتصال گفتگو تأیید نشد؛ دکمه اتصال همین گفتگو را بزنید.");}};
  private static String conversationPath(String url){try{java.net.URI u=new java.net.URI(url);String p=u.getRawPath();return "https".equalsIgnoreCase(u.getScheme())&&"chatgpt.com".equalsIgnoreCase(u.getHost())&&u.getUserInfo()==null&&(u.getPort()==-1||u.getPort()==443)&&p.matches("/(?:g/[A-Za-z0-9_-]+/)?c/[A-Za-z0-9_-]+/?")?p:null;}catch(Exception e){return null;}}
  private static final int PICK_UPLOAD=73, MIC_PERMISSION=75;
  private boolean webMicGranted;
@@ -225,14 +249,14 @@ public final class BrowserActivity extends Activity {
   controls=new LinearLayout(this);controls.setOrientation(1);root.addView(controls);
   menu.setTag("jarvis-settings-menu");
   menu.setOnClickListener(v->setControlsVisible(controls.getVisibility()!=android.view.View.VISIBLE));
-  status=new TextView(this);status.setTag("jarvis-bridge-status");status.setText("مرورگر اختصاصی آزمایشی؛ ورود با حساب خودتان در صفحه رسمی. هیچ رمز حسابی را در پنل جارویس وارد نکنید.");controls.addView(status);
+  status=new TextView(this);status.setTag("jarvis-bridge-status");status.setText("در صورت نیاز، وارد حساب ChatGPT شوید.");root.addView(status);
   pairing=new EditText(this);pairing.setTag("jarvis-pairing");pairing.setSingleLine(true);pairing.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);pairing.setHint("نشانی خصوصی پل از جارویس");pairing.setSaveEnabled(false);controls.addView(pairing);
   Button pair=new Button(this);pair.setTag("jarvis-pair");pair.setText("اتصال محلی");controls.addView(pair);
   Button cut=new Button(this);cut.setTag("jarvis-disconnect");cut.setText("قطع اتصال جارویس");controls.addView(cut);
   Button home=new Button(this);home.setText("بازگشت به ChatGPT");controls.addView(home);
   Button back=new Button(this);back.setText("صفحه قبل");back.setEnabled(false);controls.addView(back);
   TextView origin=new TextView(this);origin.setText("https://chatgpt.com");origin.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);root.addView(origin);
-  Button tools=new Button(this);tools.setText("ابزارهای گفتگوی جارویس");controls.addView(tools);
+  Button tools=new Button(this);tools.setText("اتصال همین گفتگو");root.addView(tools);
   Button mic=new Button(this);mic.setText("آماده‌سازی میکروفون برای Voice در ChatGPT");controls.addView(mic);
   micStatus=new TextView(this);micStatus.setText("گفتگوی صوتی فقط در صفحه رسمی و با اجازه شما؛ عملکرد واقعی Voice نیازمند آزمون حساب است.");controls.addView(micStatus);
   mic.setOnClickListener(v->{
@@ -242,12 +266,7 @@ public final class BrowserActivity extends Activity {
   });
   micStop=new Button(this);micStop.setText("پایان دسترسی میکروفون وب");micStop.setVisibility(android.view.View.GONE);root.addView(micStop);
   micStop.setOnClickListener(v->stopWebMicrophone());
-  tools.setOnClickListener(v->{
-   if(!active||!unlocked()||port==null){status.setText("ابتدا اتصال محلی را برقرار کنید.");return;}
-   String path=conversationPath(pageUrl);if(path==null){status.setText("ابتدا یک گفتگوی موجود را باز کنید.");return;}
-   try{controlsRequest=java.util.UUID.randomUUID().toString();status.setText("در حال باز کردن ابزارهای همین گفتگو…");timer.removeCallbacks(controlsTimeout);timer.postDelayed(controlsTimeout,10000L);port.postMessage(new JSONObject().put("op","show_controls").put("path",path).put("request",controlsRequest));}
-   catch(Exception e){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("باز کردن ابزارها ناموفق بود.");}
-  });
+  tools.setOnClickListener(v->{if(!localReady){status.setText("ابتدا از دستیار، شروع گفتگو و اتصال را بزنید.");return;}requestConversationControls();});
   Button viewShot=new Button(this);viewShot.setText("تصویر همین گفتگو — با اجازه ارسال");root.addView(viewShot);
   GeckoView view=new GeckoView(this);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
   viewShot.setOnClickListener(v->captureConversationView(view));
@@ -285,6 +304,7 @@ public final class BrowserActivity extends Activity {
     captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();
     android.net.Uri u=url==null?null:android.net.Uri.parse(url);
     origin.setText(u!=null&&u.getHost()!=null?u.getScheme()+"://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort()):"نشانی وب تأیید نشده");
+    if(offerConversation&&localReady&&conversationPath(pageUrl)!=null)requestConversationControls();
    }
   });
   session.setProgressDelegate(new GeckoSession.ProgressDelegate(){
@@ -321,34 +341,35 @@ public final class BrowserActivity extends Activity {
      @Override public void onConnect(WebExtension.Port p){
       if(isDestroyed()||p.sender.environmentType!=WebExtension.MessageSender.ENV_TYPE_EXTENSION||p.sender.session!=null||!EXT_ID.equals(p.sender.webExtension.id)){p.disconnect();return;}
       if(port!=null)port.disconnect();port=p;
-      status.setText("افزونه داخلی آماده است؛ برای شروع کد نشست محلی را وارد کنید.");
+      status.setText("در حال آماده‌سازی ارتباط گوشی…");
       publishVisibility();
       p.setDelegate(new WebExtension.PortDelegate(){
        @Override public void onPortMessage(Object msg,WebExtension.Port from){
         if(port!=from||!active||!(msg instanceof JSONObject))return;
         String s=((JSONObject)msg).optString("state");
-        if("ready".equals(s)){status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");setControlsVisible(false);}
+        if("ready".equals(s)){localReady=true;pendingPairAddress=null;timer.removeCallbacks(pairRetry);pairing.setText("");offerConversation=true;status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");setControlsVisible(false);if(conversationPath(pageUrl)!=null)requestConversationControls();}
         else if(("self_test_pass".equals(s)||"self_test_fail".equals(s))&&!selfTestId.isEmpty()&&selfTestId.equals(((JSONObject)msg).optString("request"))){if(selfTestStatus!=null)selfTestStatus.setText("self_test_pass".equals(s)?"آزمون داخلی: رفت‌وبرگشت پل و باتری انجام شد؛ برای رسید به دستیار برگردید.":"آزمون داخلی ناموفق؛ اتصال یا نتیجه باتری تأیید نشد.");selfTestId="";}
-        else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("ابزارهای همین گفتگو باز شدند.");setControlsVisible(false);}
-        else if("select_chat".equals(s)){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("اتصال ابزارها تأیید نشد؛ ابتدا اتصال محلی را برقرار کنید و گفتگوی مشخص را باز کنید.");setControlsVisible(true);}
+        else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);offerConversation=false;status.setText("برای فعال‌سازی، اجازه اتصال همین گفتگو را تأیید کنید.");setControlsVisible(false);}
+        else if("select_chat".equals(s)){controlsRequest="";timer.removeCallbacks(controlsTimeout);status.setText("اتصال گفتگو تأیید نشد؛ یک گفتگوی مشخص را باز کنید.");}
         else if("goal_session_bound".equals(s)&&isUnified()&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
          String path=((JSONObject)msg).optString("path");
          if(path.equals(conversationPath(pageUrl)))sendBroadcast(new Intent("com.amin.jarvis.GOAL_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));
         }
-        else if("disconnected".equals(s))status.setText("پل قطع است.");
-        else if("error".equals(s))status.setText("خطای پل محلی.");
+        else if("disconnected".equals(s)){localReady=false;status.setText(pendingPairAddress!=null?"در حال اتصال گوشی…":"پل قطع است.");}
+        else if("error".equals(s)){localReady=false;status.setText("در حال بررسی اتصال گوشی…");if(pendingPairAddress!=null){timer.removeCallbacks(pairRetry);timer.postDelayed(pairRetry,1000L);}}
        }
-       @Override public void onDisconnect(WebExtension.Port from){if(port==from){port=null;status.setText("پل قطع است.");}}
+       @Override public void onDisconnect(WebExtension.Port from){if(port==from){port=null;localReady=false;status.setText("پل قطع است.");}}
       });
+      tryInternalPairing();
      }
     },"jarvis_bridge");
-    status.setText("افزونه داخلی مرورگر بارگذاری شد؛ ابتدا اتصال محلی را فعال کنید.");
+    status.setText("در حال آماده‌سازی اتصال داخلی…");
    },e->{if(!isDestroyed())status.setText("بارگذاری افزونه داخلی ناموفق بود.");});
   pair.setOnClickListener(v->{
-   String a=pairing.getText().toString().trim();pairing.setText("");
+   String a=pairing.getText().toString().trim();
    if(!active||!unlocked()||port==null||!a.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){status.setText("نشانی محلی معتبر یا افزونه آماده نیست.");return;}
    new AlertDialog.Builder(this).setTitle("اتصال همین گوشی؟").setMessage("فقط درخواست ثبت‌شده جارویس و پاسخ همان درخواست در گفتگوی وب منتقل می‌شوند. حالت خودکار فقط در گفتگوی انتخابی خودتان و تا پایان پل مالک، حداکثر ۲۴ ساعت در اندروید ۱۴ و پایین‌تر، مجاز است. قفل گوشی و توقف دستی اتصال را قطع می‌کنند.").setNegativeButton("لغو",null).setPositiveButton("اتصال",(d,w)->{
-    if(!active||!unlocked()||port==null)return;try{long duration=android.os.Build.VERSION.SDK_INT<35?86400000L:600000L;pairedUntil=SystemClock.elapsedRealtime()+duration;timer.removeCallbacks(expirePair);timer.postDelayed(expirePair,duration);port.postMessage(new JSONObject().put("op","pair").put("address",a).put("duration_ms",duration));}catch(Exception e){disconnect();status.setText("اتصال ناموفق.");}
+    if(!active||!unlocked()||port==null)return;try{sendPair(a);pairing.setText("");}catch(Exception e){disconnect();status.setText("اتصال ناموفق.");}
    }).show();
   });
   cut.setOnClickListener(v->disconnect());
@@ -365,8 +386,8 @@ public final class BrowserActivity extends Activity {
   incoming.removeExtra("jarvis.internal.pair_address");
   if(!isUnified()||address==null||!unlocked())return;
   if(address.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){
-   disconnect();pairing.setText(address);setControlsVisible(true);
-   status.setText("نشانی نشست جدید از دستیار دریافت شد؛ برای اتصال، دکمه اتصال محلی را بزنید.");
+   disconnect();pendingPairAddress=address;pairAttempts=0;setControlsVisible(false);
+   status.setText("در حال اتصال خودکار گوشی…");tryInternalPairing();
   }
  }
  private void acceptSelfTest(Intent intent){
@@ -384,8 +405,8 @@ public final class BrowserActivity extends Activity {
  }
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);acceptInternalPairing(intent);acceptSelfTest(intent);setIntent(intent);}
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
- private void disconnect(){controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
- @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();showUploadConsent();if(!selfTestId.isEmpty())timer.postDelayed(this::runSelfTest,400L);}
+ private void disconnect(){pendingPairAddress=null;localReady=false;offerConversation=false;timer.removeCallbacks(pairRetry);controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
+ @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();tryInternalPairing();if(offerConversation&&localReady&&conversationPath(pageUrl)!=null)requestConversationControls();showUploadConsent();if(!selfTestId.isEmpty())timer.postDelayed(this::runSelfTest,400L);}
  @Override protected void onPause(){active=false;cancelViewImage();if(!uploadPickerOpen)cancelUpload();stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
  @Override protected void onDestroy(){cancelViewImage();cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
 }

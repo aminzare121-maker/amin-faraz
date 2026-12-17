@@ -3,7 +3,7 @@ def isolated = providers.gradleProperty('jarvisUnifiedEmulatorTest').map { it ==
 def releaseCode = providers.gradleProperty('jarvisReleaseVersionCode').map { v ->
  if (!(v ==~ /[1-9][0-9]{0,9}/) || v.toLong() > 2100000000L) throw new GradleException('Invalid version code')
  return v.toInteger()
-}.getOrElse(20)
+}.getOrElse(21)
 // Optional public issuer key only. Never include a private key in an APK.
 def subscriptionIssuer = providers.gradleProperty('jarvisSubscriptionPublicKey').getOrElse('')
 if (!subscriptionIssuer.isEmpty()) {
