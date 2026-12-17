@@ -4,7 +4,12 @@ set -euo pipefail
 umask 077
 if [[ $# != 2 && $# != 3 ]]; then echo "usage: sign_owner_unified.sh UNSIGNED_APK OUTPUT_APK [PREVIOUS_OWNER_SIGNED_APK]" >&2; exit 2; fi
 : "${ANDROID_HOME:?SDK required}"
-: "${JARVIS_RELEASE_KEYSTORE_B64:?existing owner keystore required}"
+if [[ -n "${JARVIS_RELEASE_KEYSTORE_FILE:-}" && -n "${JARVIS_RELEASE_KEYSTORE_B64:-}" ]]; then
+ echo "Select exactly one owner keystore source" >&2; exit 2
+fi
+if [[ -z "${JARVIS_RELEASE_KEYSTORE_FILE:-}" && -z "${JARVIS_RELEASE_KEYSTORE_B64:-}" ]]; then
+ echo "Existing owner keystore required" >&2; exit 2
+fi
 : "${JARVIS_RELEASE_STORE_PASS:?owner keystore password required}"
 : "${JARVIS_RELEASE_KEY_PASS:?owner key password required}"
 : "${JARVIS_RELEASE_ALIAS:?owner key alias required}"
@@ -19,8 +24,13 @@ trap 'rm -rf "$tmp"' EXIT
 grep -q "^package: name='com.amin.v15.jarvisreview.unified' " "$tmp/input.txt"
 unzip -l "$1" | grep -F 'lib/arm64-v8a/libxul.so' > /dev/null
 unzip -l "$1" | grep -F 'lib/arm64-v8a/libamin_tunnel.so' > /dev/null
-printf '%s' "$JARVIS_RELEASE_KEYSTORE_B64" | base64 --decode > "$tmp/owner.p12"
-unset JARVIS_RELEASE_KEYSTORE_B64
+if [[ -n "${JARVIS_RELEASE_KEYSTORE_FILE:-}" ]]; then
+ [[ -f "$JARVIS_RELEASE_KEYSTORE_FILE" && ! -L "$JARVIS_RELEASE_KEYSTORE_FILE" ]] || { echo "Invalid local keystore path" >&2; exit 2; }
+ cp -- "$JARVIS_RELEASE_KEYSTORE_FILE" "$tmp/owner.p12"
+else
+ printf '%s' "$JARVIS_RELEASE_KEYSTORE_B64" | base64 --decode > "$tmp/owner.p12"
+fi
+unset JARVIS_RELEASE_KEYSTORE_B64 JARVIS_RELEASE_KEYSTORE_FILE
 "$TOOLS/zipalign" -f -P 16 4 "$1" "$tmp/aligned.apk"
 "$TOOLS/apksigner" sign --ks "$tmp/owner.p12" --ks-key-alias "$JARVIS_RELEASE_ALIAS" \
  --ks-pass env:JARVIS_RELEASE_STORE_PASS --key-pass env:JARVIS_RELEASE_KEY_PASS \

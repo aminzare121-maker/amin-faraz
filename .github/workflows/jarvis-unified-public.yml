@@ -163,6 +163,30 @@ jobs:
           grep -F UNIFIED_ANDROID_RELEASE_PREFLIGHT=PASS unified-runtime.txt
           grep -F 'INSTRUMENTATION_CODE: -1' unified-runtime.txt
           ! grep -F UNIFIED_ANDROID_FAILED unified-runtime.txt
+      - name: Build owner-signable staged release after acceptance
+        run: |
+          set -euo pipefail
+          (cd unified-shell; bash "$GITHUB_WORKSPACE/scripts/gradle_maven_retry.sh" :app:assembleRelease)
+          APK=unified-shell/app/build/outputs/apk/release/app-release-unsigned.apk
+          TOOLS="$ANDROID_HOME/build-tools/37.0.0"
+          "$TOOLS/aapt" dump badging "$APK" > staged-release-badging.txt
+          grep -F "package: name='com.amin.v15.jarvisreview.unified'" staged-release-badging.txt
+          unzip -p "$APK" lib/arm64-v8a/libamin_tunnel.so | cmp - app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so
+          unzip -l "$APK" | grep -F 'lib/arm64-v8a/libxul.so'
+          for f in manifest.json background.js content.js protocol.js; do
+            unzip -p "$APK" "assets/jarvis/$f" | cmp - "gecko-shell/app/src/main/assets/jarvis/$f"
+          done
+          if "$TOOLS/apksigner" verify "$APK"; then echo "Unexpected signing key"; exit 1; fi
+          mkdir -p staged-release
+          cp "$APK" staged-release/Jarvis-ARM64-UNSIGNED.apk
+          cp staged-release-badging.txt unified-runtime.txt staged-release/
+          printf '%s\n' "$GITHUB_SHA" > staged-release/source-commit.txt
+          (cd staged-release; sha256sum Jarvis-ARM64-UNSIGNED.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-staged-owner-signing-input
+          path: staged-release/
+          retention-days: 30
       - uses: actions/upload-artifact@v4
         if: always()
         with:
