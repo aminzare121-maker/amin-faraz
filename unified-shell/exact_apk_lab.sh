@@ -29,6 +29,11 @@ cleanup(){
 }
 trap cleanup EXIT
 : "${EXPECTED_SOURCE:?expected source pin required}"
+: "${LAB_API:?API required}"
+: "${LAB_TARGET:?system image target required}"
+case "$LAB_API:$LAB_TARGET" in 33:google_apis_playstore|35:google_apis) ;; *) exit 2;; esac
+IMAGE="system-images;android-$LAB_API;$LAB_TARGET;x86_64"
+printf '%s\n' "$IMAGE" > "$OUT/system-image.txt"
 # Only the known staged artifact from an actual completed build is eligible.
 [[ "$EXPECTED_SOURCE" =~ ^[a-f0-9]{40}$ ]]
 [[ "$(cat "$INPUT/source-commit.txt")" == "$EXPECTED_SOURCE" ]]
@@ -37,7 +42,7 @@ SRC="$INPUT/Jarvis-ARM64-UNSIGNED.apk"
 sha256sum "$SRC" > "$OUT/input-sha256.txt"
 printf '%s\n' "$EXPECTED_SOURCE" > "$OUT/source-commit.txt"
 SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
-"$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install 'platform-tools' 'emulator' 'build-tools;37.0.0' 'system-images;android-33;google_apis;x86_64'
+"$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install 'platform-tools' 'emulator' 'build-tools;37.0.0' "$IMAGE"
 TOOLS="$ANDROID_HOME/build-tools/37.0.0"
 "$TOOLS/aapt" dump badging "$SRC" > "$OUT/badging.txt"
 grep -F "package: name='com.amin.v15.jarvisreview.unified'" "$OUT/badging.txt"
@@ -66,7 +71,7 @@ PY
 test -e /dev/kvm
 sudo chmod a+rw /dev/kvm
 mkdir -p "$ANDROID_AVD_HOME"
-printf 'no\n' | "$(dirname "$SDKMANAGER")/avdmanager" create avd --force -n exact_api33 --package 'system-images;android-33;google_apis;x86_64' -p "$ANDROID_AVD_HOME/exact_api33.avd"
+printf 'no\n' | "$(dirname "$SDKMANAGER")/avdmanager" create avd --force -n exact_api33 --package "$IMAGE" -p "$ANDROID_AVD_HOME/exact_api33.avd"
 "$ANDROID_HOME/emulator/emulator" -avd exact_api33 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -partition-size 2048 -gpu swiftshader_indirect -cores 2 -memory 3072 > "$OUT/emulator.log" 2>&1 &
 EMU=$!
 adb start-server
@@ -76,10 +81,10 @@ for i in $(seq 1 180); do
   sleep 2
 done
 [[ "$(a shell getprop sys.boot_completed | tr -d '\r')" == 1 ]]
-[[ "$(a shell getprop ro.build.version.sdk | tr -d '\r')" == 33 ]]
+[[ "$(a shell getprop ro.build.version.sdk | tr -d '\r')" == "$LAB_API" ]]
 a shell getprop ro.product.cpu.abilist | tee "$OUT/abi.txt"
 a shell getprop ro.dalvik.vm.native.bridge | tee "$OUT/native-bridge.txt"
-grep -Eq '(^|,)arm64-v8a(,|$)' "$OUT/abi.txt" || { echo 'BLOCKED: this API33 image does not advertise ARM64 translation'; exit 3; }
+grep -Eq '(^|,)arm64-v8a(,|$)' "$OUT/abi.txt" || { echo 'BLOCKED: selected image does not advertise ARM64 translation'; exit 3; }
 a shell input keyevent 82
 a install --abi arm64-v8a "$TMP/test.apk" | tee "$OUT/install.txt"
 grep -F Success "$OUT/install.txt"
@@ -115,8 +120,9 @@ done
 a logcat -d -b crash > "$OUT/crash.log"
 ! grep -F "Process: $PKG" "$OUT/crash.log"
 # This is intentionally NOT a full release acceptance receipt.
-cat > "$OUT/result.txt" <<'EOF'
-EXACT_APK_ANDROID13_INSTALL_AND_HOME=PASS
+printf 'ANDROID_API=%s\n' "$LAB_API" > "$OUT/result.txt"
+cat >> "$OUT/result.txt" <<'EOF'
+EXACT_APK_INSTALL_AND_HOME=PASS
 ARM64_EXECUTION=translated on x86_64 emulator, not physical ARM64
 OWNER_SIGNATURE=NOT_TESTED
 LIVE_CHATGPT_ACCOUNT_BINDING=NOT_TESTED
