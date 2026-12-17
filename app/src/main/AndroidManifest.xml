@@ -20,6 +20,7 @@
  <activity android:name=".FileWorkspaceActivity" android:exported="false"/>
  <activity android:name=".RecipeActivity" android:exported="false"/>
  <activity android:name=".PhoneGoalActivity" android:exported="false"/>
+ <activity android:name=".ReleasePreflightActivity" android:exported="false"/>
  <activity android:name=".UpdateApkActivity" android:exported="false"/>
  <provider android:name=".UpdateApkProvider" android:authorities="${applicationId}.verifiedupdate" android:exported="false" android:grantUriPermissions="true"/>
  <activity android:name=".AppManagerActivity" android:exported="false"/>
