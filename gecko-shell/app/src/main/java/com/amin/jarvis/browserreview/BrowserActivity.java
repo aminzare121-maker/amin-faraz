@@ -53,6 +53,20 @@ public final class BrowserActivity extends Activity {
   pairedUntil=SystemClock.elapsedRealtime()+duration;timer.removeCallbacks(expirePair);timer.postDelayed(expirePair,duration);
   port.postMessage(new JSONObject().put("op","pair").put("address",address).put("duration_ms",duration));
  }
+ // Explicit owner click starts existing native authorization, never grants it silently.
+ private void connectFromToolbar(){
+  if(!active||!unlocked()){Toast.makeText(this,"برای اتصال، گوشی باید باز و جارویس فعال باشد.",Toast.LENGTH_LONG).show();return;}
+  if(!localReady||pairedUntil<=SystemClock.elapsedRealtime()){
+   if(isUnified()){
+    status.setText("در حال باز کردن راه‌انداز اتصال گوشی؛ تأیید مالک لازم است.");
+    try{startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra("jarvis.internal.connect_requested",true));}
+    catch(android.content.ActivityNotFoundException e){status.setText("راه‌انداز اتصال در دسترس نیست.");Toast.makeText(this,"راه‌انداز اتصال در دسترس نیست.",Toast.LENGTH_LONG).show();}
+   }else{setControlsVisible(true);status.setText("ابتدا نشانی خصوصی پل را وارد کنید.");Toast.makeText(this,"ابتدا نشانی خصوصی پل را وارد کنید.",Toast.LENGTH_LONG).show();}
+   return;
+  }
+  if(conversationPath(pageUrl)==null){status.setText("پل گوشی آماده است؛ یک گفتگوی موجود را باز کنید یا گفتگو را شروع کنید.");Toast.makeText(this,"پل گوشی آماده است؛ ابتدا یک گفتگوی ChatGPT را باز کنید.",Toast.LENGTH_LONG).show();return;}
+  requestConversationControls();
+ }
  private void requestConversationControls(){
   if(!active||!unlocked()||port==null||!localReady)return;
   String path=conversationPath(pageUrl);if(path==null){status.setText("یک گفتگوی ChatGPT را باز کنید.");return;}
@@ -381,11 +395,13 @@ public final class BrowserActivity extends Activity {
   toolbar.addView(menu,new LinearLayout.LayoutParams(44*dp,44*dp));
   TextView brand=new TextView(this);shellBrand=brand;brand.setTag("jarvis-brand");brand.setText("JARVIS AMIN");brand.setTextSize(20);brand.setTypeface(null,android.graphics.Typeface.BOLD);brand.setTextDirection(android.view.View.TEXT_DIRECTION_LTR);brand.setGravity(android.view.Gravity.CENTER);
   toolbar.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-  Button tools=new Button(this);shellTools=tools;tools.setText("اتصال");tools.setContentDescription("اتصال همین گفتگو");tools.setMinHeight(0);tools.setMinimumHeight(0);tools.setPadding(8*dp,0,8*dp,0);toolbar.addView(tools,new LinearLayout.LayoutParams(-2,44*dp));
+  Button tools=new Button(this);shellTools=tools;tools.setText("اتصال");tools.setTag("jarvis-toolbar-connect");tools.setContentDescription("اتصال همین گفتگو");tools.setMinHeight(0);tools.setMinimumHeight(0);tools.setPadding(8*dp,0,8*dp,0);toolbar.addView(tools,new LinearLayout.LayoutParams(-2,44*dp));
   if(isUnified()){
    selfTestStatus=new TextView(this);selfTestStatus.setVisibility(android.view.View.GONE);root.addView(selfTestStatus);
   }
   controls=new LinearLayout(this);controls.setOrientation(1);controls.setFocusableInTouchMode(true);root.addView(controls);
+  TextView appVersion=new TextView(this);appVersion.setTag("jarvis-apk-version");try{appVersion.setText("نسخه برنامه: "+getPackageManager().getPackageInfo(getPackageName(),0).versionName);}catch(android.content.pm.PackageManager.NameNotFoundException e){appVersion.setText("نسخه برنامه: نامشخص");}controls.addView(appVersion);
+  TextView extensionLabel=new TextView(this);extensionLabel.setText("نسخه افزونه داخلی:");controls.addView(extensionLabel);
   extensionReceipt=new TextView(this);extensionReceipt.setTag("jarvis-extension-version");extensionReceipt.setText("در انتظار بررسی نسخه افزونه");controls.addView(extensionReceipt);
   downloadStatus=new TextView(this);downloadStatus.setTag("jarvis-download-status");downloadStatus.setText("دانلود: هنوز جریان فایل از مرورگر دریافت نشده است.");controls.addView(downloadStatus);
   if(isUnified()){
@@ -416,7 +432,7 @@ public final class BrowserActivity extends Activity {
   });
   micStop=new Button(this);micStop.setText("پایان دسترسی میکروفون وب");micStop.setVisibility(android.view.View.GONE);root.addView(micStop);
   micStop.setOnClickListener(v->stopWebMicrophone());
-  tools.setOnClickListener(v->{if(!localReady){status.setText("ابتدا از دستیار، شروع گفتگو و اتصال را بزنید.");return;}requestConversationControls();});
+  tools.setOnClickListener(v->connectFromToolbar());
   Button viewShot=new Button(this);viewShot.setText("تصویر همین گفتگو — با اجازه ارسال");controls.addView(viewShot);
   GeckoView view=new GeckoView(this);root.addView(view,new LinearLayout.LayoutParams(-1,0,1));
   viewShot.setOnClickListener(v->{setControlsVisible(false);timer.postDelayed(()->captureConversationView(view),300L);});
@@ -546,6 +562,7 @@ public final class BrowserActivity extends Activity {
    },e->{if(!isDestroyed()){status.setText("بارگذاری افزونه داخلی ناموفق بود.");extensionReceipt.setText("ناموفق");openInitialPage(view);}});
   pair.setOnClickListener(v->{
    String a=pairing.getText().toString().trim();
+   if(a.isEmpty()&&isUnified()){connectFromToolbar();return;}
    if(!active||!unlocked()||port==null||!a.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){status.setText("نشانی محلی معتبر یا افزونه آماده نیست.");return;}
    new AlertDialog.Builder(this).setTitle("اتصال همین گوشی؟").setMessage("فقط درخواست ثبت‌شده جارویس و پاسخ همان درخواست در گفتگوی وب منتقل می‌شوند. حالت خودکار فقط در گفتگوی انتخابی خودتان و تا پایان پل مالک، حداکثر ۲۴ ساعت در اندروید ۱۴ و پایین‌تر، مجاز است. قفل گوشی و توقف دستی اتصال را قطع می‌کنند.").setNegativeButton("لغو",null).setPositiveButton("اتصال",(d,w)->{
     if(!active||!unlocked()||port==null)return;try{sendPair(a);pairing.setText("");}catch(Exception e){disconnect();status.setText("اتصال ناموفق.");}
