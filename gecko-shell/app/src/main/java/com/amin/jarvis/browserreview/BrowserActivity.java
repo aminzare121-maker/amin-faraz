@@ -374,6 +374,13 @@ public final class BrowserActivity extends Activity {
        @Override public void onPortMessage(Object msg,WebExtension.Port from){
         if(port!=from||!active||!(msg instanceof JSONObject))return;
         String s=((JSONObject)msg).optString("state");
+        if("open_native_tools".equals(s)){
+         String requested=((JSONObject)msg).optString("path");
+         String exact=conversationPath(pageUrl);
+         if(!isUnified()||!unlocked()||!captureAllowedUrl(pageUrl)||!(requested.equals(exact)||("/".equals(requested)&&("https://chatgpt.com/".equals(pageUrl)||"https://chatgpt.com".equals(pageUrl)))))return;
+         setControlsVisible(true);
+         return;
+        }
         if("ready".equals(s)){localReady=true;pendingPairAddress=null;timer.removeCallbacks(pairRetry);pairing.setText("");offerConversation=true;status.setText("پل محلی آماده؛ اتصال واقعی به حساب هنوز آزمون نشده.");setControlsVisible(false);if(conversationPath(pageUrl)!=null)requestConversationControls();}
         else if(("self_test_pass".equals(s)||"self_test_fail".equals(s))&&!selfTestId.isEmpty()&&selfTestId.equals(((JSONObject)msg).optString("request"))){if(selfTestStatus!=null)selfTestStatus.setText("self_test_pass".equals(s)?"آزمون داخلی: رفت‌وبرگشت پل و باتری انجام شد؛ برای رسید به دستیار برگردید.":"آزمون داخلی ناموفق؛ اتصال یا نتیجه باتری تأیید نشد.");selfTestId="";}
         else if("controls_opened".equals(s)&&!controlsRequest.isEmpty()&&controlsRequest.equals(((JSONObject)msg).optString("request"))){controlsRequest="";timer.removeCallbacks(controlsTimeout);offerConversation=false;status.setText("برای فعال‌سازی JARVIS AMIN، اجازه همین گفتگو را تأیید کنید.");setControlsVisible(false);}

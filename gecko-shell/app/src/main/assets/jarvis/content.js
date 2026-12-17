@@ -6,10 +6,19 @@
  const attempted=new Set();
  const host=document.createElement("div");
  host.style.cssText="position:fixed;right:8px;top:80px;z-index:2147483647;display:none";
- const showControls=()=>{host.style.display="block";};
- const hideControls=()=>{host.style.display="none";};
+ let entry=null;
+ const showControls=()=>{
+  host.style.display="block";
+  if(entry?.isConnected){
+   const r=entry.getBoundingClientRect();
+   host.style.right=Math.max(8,Math.min(innerWidth-16,innerWidth-r.right))+"px";
+   host.style.top=Math.max(8,Math.min(innerHeight-160,r.bottom+6))+"px";
+   entry.setAttribute("aria-expanded","true");
+  }
+ };
+ const hideControls=()=>{host.style.display="none";if(entry)entry.setAttribute("aria-expanded","false");};
  const root=host.attachShadow({mode:"closed"});
- const wrap=document.createElement("div");wrap.style.cssText="background:#fff;color:#111;border:1px solid #555;border-radius:8px;padding:6px;max-width:230px;font:14px sans-serif;direction:rtl";
+ const wrap=document.createElement("div");wrap.style.cssText="background:#fff;color:#111;border:1px solid #555;border-radius:8px;padding:6px;max-width:min(280px,calc(100vw - 24px));max-height:70vh;overflow:auto;box-shadow:0 6px 24px #0003;font:14px sans-serif;direction:rtl";
  const brand=document.createElement("strong");brand.textContent="JARVIS AMIN";brand.style.cssText="display:block;direction:ltr;font-size:15px;margin:3px 4px 8px";wrap.append(brand);
  const status=document.createElement("div");status.textContent="آماده اتصال گفتگو";
  function button(label,fn){const b=document.createElement("button");b.type="button";b.textContent=label;b.style.cssText="display:block;margin:4px;padding:6px";b.addEventListener("click",e=>{if(e.isTrusted)fn();});wrap.append(b);return b;}
@@ -29,6 +38,34 @@
    }
   }
   if(document.title==="ChatGPT")document.title="JARVIS AMIN";
+ }
+ // One clearly independent Jarvis entry, alongside an existing official Apps/Plugins control.
+ // Never replace, move, or click the site's controls. If the Apps control is not visible,
+ // attach beside the existing composer tools button, not an arbitrary message or account control.
+ function ordinaryPage(){return location.origin==="https://chatgpt.com"&&document.visibilityState==="visible"&&(chatPath()||path()==="/")&&!!composer();}
+ function findPluginAnchor(){
+  const shown=n=>n?.isConnected&&n.getBoundingClientRect().width>0&&n.getBoundingClientRect().height>0;
+  const labels=new Set(["apps","plugins","افزونه‌ها","افزونه ها","برنامه‌ها","برنامه ها"]);
+  const nav=Array.from(document.querySelectorAll("nav a[href],nav button,aside a[href],aside button,[role='navigation'] a[href],[role='navigation'] button"));
+  const apps=nav.filter(n=>shown(n)&&(labels.has((n.getAttribute("aria-label")||n.textContent||"").trim().toLowerCase())||["/apps","/plugins"].includes(n.getAttribute("href"))));
+  if(apps.length===1)return apps[0];
+  const plus=Array.from(document.querySelectorAll("#composer-plus-btn,button[data-testid='composer-plus-btn'],button[data-testid='composer-attachments-button']"));
+  const unique=[...new Set(plus)].filter(shown);
+  return unique.length===1?unique[0]:null;
+ }
+ function syncPluginEntry(){
+  if(!ordinaryPage()){entry?.remove();entry=null;hideControls();return;}
+  const anchor=findPluginAnchor();
+  if(!anchor){entry?.remove();entry=null;hideControls();return;}
+  if(!entry){
+   entry=document.createElement("button");entry.type="button";entry.id="jarvis-amin-plugin-entry";
+   entry.textContent="افزونه جارویس";
+   entry.setAttribute("aria-label","افزونه جارویس — امکانات مستقل JARVIS AMIN");
+   entry.setAttribute("aria-expanded","false");
+   entry.style.cssText="font:inherit;color:inherit;background:transparent;border:1px solid currentColor;border-radius:12px;padding:4px 8px;cursor:pointer;white-space:nowrap;flex-shrink:0";
+   entry.addEventListener("click",e=>{if(!e.isTrusted||!ordinaryPage())return;e.preventDefault();e.stopPropagation();if(host.style.display==="none")showControls();else hideControls();});
+  }
+  if(anchor.nextElementSibling!==entry)anchor.insertAdjacentElement("afterend",entry);
  }
  function valid(q){return q&&q.path===path()&&q.expires>Date.now();}
  function auto(){return session&&session.path===path()&&session.until>Date.now()&&session.deadline>performance.now();}
@@ -92,6 +129,13 @@
  extra.append(button("شروع نشست GOAL پروژه",()=>startSession("goal_project")));
  extra.append(button("شروع نشست مستقل آزمون منشی",()=>startSession("secretary_review")));
  extra.append(button("توقف نشست همین گفتگو",stop));
+ button("همه امکانات گوشی، پروژه‌ها و تنظیمات",async()=>{
+  if(!ordinaryPage())return;
+  try{
+   const r=await browser.runtime.sendMessage({op:"open_native_tools"});
+   if(r?.ok)hideControls();else status.textContent="باز کردن امکانات گوشی ممکن نیست.";
+  }catch(e){status.textContent="اتصال به امکانات گوشی برقرار نیست.";}
+ });
  async function transfer(automatic){
   if(busy||current&&valid(current)||!visible()||generation()||!composer()||composer().innerText.trim()||automatic&&!auto())return;
   const before=path(),grant=session;busy=true;
@@ -133,7 +177,7 @@
   }catch(e){status.textContent="ارتباط ناموفق.";}finally{busy=false;}
  });
  async function tick(){
-  brandConversationHeader();
+  brandConversationHeader();syncPluginEntry();
   if(visible())try{const p=await browser.runtime.sendMessage({op:"poll_controls"});if(p?.ok&&typeof p.request==="string"&&visible()){showControls();await browser.runtime.sendMessage({op:"controls_opened",request:p.request});}}catch(e){}
   if(session&&!auto()){stop();return;}
   if(!session&&visible())await resumeGoal();
@@ -189,6 +233,7 @@
   if(sender.id!==browser.runtime.id||m?.op!=="show_controls"||!visible())return {ok:false};
   showControls();return {ok:true};
  });
+ syncPluginEntry();
  const timer=setInterval(()=>{tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();});},1500);
- window.addEventListener("pagehide",()=>{clearInterval(timer);if(session?.kind!=="goal_project")stop();},{once:true});
+ window.addEventListener("pagehide",()=>{clearInterval(timer);entry?.remove();if(session?.kind!=="goal_project")stop();},{once:true});
 })();

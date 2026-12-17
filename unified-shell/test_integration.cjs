@@ -114,3 +114,13 @@ assert.ok(browser.includes('root.addView(view,new LinearLayout.LayoutParams(-1,0
 assert.ok(browser.includes('onBackPressed()'));
 assert.ok(brandedContent.includes('node.firstChild.nodeValue="JARVIS AMIN"'));
 console.log("JARVIS_ORIGINAL_WEB_VIEWPORT_AND_LABEL_ONLY=PASS (source assertions)");
+
+assert.ok(brandedContent.includes('entry.id="jarvis-amin-plugin-entry"'));
+assert.ok(brandedContent.includes('entry.textContent="افزونه جارویس"'));
+assert.ok(brandedContent.includes('anchor.insertAdjacentElement("afterend",entry)'));
+assert.ok(brandedContent.includes('if(!e.isTrusted||!ordinaryPage())return;'));
+assert.ok(brandedContent.includes('entry?.remove();entry=null;hideControls();return;'));
+const pluginBackground=read("gecko-shell/app/src/main/assets/jarvis/background.js");
+assert.ok(pluginBackground.includes('if(sender.frameId!==0||!nativeVisible||!native)return {ok:false};'));
+assert.ok(browser.includes('if("open_native_tools".equals(s))'));
+console.log("JARVIS_SINGLE_PLUGIN_ENTRY_AND_LOCAL_MENU_SCOPE=PASS (source assertions)");
