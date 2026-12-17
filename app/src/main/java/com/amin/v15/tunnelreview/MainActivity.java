@@ -357,6 +357,13 @@ public final class MainActivity extends Activity {
  }
  private void updateLocalSelfTest(){
   if(localProbeStatus==null||localProbe==null)return;
+  // Read only the already committed receipt for this exact in-memory challenge.
+  // Expiry still blocks every new action; this is not evidence of live ChatGPT.
+  org.json.JSONObject receipt=JarvisQueue.read(new java.io.File(getFilesDir(),JarvisQueue.REPLY));
+  if(receipt!=null&&RoundTripProbe.historicalLocalReceipt(localProbe,System.currentTimeMillis(),receipt.optString("id"),receipt.optString("text"),receipt.optString("receipt_kind"),receipt.optString("battery"),receipt.optLong("recorded_at_ms",-1))){
+   localProbeStatus.setText("آزمون داخلی موفق در زمان اجرا: "+receipt.optString("battery")+"\nرسید همان آزمون؛ اتصال زنده ChatGPT هنوز تأیید نشده است.");
+   localProbe=null;return;
+  }
   org.json.JSONObject q=JarvisQueue.current(getFilesDir()),r=JarvisQueue.reply(getFilesDir(),q);
   var state=RoundTripProbe.evaluate(localProbe,TunnelService.hasLocalPeer(),System.currentTimeMillis(),q==null?null:q.optString("id"),r==null?null:r.optString("id"),r==null?null:r.optString("text"));
   if(state==RoundTripProbe.State.MATCHED){

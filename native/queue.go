@@ -94,8 +94,18 @@ func replyRequestTool(ctx context.Context,_ *mcp.CallToolRequest,r Reply)(*mcp.C
   if (q.Kind=="goal_project"||q.Kind=="goal_repair")&&readLimited(replyPath,&previous)==nil&&previous==r{return resultText(QueueStatus{State:"already_answered_exact",ID:q.ID})}
   return resultText(QueueStatus{State:"already_answered",ID:q.ID})
  }
- if q.Kind=="local_self_test"||q.Kind=="connection_probe"{var a DeviceActionResult;if r.Text!=q.Text||readLimited(actionResultPath,&a)!=nil||a.ID!=q.ID||a.Action!="battery"||a.State!="completed"||a.Text==""||(q.Kind=="connection_probe"&&!regexp.MustCompile("^شارژ باتری: (100|[1-9]?[0-9])٪$").MatchString(a.Text)){return nil,QueueStatus{},errors.New("self-test requires exact nonce and completed device action")}}
- b,e:=json.Marshal(r);if e!=nil{return nil,QueueStatus{},e}
+ // Preserve a completed LOCAL test receipt in the same atomic reply file.
+ // It is historical evidence only: loadRequest and all action authorization
+ // continue to reject expired/revoked tasks; no additional files or grants.
+ var output any=r
+ if q.Kind=="local_self_test"||q.Kind=="connection_probe"{
+  var a DeviceActionResult
+  if r.Text!=q.Text||readLimited(actionResultPath,&a)!=nil||a.ID!=q.ID||a.Action!="battery"||a.State!="completed"||!regexp.MustCompile("^شارژ باتری: (100|[1-9]?[0-9])٪$").MatchString(a.Text){return nil,QueueStatus{},errors.New("self-test requires exact nonce and completed device action")}
+  if q.Kind=="local_self_test"{
+   output=struct{Reply;ReceiptKind string `json:"receipt_kind"`;Battery string `json:"battery"`;Recorded int64 `json:"recorded_at_ms"`}{r,"local_self_test",a.Text,time.Now().UnixMilli()}
+  }
+ }
+ b,e:=json.Marshal(output);if e!=nil{return nil,QueueStatus{},e}
  f,e:=os.CreateTemp(".","jarvis-reply-*.tmp");if e!=nil{return nil,QueueStatus{},e};defer os.Remove(f.Name())
  if _,e=f.Write(b);e!=nil{f.Close();return nil,QueueStatus{},e}
  if e=f.Sync();e!=nil{f.Close();return nil,QueueStatus{},e};if e=f.Close();e!=nil{return nil,QueueStatus{},e}

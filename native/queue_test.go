@@ -62,3 +62,25 @@ func TestChatBoundConnectionProof(t *testing.T){
  if _,_,e:=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:q.Text,Conversation:"/c/other"});e==nil{t.Fatal("wrong conversation")}
  if _,r,e:=replyRequestTool(ctx,nil,reply);e!=nil||r.State!="reply_written"{t.Fatal(r,e)}
 }
+
+// Evidence for an expired test remains displayable but cannot authorize a new action.
+func TestLocalSelfTestHistoricalReceipt(t *testing.T){
+ t.Chdir(t.TempDir());ctx:=context.Background()
+ q:=testRequest(t,"12121212-1212-1212-1212-121212121212","34343434-3434-3434-3434-343434343434")
+ q.Kind="local_self_test";q.Expires=time.Now().UnixMilli()+45000;q.BootExpires=q.BootIssued+45000
+ b,_:=json.Marshal(q);if e:=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ r:=Reply{ID:q.ID,Text:q.Text}
+ if _,_,e:=replyRequestTool(ctx,nil,r);e==nil{t.Fatal("missing battery accepted")}
+ a:=DeviceActionResult{ID:q.ID,Action:"battery",State:"completed",Text:"شارژ باتری: 101٪"}
+ b,_=json.Marshal(a);if e:=os.WriteFile(actionResultPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,_,e:=replyRequestTool(ctx,nil,r);e==nil{t.Fatal("invalid battery accepted")}
+ a.Text="شارژ باتری: 37٪";b,_=json.Marshal(a);if e:=os.WriteFile(actionResultPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,s,e:=replyRequestTool(ctx,nil,r);e!=nil||s.State!="reply_written"{t.Fatal(s,e)}
+ var receipt struct{Reply;ReceiptKind string `json:"receipt_kind"`;Battery string `json:"battery"`;Recorded int64 `json:"recorded_at_ms"`}
+ if e:=readLimited(replyPath,&receipt);e!=nil||receipt.Reply!=r||receipt.ReceiptKind!="local_self_test"||receipt.Battery!=a.Text||receipt.Recorded>=q.Expires||receipt.Recorded<q.Expires-60000{t.Fatal("bad receipt",receipt,e)}
+ q.Expires=time.Now().UnixMilli()-1;b,_=json.Marshal(q);if e:=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,s,e:=readRequestTool(ctx,nil,struct{}{});e!=nil||s.State!="empty_or_expired"{t.Fatal("expired task became live",s,e)}
+ if _,_,e:=proposeActionTool(ctx,nil,ActionArgs{ID:q.ID,Action:"battery"});e==nil{t.Fatal("expired receipt authorized action")}
+ if _,_,e:=replyRequestTool(ctx,nil,r);e==nil{t.Fatal("expired reply accepted")}
+ if e:=readLimited(replyPath,&receipt);e!=nil||receipt.Battery!=a.Text{t.Fatal("historical receipt missing",e)}
+}
