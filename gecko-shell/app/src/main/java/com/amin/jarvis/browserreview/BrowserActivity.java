@@ -639,12 +639,14 @@ public final class BrowserActivity extends Activity {
    status.setText("در حال اتصال خودکار گوشی…");tryInternalPairing();
   }
  }
+ private final Runnable selfTestDispatch=this::runSelfTest;
+ private void scheduleSelfTest(){timer.removeCallbacks(selfTestDispatch);timer.postDelayed(selfTestDispatch,400L);}
  private void acceptSelfTest(Intent intent){
   if(intent==null)return;String id=intent.getStringExtra("jarvis.internal.self_test_id");intent.removeExtra("jarvis.internal.self_test_id");
   if(!isUnified()||!unlocked()||id==null||!id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))return;
   selfTestId=id;
   if(selfTestStatus!=null){selfTestStatus.setVisibility(android.view.View.VISIBLE);selfTestStatus.setText("آزمون داخلی در حال بررسی پل محلی؛ هیچ اطلاعاتی به صفحه وب ارسال نمی‌شود.");}
-  if(active)timer.postDelayed(this::runSelfTest,400L);
+  if(active)scheduleSelfTest();
  }
  private void runSelfTest(){
   if(selfTestId.isEmpty()||!active||!unlocked())return;
@@ -654,8 +656,8 @@ public final class BrowserActivity extends Activity {
  }
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);acceptInternalPairing(intent);acceptSelfTest(intent);setIntent(intent);}
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
- private void disconnect(){taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);pendingPairAddress=null;localReady=false;offerConversation=false;timer.removeCallbacks(pairRetry);controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
- @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();tryInternalPairing();if(offerConversation&&localReady&&conversationPath(pageUrl)!=null)requestConversationControls();showUploadConsent();if(!selfTestId.isEmpty())timer.postDelayed(this::runSelfTest,400L);}
+ private void disconnect(){timer.removeCallbacks(selfTestDispatch);taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);pendingPairAddress=null;localReady=false;offerConversation=false;timer.removeCallbacks(pairRetry);controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
+ @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();tryInternalPairing();if(offerConversation&&localReady&&conversationPath(pageUrl)!=null)requestConversationControls();showUploadConsent();if(!selfTestId.isEmpty())scheduleSelfTest();}
  @Override protected void onPause(){active=false;cancelViewImage();if(!uploadPickerOpen)cancelUpload();stopWebMicrophone();refreshCaptureProtection();publishVisibility();if(!unlocked())disconnect();super.onPause();}
  @Override protected void onDestroy(){cancelDownload();cancelViewImage();cancelUpload();rejectPendingMicrophone();webMicGranted=false;disconnect();if(lockRegistered){unregisterReceiver(locked);lockRegistered=false;}if(port!=null){port.disconnect();port=null;}if(session!=null)session.close();super.onDestroy();}
 }

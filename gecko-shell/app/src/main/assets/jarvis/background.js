@@ -8,7 +8,7 @@ function discardExpiredOrdinaryTask(){if(!busy&&task&&["task","connection_probe"
 let recoveryAddress=null,recoveryTimer=null,recoveryDelay=500;
 function close(recover=false){
  const keep=recover&&bound?.kind==="goal_project"&&recoveryAddress&&performance.now()<pairDeadline&&performance.now()<bound.deadline&&bound.until>Date.now();
- const old=ws;ws=null;ready=false;busy=false;controlsRequest=null;nativeTaskAuthorization=null;
+ const old=ws;ws=null;ready=false;busy=false;controlsRequest=null;nativeTaskAuthorization=null;localTestAttempt=null;
  if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}
  if(!keep){task=null;bound=null;pairDeadline=0;recoveryAddress=null;recoveryDelay=500;}
  if(old)old.close();
@@ -73,12 +73,16 @@ function pair(address,durationMs=600000,resume=false){
   }catch(e){if(ws===s){close(true);notice("error");}}
  };
 }
-let nativeAttempts=0,nativeRetry=null;
+let nativeAttempts=0,nativeRetry=null,localTestAttempt=null;
 async function localSelfTest(request){
  const validId=x=>typeof x==="string"&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(x);
  const report=state=>{try{native.postMessage({state,request});}catch(e){}};
+ // The Activity can deliver the same callback twice during a resume. A
+ // duplicate must neither run the battery command nor report a false failure.
+ if(localTestAttempt?.request===request&&localTestAttempt.connection===ws)return;
  if(!validId(request)||!ready||!nativeVisible||busy||performance.now()>=pairDeadline){report("self_test_fail");return;}
  const connection=ws;
+ localTestAttempt={request,connection};
  const live=()=>ws===connection&&ready&&nativeVisible&&performance.now()<pairDeadline;
  busy=true;
  try{
