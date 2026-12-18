@@ -69,8 +69,12 @@ func TestMCPProtocolRoundTrip(t *testing.T) {
  state("propose_device_action",action,"awaiting_owner")
  resultArgs:=map[string]any{"id":id}
  state("read_device_action_result",resultArgs,"awaiting_owner")
+ // Invalid legacy success receipt must be downgraded by the MCP server.
  write(actionResultPath,DeviceActionResult{ID:id,Action:"battery",State:"completed",Text:"synthetic"})
- if state("read_device_action_result",resultArgs,"completed")["text"]!="synthetic" { t.Fatal("result text mismatch") }
+ state("read_device_action_result",resultArgs,"failed")
+ // Valid percentage is a synthetic fixture, not a physical phone reading.
+ write(actionResultPath,DeviceActionResult{ID:id,Action:"battery",State:"completed",Text:"شارژ باتری: 53٪"})
+ if state("read_device_action_result",resultArgs,"completed")["text"]!="شارژ باتری: 53٪" { t.Fatal("result text mismatch") }
  reply:=map[string]any{"id":id,"text":"پاسخ آزمایشی"}
  state("reply_request",reply,"reply_written")
  state("reply_request",reply,"already_answered")
