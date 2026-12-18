@@ -81,7 +81,7 @@ public final class MainActivity extends Activity {
  private void advanceSetupProbe(){
   if(!setupProbePending&&"awaiting_authorized_peer".equals(getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).getString("probe_state","")))setupProbePending=true;
   if(!setupProbePending||!foreground||!deviceUnlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!TunnelService.hasLocalPeer())return;
-  if(localProbe!=null)return;
+  if(localProbe!=null||!getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).getString("probe_id","").isEmpty())return;
   setupProbePending=false;
   setupEvidence("attempted");
   startLocalSelfTest();
@@ -404,7 +404,7 @@ public final class MainActivity extends Activity {
   // Expiry still blocks every new action; this is not evidence of live ChatGPT.
   org.json.JSONObject receipt=JarvisQueue.read(new java.io.File(getFilesDir(),JarvisQueue.REPLY));
   if(receipt!=null&&RoundTripProbe.historicalLocalReceipt(localProbe,System.currentTimeMillis(),receipt.optString("id"),receipt.optString("text"),receipt.optString("receipt_kind"),receipt.optString("battery"),receipt.optLong("recorded_at_ms",-1))){
-   getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putString("probe_state","local_verified").apply();
+   setupEvidence("local_verified");
    localProbeStatus.setText("آزمون داخلی موفق در زمان اجرا: "+receipt.optString("battery")+"\nرسید همان آزمون؛ اتصال زنده ChatGPT هنوز تأیید نشده است.");
    clearLocalProbe();return;
   }
