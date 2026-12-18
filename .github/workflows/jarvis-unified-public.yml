@@ -90,8 +90,9 @@ jobs:
           java -cp review-out com.amin.v15.tunnelreview.SecretarySessionTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SecretaryArchiveIntegrity.java tests/SecretaryArchiveIntegrityTest.java
           java -cp review-out com.amin.v15.tunnelreview.SecretaryArchiveIntegrityTest
-          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SetupPlan.java tests/SetupPlanTest.java
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/SetupPlan.java tests/SetupPlanTest.java tests/SetupOwnerDecisionTest.java
           java -cp review-out com.amin.v15.tunnelreview.SetupPlanTest
+          java -cp review-out com.amin.v15.tunnelreview.SetupOwnerDecisionTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/CapabilityGuide.java tests/CapabilityGuideTest.java
           java -cp review-out com.amin.v15.tunnelreview.CapabilityGuideTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/FolderRules.java tests/FolderRulesTest.java

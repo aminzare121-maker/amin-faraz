@@ -21,6 +21,19 @@ public final class SmartSetupActivity extends Activity {
  private Button downloadModel;
  private PersianSpeechSetup speechSetup;
  private boolean active;
+ private boolean autoRunning;
+ private String pendingKey(SetupPlan.Dependency d){return "setup_pending_"+d.name();}
+ private void advanceSetup(){
+  if(!active||!autoRunning)return;
+  for(SetupPlan.Dependency d:SetupPlan.Dependency.values()){
+   if(!SetupPlan.required(d,githubTasks.isChecked()))continue;
+   if(launchable(this,d)){getPreferences(MODE_PRIVATE).edit().remove(pendingKey(d)).apply();continue;}
+   String state=getPreferences(MODE_PRIVATE).getString(pendingKey(d),"new");
+   if(state.equals("new")){install(d);return;}
+   if(state.equals("waiting")||state.equals("attempted")){result.setText("در انتظار تکمیل نصب رسمی "+d.label+"؛ پس از بازگشت دوباره بررسی می‌شود.");return;}
+  }
+  result.setText("بررسی خودکار پیش‌نیازهای نصب پایان یافت؛ اتصال واقعی حساب‌ها هنوز نیازمند آزمون است.");
+ }
  private static final String STORE="com.android.vending";
  static boolean launchable(Context c,SetupPlan.Dependency d){
   try{return c.getPackageManager().getLaunchIntentForPackage(d.pkg)!=null;}
@@ -49,6 +62,7 @@ public final class SmartSetupActivity extends Activity {
   label(root,"طبق راهنمای رسمی OpenAI، ایجاد اتصال MCP سفارشی در محیط وب و برای حساب کاری دارای مجوز Business یا Enterprise/Edu انجام می‌شود. نصب ChatGPT یا Plus به تنهایی این مجوز را ثابت نمی‌کند. برای جارویس تجاری، ورود با ChatGPT و استفاده از سهمیه در برنامه دیگر نیازمند پذیرش مسیر رسمی شریک تجاری و ثبت OAuth است. این مسیر پاسخ متنی API را فراهم می‌کند، نه دسترسی خودکار به گفتگوها یا حافظه حساب. تا احراز صلاحیت، هیچ ورود یا مصرف اعتبار انجام نمی‌شود.");
   button(root,"شرایط رسمی مجوز MCP سفارشی",()->officialPage("https://help.openai.com/en/articles/12584461-connecting-custom-mcp-servers-in-chatgpt"));
   button(root,"مسیر رسمی ثبت برنامه تجاری و ورود با ChatGPT",()->officialPage("https://developers.openai.com/siwc/request-client-id"));
+  button(root,"شروع یا ادامه راه‌اندازی خودکار",()->{autoRunning=true;getPreferences(MODE_PRIVATE).edit().putBoolean("auto_setup",true).apply();refresh();advanceSetup();});
   button(root,"بررسی دوباره پس از نصب یا ورود",this::refresh);
   button(root,"باز کردن تنظیمات مجوزهای جارویس",()->launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.fromParts("package",getPackageName(),null))));
   button(root,"بازگشت به جارویس",this::finish);
@@ -59,8 +73,10 @@ public final class SmartSetupActivity extends Activity {
  private void officialPage(String url){launch(new Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));}
  private void install(SetupPlan.Dependency d){
   if(!active)return;
-  new AlertDialog.Builder(this).setTitle("نصب یا به‌روزرسانی "+d.label).setMessage("صفحه رسمی Google Play باز می‌شود. صاحب گوشی نصب را تأیید می‌کند. پس از بازگشت، جارویس وجود برنامه را دوباره بررسی می‌کند.").setNegativeButton("لغو",null).setPositiveButton("باز کردن فروشگاه",(dialog,w)->{
+  getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"waiting").commit();
+  new AlertDialog.Builder(this).setTitle("نصب یا به‌روزرسانی "+d.label).setMessage("صفحه رسمی Google Play باز می‌شود. صاحب گوشی نصب را تأیید می‌کند. پس از بازگشت، جارویس وجود برنامه را دوباره بررسی می‌کند.").setNegativeButton("لغو",(dialog,w)->{getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"denied").apply();advanceSetup();}).setOnCancelListener(dialog->{getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"denied").apply();advanceSetup();}).setPositiveButton("باز کردن فروشگاه",(dialog,w)->{
    if(!active)return;
+   getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"attempted").commit();
    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(d.market())).setPackage(STORE));}
    catch(ActivityNotFoundException|SecurityException e){officialPage(d.store());}
   }).show();
@@ -100,7 +116,7 @@ public final class SmartSetupActivity extends Activity {
   if(!active)return;
   speechModel.setText(text);downloadModel.setEnabled(speechSetup.downloadable());
  }
- @Override protected void onResume(){super.onResume();active=true;refresh();speechSetup.check(this::modelResult);}
+ @Override protected void onResume(){super.onResume();active=true;autoRunning=getPreferences(MODE_PRIVATE).getBoolean("auto_setup",false);refresh();speechSetup.check(this::modelResult);advanceSetup();}
  @Override protected void onPause(){active=false;speechSetup.close();downloadModel.setEnabled(false);super.onPause();}
  @Override protected void onDestroy(){speechSetup.close();super.onDestroy();}
 }
