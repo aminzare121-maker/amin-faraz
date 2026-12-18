@@ -75,21 +75,30 @@ final class ForwardedInboxClient {
   ByteBuffer b=ByteBuffer.wrap(audio).order(ByteOrder.LITTLE_ENDIAN);
   if(b.getInt(0)!=0x46464952||b.getInt(8)!=0x45564157||Integer.toUnsignedLong(b.getInt(4))+8!=audio.length)throw new IOException("invalid RIFF");
   boolean format=false,pcm=false;long frames=0;
-  for(int p=12;p<=audio.length-8;){
+  int p=12;
+  for(;p<=audio.length-8;){
    int type=b.getInt(p);long size=Integer.toUnsignedLong(b.getInt(p+4));long end=p+8L+size;
    if(end>audio.length)throw new IOException("truncated WAV");
    if(type==0x20746d66){if(format||size<16||b.getShort(p+8)!=1||b.getShort(p+10)!=1||b.getInt(p+12)!=8000||b.getInt(p+16)!=16000||b.getShort(p+20)!=2||b.getShort(p+22)!=16)throw new IOException("unsupported PCM");format=true;}
    if(type==0x61746164){if(pcm||size%2!=0)throw new IOException("bad PCM");pcm=true;frames=size/2;}
    long next=end+(size&1);if(next>audio.length)throw new IOException("invalid padding");p=(int)next;
   }
-  if(!format||!pcm||frames<4000||frames>488000||Math.abs(frames/8000.0-item.seconds())>0.001)throw new IOException("duration mismatch");
+  if(p!=audio.length||!format||!pcm||frames<4000||frames>488000||Math.abs(frames/8000.0-item.seconds())>0.001)throw new IOException("duration mismatch");
+ }
+ static void verifyExisting(Item item,File target,BooleanSupplier allowed)throws Exception{
+  if(!allowed.getAsBoolean()||!Files.isDirectory(target.toPath(),LinkOption.NOFOLLOW_LINKS))throw new IOException("invalid archive directory");
+  File record=new File(target,"record.json"),audio=new File(target,"audio");
+  if(!Files.isRegularFile(record.toPath(),LinkOption.NOFOLLOW_LINKS)||record.length()<=0||record.length()>8192||!Files.isRegularFile(audio.toPath(),LinkOption.NOFOLLOW_LINKS))throw new IOException("incomplete archive");
+  JSONObject j=new JSONObject(new String(Files.readAllBytes(record.toPath()),StandardCharsets.UTF_8));
+  if(!"forwarded_sip".equals(j.optString("source"))||!"explicit_dtmf_1".equals(j.optString("consent"))||!Boolean.TRUE.equals(j.opt("consent_owner_attested"))||!item.id().equals(j.optString("source_id"))||item.time()!=j.optLong("time",-1)||item.bytes()!=j.optLong("bytes",-1)||!item.sha().equals(j.optString("audio_sha256")))throw new IOException("archive identity or consent mismatch");
+  SecretaryArchiveIntegrity.verify(audio,item.bytes(),item.sha(),true,allowed);
  }
  synchronized boolean save(Item item,File root)throws Exception{
   check();
   // Metadata is obtained only by list(); revalidate identity before building the path.
   if(!UUID.fromString(item.id()).toString().equals(item.id())||!item.sha().matches("[0-9a-f]{64}"))throw new IOException("invalid id");
   File target=new File(root,"sip-"+item.id());
-  if(target.exists())return false;
+  if(target.exists()){verifyExisting(item,target,()->!closed&&allowed.getAsBoolean());return false;}
   byte[] audio=get(PATH+"/"+item.id()+"/audio","audio/wav",LIMIT);
   File tmp=new File(root,".sip-"+UUID.randomUUID());
   try{
@@ -99,7 +108,7 @@ final class ForwardedInboxClient {
    try(FileOutputStream out=new FileOutputStream(new File(tmp,"audio"))){out.write(audio);out.getFD().sync();}
    JSONObject record=new JSONObject().put("note","پیام منشی SIP — رضایت با کلید ۱؛ هویت تماس‌گیرنده تأیید نشده است.").put("time",item.time()).put("bytes",item.bytes()).put("consent_owner_attested",true).put("consent","explicit_dtmf_1").put("source","forwarded_sip").put("source_id",item.id()).put("audio_sha256",item.sha());
    try(FileOutputStream out=new FileOutputStream(new File(tmp,"record.json"))){out.write(record.toString().getBytes(StandardCharsets.UTF_8));out.getFD().sync();}
-   check();if(target.exists())return false;
+   check();if(target.exists()){verifyExisting(item,target,()->!closed&&allowed.getAsBoolean());return false;}
    Files.move(tmp.toPath(),target.toPath(),StandardCopyOption.ATOMIC_MOVE);
    return true;
   }finally{Arrays.fill(audio,(byte)0);File[] files=tmp.listFiles();if(files!=null)for(File f:files)f.delete();tmp.delete();}

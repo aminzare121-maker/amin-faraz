@@ -23,6 +23,31 @@ public final class UnifiedInstrumentation extends Instrumentation {
   AtomicReference<String> result=new AtomicReference<>("");
   runOnMainSync(()->{View v=tagged(a,tag);if(v instanceof TextView t)result.set(t.getText().toString());});return result.get();
  }
+ private void testSipArchive(Context c)throws Exception{
+  java.nio.file.Path dir=java.nio.file.Files.createTempDirectory(c.getCacheDir().toPath(),"sip-archive-fixture-");
+  try{
+   byte[] audio=new byte[8044];
+   java.nio.ByteBuffer b=java.nio.ByteBuffer.wrap(audio).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+   b.putInt(0x46464952).putInt(audio.length-8).putInt(0x45564157).putInt(0x20746d66).putInt(16).putShort((short)1).putShort((short)1).putInt(8000).putInt(16000).putShort((short)2).putShort((short)16).putInt(0x61746164).putInt(8000);
+   String id=java.util.UUID.randomUUID().toString();
+   var item=new ForwardedInboxClient.Item(id,1700000000000L,0.5,audio.length,ForwardedInboxClient.sha(audio));
+   ForwardedInboxClient.verifyWav(item,audio);
+   byte[] trailing=java.util.Arrays.copyOf(audio,audio.length+1);
+   java.nio.ByteBuffer.wrap(trailing).order(java.nio.ByteOrder.LITTLE_ENDIAN).putInt(4,trailing.length-8);
+   var malformed=new ForwardedInboxClient.Item(id,item.time(),0.5,trailing.length,ForwardedInboxClient.sha(trailing));
+   try{ForwardedInboxClient.verifyWav(malformed,trailing);throw new AssertionError("unparsed WAV suffix");}catch(java.io.IOException expected){}
+   java.nio.file.Files.write(dir.resolve("audio"),audio);
+   JSONObject record=new JSONObject().put("source","forwarded_sip").put("consent","explicit_dtmf_1").put("consent_owner_attested",true).put("source_id",id).put("time",item.time()).put("bytes",item.bytes()).put("audio_sha256",item.sha());
+   java.nio.file.Files.writeString(dir.resolve("record.json"),record.toString());
+   ForwardedInboxClient.verifyExisting(item,dir.toFile(),()->true);
+   try{ForwardedInboxClient.verifyExisting(item,dir.toFile(),()->false);throw new AssertionError("revoked archive accepted");}catch(java.io.IOException expected){}
+   audio[44]=1;java.nio.file.Files.write(dir.resolve("audio"),audio);
+   try{ForwardedInboxClient.verifyExisting(item,dir.toFile(),()->true);throw new AssertionError("corrupt duplicate accepted");}catch(java.io.IOException expected){}
+   audio[44]=0;java.nio.file.Files.write(dir.resolve("audio"),audio);
+   java.nio.file.Files.writeString(dir.resolve("record.json"),record.put("consent","missing").toString());
+   try{ForwardedInboxClient.verifyExisting(item,dir.toFile(),()->true);throw new AssertionError("duplicate without consent accepted");}catch(java.io.IOException expected){}
+  }finally{try(var files=java.nio.file.Files.walk(dir)){for(var p:files.sorted(java.util.Comparator.reverseOrder()).collect(java.util.stream.Collectors.toList()))java.nio.file.Files.deleteIfExists(p);}}
+ }
  private void testMonthlyMerchant(Context c)throws Exception{
   // Disposable emulator only. Do not remove or migrate a physical customer's database.
   if(!c.getPackageName().endsWith(".emulatortest"))throw new SecurityException();
@@ -271,6 +296,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    if(!"failed".equals(missing.state())||missing.total()!=2)throw new AssertionError("missing source not repairable");
    var invalid=GoalJsTestClient.run(c,"function solve(){return 5;}","{\"cases\":[{\"args\":[],\"expected\":5},{\"args\":[]}]}",()->true);
    if(!"blocked".equals(invalid.state()))throw new AssertionError("invalid acceptance suite not held");
+   testSipArchive(c);
    testMonthlyMerchant(c);
    testProjectRevision(c);
    testAutomaticAlternative(c);
@@ -280,7 +306,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    var probes=new org.json.JSONObject(preflight).getJSONObject("probes");
    for(String probe:new String[]{"repair","files","privacy","tariff","identity"})if(!"VERIFIED".equals(probes.getJSONObject(probe).optString("state")))throw new AssertionError("preflight "+probe);
    if(ReleaseCompletionPlan.ITEMS.size()!=12||!preflight.equals(ReleasePreflight.previous(c))||!ReleasePreflight.render(preflight).contains("باقی‌مانده"))throw new AssertionError("preflight receipt or plan");
-   out.putString("stream","\nUNIFIED_ANDROID_PANEL_FOCUS=PASS (native panel bounded and web focus restored; physical keyboard not tested)\nUNIFIED_ANDROID_TOOLBAR_CONNECT_ROUTE=PASS (actual button listener; native authorization intent intercepted only in lab; not live login)\nUNIFIED_ANDROID_RELEASE_PREFLIGHT=PASS (local probes only; 12 acceptance items remain open)\nUNIFIED_ANDROID_UPDATE_IDENTITY=PASS (actual installed archive; no install)\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_PROJECT_DAILY_QUOTES=PASS (synthetic rate and destination; actual SQLite)\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_REPAIR_CLASSIFICATION=PASS\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_BUILTIN_EXTENSION_UPGRADE=PASS\nUNIFIED_ANDROID_DOWNLOAD_STREAM=PASS (byte copy, limit, filename, origin and Blob status policy; live download not tested)\nUNIFIED_ANDROID_ORDINARY_CAPTURE_POLICY=PASS (policy matrix and non-conversation secure flag)\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_CHAT_BOUND_PROBE_QUEUE=PASS (native queue only, real ChatGPT account pending)\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
+   out.putString("stream","\nUNIFIED_ANDROID_PANEL_FOCUS=PASS (native panel bounded and web focus restored; physical keyboard not tested)\nUNIFIED_ANDROID_TOOLBAR_CONNECT_ROUTE=PASS (actual button listener; native authorization intent intercepted only in lab; not live login)\nUNIFIED_ANDROID_RELEASE_PREFLIGHT=PASS (local probes only; 12 acceptance items remain open)\nUNIFIED_ANDROID_UPDATE_IDENTITY=PASS (actual installed archive; no install)\nUNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS (recovery entry, not reboot)\nUNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS\nUNIFIED_ANDROID_GOAL_REVISION=PASS\nUNIFIED_ANDROID_SIP_ARCHIVE_INTEGRITY=PASS (synthetic audio; no live call)\nUNIFIED_ANDROID_PROJECT_DAILY_QUOTES=PASS (synthetic rate and destination; actual SQLite)\nUNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS (synthetic rate fixture; actual SQLite)\nUNIFIED_ANDROID_GOAL_REPAIR_CLASSIFICATION=PASS\nUNIFIED_ANDROID_GOAL_JS_TEST=PASS\nUNIFIED_ANDROID_GOAL_PROJECT=PASS\nUNIFIED_ANDROID_GOAL_SERVICE=PASS\nUNIFIED_ANDROID_BUILTIN_EXTENSION_UPGRADE=PASS\nUNIFIED_ANDROID_DOWNLOAD_STREAM=PASS (byte copy, limit, filename, origin and Blob status policy; live download not tested)\nUNIFIED_ANDROID_ORDINARY_CAPTURE_POLICY=PASS (policy matrix and non-conversation secure flag)\nUNIFIED_ANDROID_NATIVE_GECKO_BATTERY=PASS\nUNIFIED_ANDROID_NONCE_RECEIPT=PASS\nUNIFIED_ANDROID_CHAT_BOUND_PROBE_QUEUE=PASS (native queue only, real ChatGPT account pending)\nUNIFIED_ANDROID_REVOKE=PASS\nIsolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.\n");
    finish(Activity.RESULT_OK,out);
   }catch(Throwable e){out.putString("stream","\nUNIFIED_ANDROID_FAILED: "+e.getClass().getName()+": "+e.getMessage()+"\n");finish(Activity.RESULT_CANCELED,out);}
   finally{if(web!=null){final Activity a=web;runOnMainSync(a::finish);}if(main!=null){final Activity a=main;runOnMainSync(a::finish);}}
