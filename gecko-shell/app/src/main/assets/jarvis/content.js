@@ -2,7 +2,7 @@
 // Explicit, time-limited consent for the visible, selected conversation.
 // No cookies, credentials, private API endpoints, or arbitrary commands.
 (()=>{
- let current=null,session=null,busy=false,resuming=false;
+ let current=null,session=null,busy=false,resuming=false,pageActive=true,scopeGeneration=0;
  const attempted=new Set();
  const host=document.createElement("div");
  host.style.cssText="position:fixed;right:8px;top:80px;z-index:2147483647;display:none";
@@ -27,7 +27,7 @@
  function button(label,fn){const b=document.createElement("button");b.type="button";b.textContent=label;b.style.cssText="display:block;margin:4px;padding:6px";b.addEventListener("click",e=>{if(e.isTrusted)fn();});wrap.append(b);return b;}
  function path(){return location.pathname;}
  function chatPath(){return location.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(path());}
- function visible(){return document.visibilityState==="visible"&&chatPath();}
+ function visible(){return pageActive&&document.visibilityState==="visible"&&chatPath();}
  function brandConversationHeader(){
   // Exact origin and ordinary composer only: never rename sign-in, messages,
   // account, billing, security disclosures, or model identities.
@@ -104,19 +104,22 @@
  function generation(){return !!document.querySelector('[data-testid="stop-button"],[data-testid="stop-generating-button"]');}
  function composer(){const b=uiComposer();return b&&!b.disabled&&!b.readOnly?b:null;}
  function draftText(b){return b?(b.tagName==="TEXTAREA"?b.value:b.innerText||"").trim():"";}
- async function put(text,submit){
-  if(!visible()||generation())return false;
+ async function put(text,submit,eligible){
+  if(!eligible()||!visible()||generation())return false;
   const b=composer(),grant=session,before=path();if(!b||draftText(b))return false;
   b.focus();
   document.execCommand("insertText",false,text);
-  if(draftText(b)!==text.trim())return false;
+  if(draftText(b)!==text.trim()||!eligible())return false;
   if(submit&&auto()){
    // React may update the send control after the input event, not in the
    // same JavaScript turn. Wait for that update, never click a different draft.
    for(let i=0;i<20;i++){
-    if(!visible()||session!==grant||!auto()||path()!==before||composer()!==b||draftText(b)!==text.trim()||generation())return false;
+    if(!eligible()||!visible()||session!==grant||!auto()||path()!==before||composer()!==b||draftText(b)!==text.trim()||generation()){
+     status.textContent="ارسال متوقف شد؛ متن ارسال‌نشده در کادر را بررسی کن.";return false;
+    }
     const buttons=Array.from(document.querySelectorAll('button[data-testid="send-button"],button[data-testid="composer-submit-button"]')).filter(x=>!x.disabled&&x.getAttribute("aria-disabled")!=="true"&&x.getBoundingClientRect().width&&x.getBoundingClientRect().height);
     if(buttons.length===1){
+     if(!eligible())return false;
      buttons[0].click();status.textContent="درخواست به رابط ارسال تحویل شد؛ منتظر پاسخ همان گفتگو.";return true;
     }
     await new Promise(resolve=>setTimeout(resolve,100));
@@ -128,17 +131,17 @@
  function send(m){return browser.runtime.sendMessage(session?{...m,sessionId:session.id}:m);}
  async function resumeGoal(){
   if(session||resuming||busy||!visible())return;
-  resuming=true;const before=path();
+  resuming=true;const before=path(),ticket=scopeGeneration;
   try{
    const r=await browser.runtime.sendMessage({op:"resume_goal_session"});
-   if(session||!visible()||path()!==before||!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)||!Number.isSafeInteger(r.remaining))return;
+   if(ticket!==scopeGeneration||session||!visible()||path()!==before||!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)||!Number.isSafeInteger(r.remaining))return;
    const left=Math.min(r.until-Date.now(),r.remaining);
    if(left<=0)return;
    session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+left,kind:"goal_project"};
    status.textContent="همان نشست مجاز GOAL بازیابی شد.";
   }catch(e){}finally{resuming=false;}
  }
- function stop(navigation=false){const old=session;session=null;current=null;attempted.clear();if(old)browser.runtime.sendMessage({op:navigation&&old.kind==="task"?"release_idle_conversation":"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
+ function stop(navigation=false){scopeGeneration++;const old=session;session=null;current=null;attempted.clear();if(old)browser.runtime.sendMessage({op:navigation&&old.kind==="task"?"release_idle_conversation":"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
  // The native toolbar can issue fresh one-use approval for an idle ordinary
  // conversation, even if this content page still remembers the old grant.
  // Never replace a live request or a GOAL/secretary session.
@@ -152,9 +155,13 @@
   const disclosure=kind==="goal_project"?"نشست GOAL پروژه محلی: فقط متن هدف غیرحساس تأییدشده و شناسه و تعداد آزمون‌های ناموفق برای اصلاح آن به همین گفتگو ارسال می‌شوند. پاسخ فقط به‌صورت طرح فایل‌های جدید به گوشی برمی‌گردد؛ هیچ فرمان گوشی، فایل، عکس، فیلم یا داده بانکی ارسال نمی‌شود.":kind==="secretary_review"?"نشست آزمایشی منشی: فقط متن فرضی مکالمه در همین گفتگو به ChatGPT فرستاده می‌شود. هیچ تماس واقعی، اطلاعات مشتری یا فرمان گوشی مجاز نیست.":"آزمون اولیه خواندن شارژ باتری و بازگشت یک شناسه تصادفی به همین گفتگو انجام شود؟ سپس تا پایان پل محلی مجاز (حداکثر ۲۴ ساعت و فقط تا قفل یا توقف)، درخواست‌های ثبت‌شده جارویس، پاسخ همان درخواست و نتیجه ابزارهای فقط‌خواندنی و عیب‌یابی چندمرحله‌ای، و باز کردن صفحات رسمی تنظیمات، برنامه یا فروشگاه (فقط با تأیید جداگانه مالک) در همین گفتگو مبادله شوند؟ هیچ تنظیمی خودکار تغییر نمی‌کند.";
   if(nativeAuthorization===undefined&&!confirm(disclosure))return;
   if(busy)return;
-  const before=path();busy=true;
+  const before=path(),ticket=scopeGeneration;busy=true;
   try{
    const r=await browser.runtime.sendMessage(nativeAuthorization===undefined?{op:"bind_session",kind}:{op:"bind_session",kind,nativeAuthorization});
+   if(ticket!==scopeGeneration){
+    if(r?.ok&&typeof r.sessionId==="string")browser.runtime.sendMessage({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});
+    return;
+   }
    if(!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)){
     if(r?.reason==="local_not_ready"&&path()===before&&visible()){
      status.textContent="در حال باز کردن راه‌انداز اتصال محلی گوشی؛ مجوز مالک لازم است.";
@@ -184,10 +191,10 @@
  });
  async function transfer(automatic){
   if(busy||current&&valid(current)||!visible()||generation()||!composer()||draftText(composer())||automatic&&!auto())return;
-  const before=path(),grant=session;busy=true;
+  const before=path(),grant=session,ticket=scopeGeneration;busy=true;
   try{
    const q=await send({op:"read"});
-   if(path()!==before||!visible()||automatic&&(session!==grant||!auto())||!q?.ok||!JarvisProtocol.validId(q.id)||!Number.isSafeInteger(q.expires)||q.expires<=Date.now()){if(!automatic)status.textContent="درخواست یا اتصال موجود نیست.";return;}
+   if(ticket!==scopeGeneration||session!==grant||path()!==before||!visible()||automatic&&!auto()||!q?.ok||!JarvisProtocol.validId(q.id)||!Number.isSafeInteger(q.expires)||q.expires<=Date.now()){if(!automatic)status.textContent="درخواست یا اتصال موجود نیست.";return;}
    if((q.kind==="connection_probe"?"task":q.kind==="goal_repair"?"goal_project":q.kind??"task")!==(session?.kind??"task")||["secretary_review","goal_project","goal_repair","connection_probe"].includes(q.kind)&&(!automatic||!auto()))return;
    if(automatic&&attempted.has(q.id)&&!q.claimed)return;
    const text=JarvisProtocol.prompt(q),baseline=latest();
@@ -200,10 +207,12 @@
      return;
     }
     const claim=await send({op:"claim_goal_request",id:q.id});
-    if(!claim?.ok||session!==grant||!auto()||!visible()||path()!==before)return;
+    if(!claim?.ok||ticket!==scopeGeneration||session!==grant||!auto()||!visible()||path()!==before)return;
    }
    attempted.add(q.id);
-   if(!await put(text,automatic)){status.textContent="انتقال تأیید نشد؛ ارسال خودکار تکرار نمی‌شود.";return;}
+   const eligible=()=>scopeGeneration===ticket&&session===grant&&visible()&&path()===before&&q.expires>Date.now()&&(!automatic||auto());
+   if(!await put(text,automatic,eligible)){status.textContent="انتقال تأیید نشد؛ ارسال خودکار تکرار نمی‌شود.";return;}
+   if(!eligible())return;
    current={id:q.id,kind:q.kind??"task",path:before,expires:q.expires,baseline,marker:null,seenAt:0,actionAttempted:false,replyAttempted:false};
   }catch(e){if(!automatic)status.textContent="ارتباط ناموفق.";}
   finally{busy=false;}
@@ -261,8 +270,8 @@
    return;
   }
   if(current.pendingResult){
-   const old=current;busy=true;
-   try{if(await put(old.pendingResult,true)&&current===old)old.pendingResult=null;}
+   const old=current,grant=session,ticket=scopeGeneration;busy=true;
+   try{if(await put(old.pendingResult,true,()=>scopeGeneration===ticket&&session===grant&&current===old&&valid(old)&&auto())&&current===old)old.pendingResult=null;}
    finally{busy=false;}
    return;
   }
@@ -316,6 +325,6 @@
  function refreshUi(){try{syncPluginEntry();}catch(e){status.textContent="نمایش افزونه در این صفحه تأیید نشد.";}try{brandConversationHeader();}catch(e){}}
  function startTimers(){if(timer!==null)return;refreshUi();uiTimer=setInterval(refreshUi,800);controlsTimer=setInterval(pollConnectionControls,500);pollConnectionControls();timer=setInterval(()=>{if(tickRunning)return;tickRunning=true;tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();}).finally(()=>{tickRunning=false;});},1500);}
  startTimers();
- window.addEventListener("pagehide",()=>{clearInterval(timer);clearInterval(uiTimer);clearInterval(controlsTimer);timer=null;uiTimer=null;controlsTimer=null;entry?.remove();entry=null;hideControls();if(session?.kind!=="goal_project")stop(true);});
- window.addEventListener("pageshow",startTimers);
+ window.addEventListener("pagehide",()=>{pageActive=false;scopeGeneration++;clearInterval(timer);clearInterval(uiTimer);clearInterval(controlsTimer);timer=null;uiTimer=null;controlsTimer=null;entry?.remove();entry=null;hideControls();if(session?.kind!=="goal_project")stop(true);});
+ window.addEventListener("pageshow",()=>{pageActive=true;startTimers();});
 })();

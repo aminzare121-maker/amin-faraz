@@ -334,13 +334,17 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  console.log("GOAL_PLANNER_RECONNECT_SAME_GRANT=PASS (mock transport)");
  console.log("GOAL_PLANNER_BRIDGE_REPLY_ONLY=PASS (mock transport)");
  // Exercise the real content script even when ChatGPT's composer/anchor is not present.
- let contentListener,pollId="12345678-1234-1234-1234-123456789abc",ack=0,binds=0,intervals=[],host,nativeTicket=null;
+ let contentListener,pollId="12345678-1234-1234-1234-123456789abc",ack=0,binds=0,intervals=[],host,nativeTicket=null,holdBind=false,releaseBind,stopped=[];
  const makeNode=()=>({style:{},isConnected:false,children:[],append(n){this.children.push(n);n.isConnected=true;},attachShadow(){return makeNode();},addEventListener(){},setAttribute(){},remove(){this.isConnected=false;}});
  const doc={visibilityState:"visible",title:"ChatGPT",documentElement:makeNode(),createElement:()=>{const n=makeNode();if(!host)host=n;return n;},querySelectorAll:()=>[],querySelector:()=>null,getElementById:()=>null};
  const loc={origin:"https://chatgpt.com",pathname:"/c/fixture-one"};
- const runtime={id:"fixture",onMessage:{addListener:f=>contentListener=f},sendMessage:async m=>{if(m.op==="poll_controls")return pollId?{ok:true,request:pollId}:{ok:false};if(m.op==="controls_opened"){assert.equal(m.request,pollId);ack++;pollId=null;return {ok:true};}if(m.op==="poll_native_task")return nativeTicket?{ok:true,request:nativeTicket}:{ok:false};if(m.op==="bind_session"){binds++;if(nativeTicket&&m.kind==="task"&&m.nativeAuthorization===nativeTicket){nativeTicket=null;return {ok:true,sessionId:"fixture-bound-"+binds,until:Date.now()+60000};}}return {ok:false};}};
+ const runtime={id:"fixture",onMessage:{addListener:f=>contentListener=f},sendMessage:async m=>{if(m.op==="poll_controls")return pollId?{ok:true,request:pollId}:{ok:false};if(m.op==="controls_opened"){assert.equal(m.request,pollId);ack++;pollId=null;return {ok:true};}if(m.op==="poll_native_task")return nativeTicket?{ok:true,request:nativeTicket}:{ok:false};if(m.op==="stop_session"){stopped.push(m.sessionId);return {ok:true};}if(m.op==="bind_session"){binds++;if(nativeTicket&&m.kind==="task"&&m.nativeAuthorization===nativeTicket){nativeTicket=null;const result={ok:true,sessionId:"fixture-bound-"+binds,until:Date.now()+60000};if(holdBind){holdBind=false;await new Promise(resolve=>{releaseBind=resolve;});}return result;}}return {ok:false};}};
  const ui=vm.createContext({JarvisProtocol:protocol,document:doc,location:loc,window:{addEventListener(){}},browser:{runtime},performance:require("node:perf_hooks").performance,Date,Set,Map,TextEncoder,innerWidth:400,innerHeight:800,setInterval:(fn,ms)=>{intervals.push({fn,ms});return intervals.length;},clearInterval(){},setTimeout,clearTimeout,console});
- vm.runInContext(fs.readFileSync(path.join(__dirname,"app/src/main/assets/jarvis/content.js"),"utf8"),ui);
+ // Expose internal functions ONLY in this isolated test VM, never in the APK.
+ const contentSource=fs.readFileSync(path.join(__dirname,"app/src/main/assets/jarvis/content.js"),"utf8");
+ const testSource=contentSource.replace(/\}\)\(\);\s*$/,"globalTest.put=put;globalTest.stop=stop;globalTest.session=()=>session;})();");
+ const testHooks={};ui.globalTest=testHooks;
+ vm.runInContext(testSource,ui);
  await new Promise(resolve=>setImmediate(resolve));
  assert.equal(ack,1);assert.equal(host.style.display,"block");
  intervals.find(x=>x.ms===800).fn();assert.equal(host.style.display,"block","missing composer anchor must not hide requested connection controls");
@@ -364,6 +368,26 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.equal(binds,2);assert.equal(nativeTicket,"56565656-5656-5656-5656-565656565656");
  loc.pathname="/account";await poll();assert.equal(binds,2);
  console.log("V30_CONTENT_RECEIVES_EXPLICIT_IDLE_REBIND=PASS (isolated DOM fixture)");
+ loc.pathname="/c/fixture-one";
+ let clicks=0,sendReady=false,eligible=true;
+ const input={tagName:"TEXTAREA",value:"",focus(){},getBoundingClientRect:()=>({width:100,height:20})};
+ const sendButton={disabled:false,getAttribute:()=>null,getBoundingClientRect:()=>({width:10,height:10}),click(){clicks++;}};
+ doc.querySelectorAll=s=>s.includes("#prompt-textarea")?[input]:s.includes("send-button")&&sendReady?[sendButton]:[];
+ doc.execCommand=(op,x,value)=>{input.value=value;return true;};
+ const delayed=testHooks.put("fixture expired before send",true,()=>eligible);
+ eligible=false;sendReady=true;
+ assert.equal(await delayed,false);assert.equal(clicks,0);
+ input.value="";eligible=true;
+ assert.equal(await testHooks.put("fixture valid",true,()=>eligible),true);assert.equal(clicks,1);
+ input.value="";
+ // The user explicitly stops before the native bind response arrives.
+ nativeTicket="78787878-7878-7878-7878-787878787878";holdBind=true;
+ const pendingBind=poll();
+ while(typeof releaseBind!=="function")await new Promise(resolve=>setImmediate(resolve));
+ testHooks.stop();releaseBind();await pendingBind;
+ assert.equal(testHooks.session(),null);
+ assert.ok(stopped.includes("fixture-bound-3"));
+ console.log("V30_EXPIRED_SEND_AND_STOPPED_BIND_REJECTED=PASS (isolated DOM and delayed RPC fixture)");
  // Actual rendered response shape: ChatGPT may expose code-toolbar text
  // alongside the JSON. Do not treat arbitrary prose or multiple blocks as commands.
  const frameId="aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
