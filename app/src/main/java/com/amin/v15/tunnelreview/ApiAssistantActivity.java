@@ -16,6 +16,8 @@ public final class ApiAssistantActivity extends ProtectedReviewActivity {
  private volatile boolean active;
  private volatile ApiBridgeClient.Call inFlight;
  private long generation;
+ private final UpdateHandoffGate confirmation=new UpdateHandoffGate();
+ private void refreshSend(){if(send!=null)send.setEnabled(allowed()&&inFlight==null&&confirmation.idle());}
  private boolean allowed(){
   KeyguardManager km=getSystemService(KeyguardManager.class);
   return active&&permitValid()&&!isFinishing()&&km!=null&&!km.isDeviceLocked()&&!km.isKeyguardLocked();
@@ -41,23 +43,26 @@ public final class ApiAssistantActivity extends ProtectedReviewActivity {
   if(single)e.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);l.addView(e);return e;
  }
  private void confirm(){
-  if(!allowed()||inFlight!=null)return;
+  if(!allowed()||inFlight!=null||!confirmation.idle())return;
   final String address=endpoint.getText().toString(),key=token.getText().toString(),text=message.getText().toString();
   final URL dest;final ApiBridgeClient.Request request;
   try{dest=ApiBridgeClient.endpoint(address);request=ApiBridgeClient.request(text);if(!ApiBridgeClient.validToken(key))throw new IllegalArgumentException();}
   catch(Exception e){status.setText("نشانی، توکن یا متن نامعتبر/خارج از محدوده است؛ چیزی ارسال نشد.");return;}
-  new AlertDialog.Builder(this).setTitle("ارسال یک پرسش به API مستقل؟")
+  long approval=confirmation.open(allowed());if(approval==0)return;refreshSend();
+  AlertDialog prompt=new AlertDialog.Builder(this).setTitle("ارسال یک پرسش به API مستقل؟")
    .setMessage("مقصد: "+dest.getHost()+"\nمتن: "+request.text()+"\nاین مسیر با حساب ChatGPT یکسان نیست و ممکن است هزینه داشته باشد. اطلاعات را فقط به واسطی که خودت کنترل می‌کنی بفرست.")
    .setNegativeButton("لغو",null).setPositiveButton("ارسال همین پرسش",(dialog,which)->{
-    if(!allowed()||inFlight!=null||!address.equals(endpoint.getText().toString())||!key.equals(token.getText().toString())||!text.equals(message.getText().toString()))return;
-    start(address,key,request);
-   }).show();
+    if(!confirmation.begin(approval,allowed()&&inFlight==null&&address.equals(endpoint.getText().toString())&&key.equals(token.getText().toString())&&text.equals(message.getText().toString())))return;
+    start(address,key,request,approval);
+   }).create();
+  prompt.setOnDismissListener(d->{confirmation.dismiss(approval);refreshSend();});
+  prompt.show();
  }
- private void start(String address,String key,ApiBridgeClient.Request request){
-  if(!allowed()||inFlight!=null)return;
+ private void start(String address,String key,ApiBridgeClient.Request request,long approval){
+  if(!allowed()||inFlight!=null){confirmation.finish(approval);refreshSend();return;}
   final ApiBridgeClient.Call call;
   try{call=new ApiBridgeClient.Call(address,key,request,this::allowed);}
-  catch(Exception e){status.setText("درخواست آماده نشد؛ چیزی ارسال نشد.");return;}
+  catch(Exception e){confirmation.finish(approval);refreshSend();status.setText("درخواست آماده نشد؛ چیزی ارسال نشد.");return;}
   long ticket=++generation;inFlight=call;send.setEnabled(false);cancel.setEnabled(true);
   reply.setText("");status.setText("در حال ارسال درخواست تأییدشده؛ نتیجه هنوز مشخص نیست.");
   new Thread(()->{
@@ -65,8 +70,9 @@ public final class ApiAssistantActivity extends ProtectedReviewActivity {
    try{result=call.execute();}catch(Exception ignored){}
    final ApiBridgeClient.Reply exact=result;
    h.post(()->{
-    if(ticket!=generation||inFlight!=call||!allowed())return;
-    inFlight=null;send.setEnabled(true);cancel.setEnabled(false);
+    if(ticket!=generation||inFlight!=call||!confirmation.finish(approval))return;
+    inFlight=null;refreshSend();cancel.setEnabled(false);
+    if(!allowed())return;
     if(exact==null){status.setText("پاسخ کامل برای همین شناسه تأیید نشد. ممکن است درخواست پردازش شده باشد؛ تکرار خودکار انجام نمی‌شود.");return;}
     status.setText("پاسخ متنی از واسط API مستقل دریافت شد. شناسه: "+exact.id());
     reply.setText(exact.text());
@@ -74,14 +80,14 @@ public final class ApiAssistantActivity extends ProtectedReviewActivity {
   },"jarvis-api-one-request").start();
  }
  private void cancelCall(){
-  generation++;ApiBridgeClient.Call old=inFlight;inFlight=null;if(old!=null)old.cancel();
-  if(send!=null)send.setEnabled(true);if(cancel!=null)cancel.setEnabled(false);
+  generation++;confirmation.revoke();ApiBridgeClient.Call old=inFlight;inFlight=null;if(old!=null)old.cancel();
+  refreshSend();if(cancel!=null)cancel.setEnabled(false);
  }
  private void erase(){
   active=false;cancelCall();
   if(endpoint!=null)endpoint.setText("");if(token!=null)token.setText("");if(message!=null)message.setText("");if(reply!=null)reply.setText("");
  }
- @Override protected void onResume(){super.onResume();active=permitValid();}
+ @Override protected void onResume(){super.onResume();active=permitValid();refreshSend();}
  @Override protected void onPause(){erase();super.onPause();}
  @Override protected void onStop(){finish();super.onStop();}
  @Override protected void onDestroy(){erase();super.onDestroy();}

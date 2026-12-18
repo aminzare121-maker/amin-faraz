@@ -1,6 +1,6 @@
 package com.amin.v15.tunnelreview;
 
-/** Foreground single-flight installer handoff. No new authorization is granted here. */
+/** Foreground single-flight confirmation and handoff (installer or optional API). No new authorization is granted here. */
 final class UpdateHandoffGate {
  private long sequence,dialog,work;
  long open(boolean allowed){

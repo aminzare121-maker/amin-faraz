@@ -184,3 +184,10 @@ console.log("JARVIS_DOWNLOAD_POLICY_AND_STAGE_REPORT=PASS (not a live ChatGPT fi
 assert.ok(brandedContent.includes("controlsTimer=setInterval(pollConnectionControls,500)"));
 assert.ok(pluginBackground.includes("browser.tabs.sendMessage(exact[0].id"));
 console.log("JARVIS_CONTROL_POLL_INDEPENDENT_OF_DEVICE_RPC_SOURCE=PASS");
+
+// Optional API confirmation is one-use and is revoked before a screen exit.
+const optionalApiConfirmation=fs.readFileSync(path.join(__dirname,"../app/src/main/java/com/amin/v15/tunnelreview/ApiAssistantActivity.java"),"utf8");
+assert.ok(optionalApiConfirmation.includes("confirmation.begin(approval,allowed()&&inFlight==null"));
+assert.ok(optionalApiConfirmation.includes("confirmation.finish(approval)"));
+assert.ok(optionalApiConfirmation.includes("generation++;confirmation.revoke()"));
+console.log("OPTIONAL_API_SINGLE_USE_APPROVAL=PASS (source assertions; no live API)");
