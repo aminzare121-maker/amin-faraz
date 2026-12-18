@@ -34,6 +34,9 @@ public final class TunnelService extends Service {
  private static volatile String localPairToken;
  // Called only by the owner-confirmed, non-exported-internal handoff in this APK.
  static String recoveryAddress(){String t=localPairToken;return ordinaryDiagnosticsEnabled()&&t!=null&&t.matches("[0-9a-f]{64}")?"ws://127.0.0.1:18765/?token="+t:null;}
+ static long recoveryRemainingMs(){
+  return ordinaryDiagnosticsEnabled()?Math.max(0,allowedMinutes*60000L-(SystemClock.elapsedRealtime()-startedElapsed)):0;
+ }
  public static boolean ordinaryDiagnosticsEnabled(){return ordinaryDiagnostics&&isReady();}
  public static void revokeOrdinaryDiagnostics(){ordinaryDiagnostics=false;localPairToken=null;}
  private boolean unlocked(){KeyguardManager k=getSystemService(KeyguardManager.class);PowerManager p=getSystemService(PowerManager.class);return k!=null&&p!=null&&p.isInteractive()&&!k.isDeviceLocked()&&!k.isKeyguardLocked();}

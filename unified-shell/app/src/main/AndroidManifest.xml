@@ -14,6 +14,7 @@
  <application android:allowBackup="false" android:usesCleartextTraffic="false" android:label="JARVIS AMIN" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:supportsRtl="true">
  <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
  <activity android:name="com.amin.jarvis.browserreview.BrowserActivity" android:exported="false" android:windowSoftInputMode="adjustResize"/>
+ <provider android:name=".LocalPairingProvider" android:authorities="${applicationId}.localpairing" android:exported="false"/>
  <activity android:name=".FileShareActivity" android:exported="false"/>
  <activity android:name=".DiagnosticImageActivity" android:exported="false"/>
  <provider android:name=".DiagnosticImageProvider" android:authorities="${applicationId}.diagnosticimage" android:exported="false" android:grantUriPermissions="true"/>

@@ -7,22 +7,25 @@ const notice=state=>{try{native.postMessage({state});}catch(e){}};
 function discardExpiredOrdinaryTask(){if(!busy&&task&&["task","connection_probe"].includes(task.kind)&&task.expires<=Date.now())task=null;}
 let recoveryAddress=null,recoveryTimer=null,recoveryDelay=500;
 function close(recover=false){
- const keep=recover&&bound?.kind==="goal_project"&&recoveryAddress&&performance.now()<pairDeadline&&performance.now()<bound.deadline&&bound.until>Date.now();
+ const keepPair=recover&&recoveryAddress&&performance.now()<pairDeadline;
+ const keepGoal=keepPair&&bound?.kind==="goal_project"&&performance.now()<bound.deadline&&bound.until>Date.now();
  const old=ws;ws=null;ready=false;busy=false;controlsRequest=null;nativeTaskAuthorization=null;localTestAttempt=null;
  if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}
- if(!keep){task=null;bound=null;pairDeadline=0;recoveryAddress=null;recoveryDelay=500;}
+ if(!keepGoal){task=null;bound=null;}
+ if(!keepPair){pairDeadline=0;recoveryAddress=null;recoveryDelay=500;}
  if(old)old.close();
  for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error("closed"));}
  pending.clear();notice("disconnected");
- if(keep)scheduleRecovery();
+ if(keepPair)scheduleRecovery();
 }
 function scheduleRecovery(){
- if(!recoveryAddress||!bound||bound.kind!=="goal_project"||performance.now()>=pairDeadline||performance.now()>=bound.deadline||bound.until<=Date.now()){close();return;}
+ if(!recoveryAddress||performance.now()>=pairDeadline){close();return;}
  if(!nativeVisible||ws||recoveryTimer!==null)return;
  recoveryTimer=setTimeout(()=>{
   recoveryTimer=null;
   if(!nativeVisible)return;
-  if(!bound||performance.now()>=pairDeadline||performance.now()>=bound.deadline||bound.until<=Date.now()){close();return;}
+  if(!recoveryAddress||performance.now()>=pairDeadline){close();return;}
+  if(bound&&(performance.now()>=bound.deadline||bound.until<=Date.now())){bound=null;task=null;}
   pair(recoveryAddress,0,true);
  },recoveryDelay);
  recoveryDelay=Math.min(recoveryDelay*2,30000);
@@ -45,7 +48,7 @@ function pair(address,durationMs=600000,resume=false){
  if(!resume)close();
  if(typeof address!=="string"||!/^ws:\/\/127\.0\.0\.1:18765\/\?token=[0-9a-f]{64}$/.test(address)){notice("error");return;}
  recoveryAddress=address;
- if(!resume)pairDeadline=performance.now()+(durationMs===86400000?86400000:600000);
+ if(!resume)pairDeadline=performance.now()+Math.min(86400000,Number.isFinite(durationMs)&&durationMs>0?durationMs:600000);
  let s;try{s=new WebSocket(address);}catch(e){close(true);return;}ws=s;
  s.onmessage=e=>{
   if(ws!==s)return;
@@ -125,7 +128,7 @@ function connectNative(){
     // existing socket; do not bind a chat, extend a grant, or replay a task.
     const live=ready&&ws?.readyState===WebSocket.OPEN&&performance.now()<pairDeadline;
     notice(live?"local_ready_snapshot":"local_not_ready_snapshot");
-    if(!ws&&recoveryAddress&&bound?.kind==="goal_project")scheduleRecovery();
+    if(!ws&&recoveryAddress)scheduleRecovery();
     return;
    }
    if(m?.op==="conversation_navigated"){

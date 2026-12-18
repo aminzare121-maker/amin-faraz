@@ -41,18 +41,35 @@ public final class BrowserActivity extends Activity {
  private String controlsRequest="",selfTestId="";
  private String pendingPairAddress=null;
  private int pairAttempts=0;
+ private boolean recoveryDisabled;
  private boolean localReady=false,offerConversation=false;
  private final Runnable pairRetry=()->tryInternalPairing();
+ private Bundle currentInternalPairing(){
+  if(!isUnified()||recoveryDisabled||!unlocked())return Bundle.EMPTY;
+  try{
+   Bundle result=getContentResolver().call(android.net.Uri.parse("content://"+getPackageName()+".localpairing"),"current",null,null);
+   return result!=null?result:Bundle.EMPTY;
+  }catch(IllegalArgumentException|SecurityException ignored){return Bundle.EMPTY;}
+ }
  private void tryInternalPairing(){
-  if(pendingPairAddress==null||!active||!unlocked()||port==null)return;
+  if(!active||!unlocked()||port==null||localReady)return;
+  Bundle binding=currentInternalPairing();
+  String current=binding.getString("address");
+  long remaining=binding.getLong("remaining_ms");
+  if(current==null||remaining<=0){pendingPairAddress=null;timer.removeCallbacks(pairRetry);return;}
+  if(!current.equals(pendingPairAddress)){pendingPairAddress=current;pairAttempts=0;}
   timer.removeCallbacks(pairRetry);
   if(pairAttempts>=3){pendingPairAddress=null;status.setText("اتصال گوشی کامل نشد؛ از دستیار دوباره اتصال را بزنید.");Toast.makeText(this,"اتصال برقرار نشد؛ از دکمه برگشت گوشی، امکانات بیشتر را باز کنید.",Toast.LENGTH_LONG).show();return;}
   pairAttempts++;
-  try{sendPair(pendingPairAddress);timer.postDelayed(pairRetry,12000L);}
+  try{sendPair(pendingPairAddress,remaining);timer.postDelayed(pairRetry,12000L);}
   catch(Exception e){timer.postDelayed(pairRetry,1000L);}
  }
  private void sendPair(String address)throws Exception{
-  long duration=android.os.Build.VERSION.SDK_INT<35?86400000L:600000L;
+  sendPair(address,android.os.Build.VERSION.SDK_INT<35?86400000L:600000L);
+ }
+ private void sendPair(String address,long remaining)throws Exception{
+  long duration=Math.min(remaining,android.os.Build.VERSION.SDK_INT<35?86400000L:600000L);
+  if(duration<=0)throw new IllegalStateException("Pairing lease expired");
   pairedUntil=SystemClock.elapsedRealtime()+duration;timer.removeCallbacks(expirePair);timer.postDelayed(expirePair,duration);
   port.postMessage(new JSONObject().put("op","pair").put("address",address).put("duration_ms",duration));
  }
@@ -61,6 +78,11 @@ public final class BrowserActivity extends Activity {
   if(!active||!unlocked()){Toast.makeText(this,"برای اتصال، گوشی باید باز و جارویس فعال باشد.",Toast.LENGTH_LONG).show();return;}
   if(!localReady||pairedUntil<=SystemClock.elapsedRealtime()){
    if(isUnified()){
+    recoveryDisabled=false;
+    if(currentInternalPairing().getString("address")!=null&&port!=null){
+     tryInternalPairing();
+     return;
+    }
     status.setText("در حال باز کردن راه‌انداز اتصال گوشی؛ تأیید مالک لازم است.");
     try{startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT).putExtra("jarvis.internal.connect_requested",true));}
     catch(android.content.ActivityNotFoundException e){status.setText("راه‌انداز اتصال در دسترس نیست.");Toast.makeText(this,"راه‌انداز اتصال در دسترس نیست.",Toast.LENGTH_LONG).show();}
@@ -674,7 +696,7 @@ public final class BrowserActivity extends Activity {
     if(!active||!unlocked()||port==null)return;try{sendPair(a);pairing.setText("");}catch(Exception e){disconnect();status.setText("اتصال ناموفق.");}
    }).show();
   });
-  cut.setOnClickListener(v->disconnect());
+  cut.setOnClickListener(v->{recoveryDisabled=true;disconnect();});
   home.setOnClickListener(v->session.loadUri("https://chatgpt.com/"));
   back.setOnClickListener(v->session.goBack());
   setControlsVisible(false);
@@ -688,6 +710,7 @@ public final class BrowserActivity extends Activity {
   incoming.removeExtra("jarvis.internal.pair_address");
   if(!isUnified()||address==null||!unlocked())return;
   if(address.matches("ws://127\\.0\\.0\\.1:18765/\\?token=[0-9a-f]{64}")){
+   recoveryDisabled=false;
    disconnect();pendingPairAddress=address;pairAttempts=0;setControlsVisible(false);
    status.setText("در حال اتصال خودکار گوشی…");tryInternalPairing();
   }
