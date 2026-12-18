@@ -66,10 +66,11 @@ public final class MainActivity extends Activity {
  private boolean setupProbePending;
  private void setupEvidence(String state){getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putString("probe_state",state).putLong("probe_recorded_at",System.currentTimeMillis()).commit();}
  private void advanceSetupProbe(){
+  if(!setupProbePending&&"awaiting_authorized_peer".equals(getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).getString("probe_state","")))setupProbePending=true;
   if(!setupProbePending||!foreground||!deviceUnlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!TunnelService.hasLocalPeer())return;
   if(localProbe!=null)return;
   setupProbePending=false;
-  getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putString("probe_state","attempted").apply();
+  setupEvidence("attempted");
   startLocalSelfTest();
  }
 
@@ -722,6 +723,7 @@ public final class MainActivity extends Activity {
    if(getIntent()!=null&&getIntent().getBooleanExtra("jarvis.internal.connect_requested",false)){
     getIntent().removeExtra("jarvis.internal.connect_requested");
     setupProbePending=true;
+    setupEvidence("awaiting_authorized_peer");
     h.post(()->{if(foreground&&deviceUnlocked()&&!isFinishing())simpleConnection();});return;
    }
    if(!getPackageName().endsWith(".emulatortest")&&!prefs.getBoolean("simple_offered_v22",false)&&!isFinishing()){
