@@ -2,7 +2,7 @@ name: Jarvis unified Android review
 on:
   push:
     branches: [jarvis-public-build-20261216, jarvis-v30-incremental-fixes-20261218]
-    paths: ['scripts/gradle_maven_retry.sh', 'unified-shell/**', 'gecko-shell/**', 'app/**', 'native/**', '.github/workflows/jarvis-unified-public.yml']
+    paths: ['scripts/gradle_maven_retry.sh', 'scripts/check_android33_nio.py', 'scripts/audit_v30_review.py', 'tests/**', 'qa/build_vdso_candidate.sh', 'JARVIS-ACCEPTANCE-MATRIX.md', 'unified-shell/**', 'gecko-shell/**', 'app/**', 'native/**', '.github/workflows/jarvis-unified-public.yml']
   workflow_dispatch:
 permissions:
   contents: read
