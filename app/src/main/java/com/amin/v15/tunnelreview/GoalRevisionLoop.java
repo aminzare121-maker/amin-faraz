@@ -10,8 +10,11 @@ final class GoalRevisionLoop {
   T current=initial;
   boolean first=true;
   while(current!=null&&permit.getAsBoolean()){
-   current=step.run(current,first);
-   first=false;
+   T next=step.run(current,first);
+   // A retry of the identical revision (temporary runtime failure) must
+   // not consume the initial alternative-source opportunity.
+   if(!java.util.Objects.equals(current,next))first=false;
+   current=next;
   }
  }
 }

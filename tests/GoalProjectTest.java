@@ -38,6 +38,13 @@ public final class GoalProjectTest{
     return n==10000?null:GoalProject.revisedJs(current,UUID.randomUUID().toString(),"function solve(){return "+n+";}");
    });
    if(rounds[0]!=10000)throw new AssertionError("revision loop stopped early");
+   final int[] retryRounds={0};
+   GoalRevisionLoop.run(js,()->true,(current,first)->{
+    int n=++retryRounds[0];
+    if(first!=(n<=3))throw new AssertionError("initial alternatives lost after same-revision runtime retry");
+    return n<3?current:n==3?revision:null;
+   });
+   if(retryRounds[0]!=4)throw new AssertionError("retry and revision progression");
    final int[] stopped={0};
    GoalRevisionLoop.run(js,()->stopped[0]<5,(current,first)->{stopped[0]++;return current;});
    if(stopped[0]!=5)throw new AssertionError("owner stop not honored");

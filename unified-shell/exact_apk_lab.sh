@@ -4,6 +4,8 @@
 # Never publish the test-signed APK or mark it as an owner update.
 set -euo pipefail
 umask 077
+# This harness may install and manipulate only a GitHub-hosted disposable emulator.
+[[ "${GITHUB_ACTIONS:-}" == true && "${RUNNER_ENVIRONMENT:-}" == github-hosted ]] || { echo "Disposable CI runner required"; exit 2; }
 INPUT="$(realpath "$1")"
 mkdir -p "$2"
 OUT="$(realpath "$2")"
@@ -39,6 +41,14 @@ printf '%s\n' "$IMAGE" > "$OUT/system-image.txt"
 [[ "$(cat "$INPUT/source-commit.txt")" == "$EXPECTED_SOURCE" ]]
 (cd "$INPUT"; sha256sum --check SHA256SUMS) | tee "$OUT/input-integrity.txt"
 SRC="$INPUT/Jarvis-ARM64-UNSIGNED.apk"
+# New staged packages carry a separate native build provenance receipt.
+if [[ -f "$INPUT/native-source-commit.txt" ]]; then
+  [[ "$(cat "$INPUT/native-source-commit.txt")" == "$EXPECTED_SOURCE" ]]
+  NATIVE_SHA="$(awk 'NR==1{print $1}' "$INPUT/native-payload-sha256.txt")"
+  [[ "$NATIVE_SHA" =~ ^[a-f0-9]{64}$ ]]
+  [[ "$(unzip -p "$SRC" lib/arm64-v8a/libamin_tunnel.so | sha256sum | cut -d' ' -f1)" == "$NATIVE_SHA" ]]
+  echo EXACT_NATIVE_SOURCE_PIN=PASS | tee "$OUT/native-source-pin.txt"
+fi
 sha256sum "$SRC" > "$OUT/input-sha256.txt"
 printf '%s\n' "$EXPECTED_SOURCE" > "$OUT/source-commit.txt"
 SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager' | sort -V | tail -1)"
@@ -72,9 +82,9 @@ test -e /dev/kvm
 sudo chmod a+rw /dev/kvm
 mkdir -p "$ANDROID_AVD_HOME"
 printf 'no\n' | "$(dirname "$SDKMANAGER")/avdmanager" create avd --force -n exact_api33 --package "$IMAGE" -p "$ANDROID_AVD_HOME/exact_api33.avd"
-"$ANDROID_HOME/emulator/emulator" -avd exact_api33 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -partition-size 2048 -gpu swiftshader_indirect -cores 2 -memory 3072 > "$OUT/emulator.log" 2>&1 &
-EMU=$!
 adb start-server
+"$ANDROID_HOME/emulator/emulator" -avd exact_api33 -port 5554 -no-window -no-audio -no-boot-anim -no-snapshot -wipe-data -skip-adb-auth -partition-size 2048 -gpu swiftshader_indirect -cores 2 -memory 3072 > "$OUT/emulator.log" 2>&1 &
+EMU=$!
 for i in $(seq 1 180); do
   kill -0 "$EMU"
   if [[ "$(a shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then break; fi
@@ -177,7 +187,12 @@ def replace(old,new):
     s=s.replace(old,new,1)
 replace('if(!c.getPackageName().endsWith(".emulatortest"))throw new SecurityException();','if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified")||!Build.HARDWARE.contains("ranchu"))throw new SecurityException();')
 replace('if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");','if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified")||!Build.HARDWARE.contains("ranchu")||(Build.VERSION.SDK_INT!=33&&Build.VERSION.SDK_INT!=35)||!java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"))throw new SecurityException("disposable translated ARM64 emulator required");')
-replace('if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v21",false))throw new AssertionError("previous APK profile not seeded");','// Fresh exact-payload test: no previous APK upgrade claimed.')
+# Earlier staged releases used a V21 seed; current review uses exact V30.
+# Remove only this fixture precondition in the disposable fresh-install harness.
+seed_prefix='if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v'
+seeds=[line.strip() for line in s.splitlines() if line.strip().startswith(seed_prefix)]
+assert len(seeds)==1 and seeds[0] in [seed_prefix+v+'",false))throw new AssertionError("previous APK profile not seeded");' for v in ('21','30')]
+replace(seeds[0],'// Fresh exact-payload test: no previous APK upgrade claimed.')
 replace('UNIFIED_ANDROID_BUILTIN_EXTENSION_UPGRADE=PASS','UNIFIED_ANDROID_BUILTIN_EXTENSION_LOAD=PASS')
 replace('Isolated API33 x86_64 emulator; no physical phone, live account, call, or final signing.','Exact staged ARM64 application payload, disposable test certificate and translated emulator; no physical phone, actual upgrade, live account, call, or final signing.')
 # Add checkpoint log messages only after the original assertions succeed.
@@ -209,6 +224,12 @@ a logcat -d -s JarvisExactLab:I '*:S' > "$OUT/exact-checkpoints.txt"
 grep -F UNIFIED_ANDROID_BUILTIN_EXTENSION_LOAD=PASS "$OUT/exact-instrumentation.txt"
 for marker in DOWNLOAD_STREAM ORDINARY_CAPTURE_POLICY NATIVE_GECKO_BATTERY NONCE_RECEIPT CHAT_BOUND_PROBE_QUEUE REVOKE GOAL_SERVICE GOAL_PROJECT GOAL_JS_TEST GOAL_REVISION GOAL_AUTO_ALTERNATIVE GOAL_LOCAL_RECOVERY MONTHLY_MERCHANT_MIGRATION UPDATE_IDENTITY RELEASE_PREFLIGHT; do
   grep -F "UNIFIED_ANDROID_${marker}=PASS" "$OUT/exact-instrumentation.txt"
+done
+# Require all additional markers present in this pinned instrumentation source.
+for marker in GOAL_REPAIR_CLASSIFICATION SIP_ARCHIVE_INTEGRITY PROJECT_DAILY_QUOTES PANEL_FOCUS TOOLBAR_CONNECT_ROUTE; do
+  if grep -Fq "UNIFIED_ANDROID_${marker}=PASS" "$LAB_SRC/unified-shell/app/src/androidTest/java/com/amin/v15/tunnelreview/UnifiedInstrumentation.java"; then
+    grep -F "UNIFIED_ANDROID_${marker}=PASS" "$OUT/exact-instrumentation.txt"
+  fi
 done
 grep -F 'INSTRUMENTATION_CODE: -1' "$OUT/exact-instrumentation.txt"
 ! grep -F UNIFIED_ANDROID_FAILED "$OUT/exact-instrumentation.txt"

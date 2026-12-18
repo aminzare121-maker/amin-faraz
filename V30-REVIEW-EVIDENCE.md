@@ -15,3 +15,6 @@ Scope: retain the existing owner V30 code and all original requirements; no V31 
 - Internal candidate version code is 31 solely to test an in-place upgrade from V30. This is not authorization to release V31.
 
 The workflow checks every Java test is scheduled and original source/asset paths are retained. The check is not a proof of all functionality or a complete manual source audit. The release acceptance matrix remains open until the corresponding evidence exists.
+
+## Additional exact-package acceptance gate
+The unified workflow now runs the same staged ARM64 APK payload in two separate disposable translated emulator environments after the regular API33 x86 upgrade test. It checks the source/native digest, exact payload and installed bytes, and then runs pinned instrumentation. API35 does not replace API33; neither substitutes for physical ARM64 hardware or owner-signature acceptance. A missing ABI or runtime failure remains a failed/blocked gate. The original source candidate and the owner certificate are not changed by the test. A transient retry of the same GOAL revision also retains initial alternative eligibility; a new revision consumes it. These changes require their own test results.

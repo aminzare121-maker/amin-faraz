@@ -316,3 +316,45 @@ jobs:
             v30-review-inventory.txt
             lab-evidence/
           retention-days: 7
+  exact-arm64:
+    # Same-run artifact only; no outdated fixed SHA and no owner credentials.
+    if: github.ref_name == 'jarvis-v30-incremental-fixes-20261218'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api: 33
+            target: google_apis_playstore
+          - api: 35
+            target: google_apis
+    env:
+      LAB_API: ${{ matrix.api }}
+      LAB_TARGET: ${{ matrix.target }}
+      EXPECTED_SOURCE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '9.4.1'
+      - uses: actions/download-artifact@v4
+        with:
+          name: jarvis-staged-owner-signing-input
+          path: lab-input
+      - name: Verify and execute exact staged ARM64 APK on disposable translated emulator
+        run: bash unified-shell/exact_apk_lab.sh lab-input exact-arm64-evidence
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v30-exact-arm64-api${{ matrix.api }}-evidence
+          path: exact-arm64-evidence/
+          retention-days: 7
