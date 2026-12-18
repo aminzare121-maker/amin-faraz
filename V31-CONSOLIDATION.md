@@ -16,3 +16,6 @@ Owner directive 2026-12-18: carry the entire existing V30 code and accumulated c
 - No production APK signing, publication, installation, or physical phone acceptance is claimed. Original owner key and certificate pin must be verified, with an authorized signing path. Do not generate a replacement owner key or uninstall V30.
 - Direct device access previously returned HTTP 429; real account chat, call/audio, payment, general-purpose autonomous builds, and other open requirements remain unverified or unimplemented. Preserve the authoritative 110-criterion JARVIS-ACCEPTANCE-MATRIX.md and V30-REVIEW-EVIDENCE.md without claiming all criteria passed. Voice enrollment remains last.
 - Review status is a candidate, not an accepted commercial release. A failing CI gate blocks delivery, and the original source lineage must remain intact.
+
+## Compile gate correction after consolidation
+V30 review run 50260267850 failed the ARM64 Java compile step on three unresolved View constants in BrowserActivity. V31 imports android.view.View; no feature is removed and no runtime test is substituted for the compile gate. The updated V31 commit requires its own CI result. The preserved V30 snapshot is unchanged.

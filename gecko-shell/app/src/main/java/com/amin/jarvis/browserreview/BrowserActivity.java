@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.os.PowerManager;
 import android.text.InputType;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.*;
 import org.json.JSONObject;
