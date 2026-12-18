@@ -701,6 +701,10 @@ public final class MainActivity extends Activity {
   }
   // Prompt once on first use; skipping is not a readiness or account attestation.
   var prefs=getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE);
+  if(!getPackageName().endsWith(".emulatortest")&&!prefs.getBoolean("auto_setup_offered_v32",false)&&foreground&&deviceUnlocked()&&!isFinishing()){
+   prefs.edit().putBoolean("auto_setup_offered_v32",true).commit();
+   startActivity(new Intent(this,SmartSetupActivity.class).putExtra("auto_setup",true));return;
+  }
   if(simpleMode){
    if(getIntent()!=null&&getIntent().getBooleanExtra("jarvis.internal.connect_requested",false)){
     getIntent().removeExtra("jarvis.internal.connect_requested");

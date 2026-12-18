@@ -30,9 +30,10 @@ public final class SmartSetupActivity extends Activity {
    if(launchable(this,d)){getPreferences(MODE_PRIVATE).edit().remove(pendingKey(d)).apply();continue;}
    String state=getPreferences(MODE_PRIVATE).getString(pendingKey(d),"new");
    if(state.equals("new")){install(d);return;}
-   if(state.equals("waiting")||state.equals("attempted")){result.setText("در انتظار تکمیل نصب رسمی "+d.label+"؛ پس از بازگشت دوباره بررسی می‌شود.");return;}
+   if(state.equals("waiting")||state.equals("attempted")){result.setText("در انتظار تکمیل نصب رسمی "+d.label+"؛ پس از بازگشت دوباره بررسی می‌شود.");continue;}
   }
-  result.setText("بررسی خودکار پیش‌نیازهای نصب پایان یافت؛ اتصال واقعی حساب‌ها هنوز نیازمند آزمون است.");
+  boolean missing=false;for(SetupPlan.Dependency d:SetupPlan.Dependency.values())if(SetupPlan.required(d,githubTasks.isChecked())&&!launchable(this,d))missing=true;
+  result.setText(missing?"پیش‌نیاز ناقص یا منتظر تأیید مالک؛ راه‌اندازی کامل نیست.":"بررسی خودکار پیش‌نیازهای نصب پایان یافت؛ اتصال واقعی حساب‌ها هنوز نیازمند آزمون است.");
  }
  private static final String STORE="com.android.vending";
  static boolean launchable(Context c,SetupPlan.Dependency d){
@@ -41,6 +42,7 @@ public final class SmartSetupActivity extends Activity {
  }
  @Override protected void onCreate(Bundle b){
   super.onCreate(b);
+  if(getIntent().getBooleanExtra("auto_setup",false))getPreferences(MODE_PRIVATE).edit().putBoolean("auto_setup",true).commit();
   ScrollView scroll=new ScrollView(this);LinearLayout root=new LinearLayout(this);
   root.setOrientation(1);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
   int pad=(int)(16*getResources().getDisplayMetrics().density);root.setPadding(pad,pad,pad,pad);scroll.addView(root);setContentView(scroll);
