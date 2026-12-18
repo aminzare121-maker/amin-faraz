@@ -46,7 +46,7 @@ public final class MainActivity extends Activity {
  private android.net.Uri pendingDigest;
  private volatile boolean resumed=false;
  private void cancelLocalRead(){localReadGate.cancel();filePickerPending=false;pendingDigest=null;}
- private final BroadcastReceiver screenLock=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){stopReplySpeech();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();destroyRecognizer();JarvisQueue.clear(getFilesDir());updateSessionStatus();}}};
+ private final BroadcastReceiver screenLock=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){if(Intent.ACTION_SCREEN_OFF.equals(i.getAction())){DownloadUpdateEntryActivity.revoke();stopReplySpeech();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();cancelOwnerAuth();destroyRecognizer();JarvisQueue.clear(getFilesDir());updateSessionStatus();}}};
  private CancellationSignal authSignal;
  private boolean foreground=false;
  private Runnable authTimeout;
@@ -682,6 +682,23 @@ public final class MainActivity extends Activity {
  @Override protected void onNewIntent(Intent incoming){super.onNewIntent(incoming);setIntent(incoming);}
  @Override protected void onPostResume(){
   super.onPostResume();
+  // Only an in-memory ticket issued by the non-exported same-app download entry can start this route.
+  if(getIntent()!=null&&getIntent().hasExtra(DownloadUpdateEntryActivity.TICKET)){
+   String token=getIntent().getStringExtra(DownloadUpdateEntryActivity.TICKET);getIntent().removeExtra(DownloadUpdateEntryActivity.TICKET);
+   var download=DownloadUpdateEntryActivity.take(token);
+   if(download!=null&&foreground&&deviceUnlocked()&&!isFinishing()){
+    h.post(()->runOrdinary("بررسی همان APK دانلودشده، بدون انتخاب مجدد فایل",false,()->{
+     long remaining=ownerSession.remaining(SystemClock.elapsedRealtime());
+     if(!download.valid()||remaining<=0||!foreground||!deviceUnlocked()||isFinishing())return;
+     try{
+      Intent update=ProtectedReviewActivity.permittedIntent(this,UpdateApkActivity.class,remaining);
+      update.putExtra(DownloadUpdateEntryActivity.URI,download.uri()).putExtra(DownloadUpdateEntryActivity.SHA,download.sha());
+      startActivity(update);
+     }catch(RuntimeException e){ProtectedReviewActivity.revokeAll();Toast.makeText(this,"باز کردن بررسی APK ناموفق بود.",Toast.LENGTH_LONG).show();}
+    }));
+    return;
+   }
+  }
   // Prompt once on first use; skipping is not a readiness or account attestation.
   var prefs=getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE);
   if(simpleMode){

@@ -192,3 +192,11 @@ assert.ok(optionalApiConfirmation.includes("confirmation.begin(approval,allowed(
 assert.ok(optionalApiConfirmation.includes("confirmation.finish(approval)"));
 assert.ok(optionalApiConfirmation.includes("generation++;confirmation.revoke()"));
 console.log("OPTIONAL_API_SINGLE_USE_APPROVAL=PASS (source assertions; no live API)");
+
+// Download-to-update route never treats a browser-provided digest as a signer proof.
+const directDownloadUpdate=fs.readFileSync(path.join(__dirname,"../app/src/main/java/com/amin/v15/tunnelreview/DownloadUpdateEntryActivity.java"),"utf8");
+const directUpdateActivity=fs.readFileSync(path.join(__dirname,"../app/src/main/java/com/amin/v15/tunnelreview/UpdateApkActivity.java"),"utf8");
+assert.ok(directDownloadUpdate.includes("pending=null;return exact.valid()?exact:null"));
+assert.ok(directUpdateActivity.includes("expectedHash!=null&&!expectedHash.equals(sha)"));
+assert.ok(directUpdateActivity.includes("UpdateIdentity.validate(this,staged)"));
+console.log("DOWNLOAD_TO_VERIFIED_UPDATE_ROUTE=PASS (source assertions; no live download or install)");

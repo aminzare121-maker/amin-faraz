@@ -17,6 +17,7 @@ public final class UpdateApkActivity extends ProtectedReviewActivity {
  private UpdateIdentity.Identity identity;
  private Thread worker;
  private boolean picking;
+ private Uri directUri;private String directHash;
  private final UpdateHandoffGate handoff=new UpdateHandoffGate();
  private void refreshInstall(){
   if(install!=null)install.setEnabled(active&&permitValid()&&!isFinishing()&&!picking&&worker==null&&handoff.idle()&&candidate!=null&&digest!=null&&identity!=null);
@@ -36,13 +37,20 @@ public final class UpdateApkActivity extends ProtectedReviewActivity {
    catch(RuntimeException e){picking=false;refreshInstall();status.setText("انتخابگر APK در دسترس نیست؛ نصب انجام نشد.");}
   });
   install=new Button(this);install.setText("تحویل همین نسخه به نصب‌کننده رسمی اندروید");install.setEnabled(false);l.addView(install);install.setOnClickListener(v->confirm());
+  directUri=getIntent().getParcelableExtra(DownloadUpdateEntryActivity.URI);
+  directHash=getIntent().getStringExtra(DownloadUpdateEntryActivity.SHA);
+  getIntent().removeExtra(DownloadUpdateEntryActivity.URI);getIntent().removeExtra(DownloadUpdateEntryActivity.SHA);
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
   if(request!=PICK||!picking)return;
   picking=false;refreshInstall();
   if(result!=RESULT_OK||data==null||data.getData()==null||!permitValid()||worker!=null||!handoff.idle())return;
-  Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
+  inspect(data.getData(),null);
+ }
+ private void inspect(Uri uri,String expectedHash){
+  if(uri==null||!"content".equals(uri.getScheme())||!permitValid()||worker!=null||!handoff.idle())return;
+  if(expectedHash!=null&&(!expectedHash.matches("[0-9a-f]{64}")||!android.provider.DocumentsContract.isDocumentUri(this,uri))){status.setText("رسید دانلود معتبر نیست؛ بررسی انجام نشد.");return;}
   discardCandidate();refreshInstall();
   status.setText("بررسی APK انتخابی در فضای خصوصی...");
   worker=new Thread(()->{
@@ -56,7 +64,9 @@ public final class UpdateApkActivity extends ProtectedReviewActivity {
      while((n=in.read(buf))!=-1){if(Thread.currentThread().isInterrupted()||!permitValid()||(total+=n)>MAX_BYTES)throw new IOException();out.write(buf,0,n);}
      out.getFD().sync();
     }
-    var next=UpdateIdentity.validate(this,staged);String sha=UpdateIdentity.sha(staged);File ready=staged;
+    var next=UpdateIdentity.validate(this,staged);String sha=UpdateIdentity.sha(staged);
+    if(expectedHash!=null&&!expectedHash.equals(sha))throw new SecurityException("download digest changed");
+    File ready=staged;
     runOnUiThread(()->{
      worker=null;if(!permitValid()||isFinishing()||isDestroyed()){ready.delete();return;}
      candidate=ready;digest=sha;identity=next;status.setText("بسته: "+next.pkg()+"\nنسخه: "+next.version()+"\nSHA-256: "+sha+"\nامضا با نسخه نصب‌شده مطابقت دارد؛ نصب هنوز انجام نشده.");refreshInstall();
@@ -103,7 +113,11 @@ public final class UpdateApkActivity extends ProtectedReviewActivity {
   }).create();
   dialog.setOnDismissListener(d->{handoff.dismiss(ticket);refreshInstall();});dialog.show();
  }
- @Override protected void onResume(){super.onResume();active=permitValid();refreshInstall();}
+ @Override protected void onResume(){super.onResume();active=permitValid();refreshInstall();
+  if(active&&directUri!=null){Uri exact=directUri;String sha=directHash;directUri=null;directHash=null;
+   if(sha!=null)inspect(exact,sha);
+  }
+ }
  @Override protected void onPause(){active=false;refreshInstall();super.onPause();}
  @Override protected void onDestroy(){active=false;handoff.revoke();if(worker!=null)worker.interrupt();discardCandidate();super.onDestroy();}
 }

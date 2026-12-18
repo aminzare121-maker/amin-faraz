@@ -116,6 +116,23 @@ public final class BrowserActivity extends Activity {
  private boolean savingDownload;
  private volatile long downloadGeneration;
  private TextView downloadStatus;
+ private boolean pendingDownloadApk;
+ private Button reviewDownloadedApk;
+ private android.net.Uri verifiedDownloadUri;
+ private String verifiedDownloadSha;
+ private void clearVerifiedDownload(){
+  verifiedDownloadUri=null;verifiedDownloadSha=null;
+  if(reviewDownloadedApk!=null)reviewDownloadedApk.setVisibility(View.GONE);
+ }
+ private void openDownloadedUpdate(){
+  if(!isUnified()||!active||!unlocked()||verifiedDownloadUri==null||verifiedDownloadSha==null)return;
+  android.net.Uri exact=verifiedDownloadUri;String sha=verifiedDownloadSha;
+  clearVerifiedDownload();
+  try{
+   startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.DownloadUpdateEntryActivity")
+    .setData(exact).putExtra("download_sha256",sha).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
+  }catch(RuntimeException e){downloadNote("مسیر بررسی همان APK باز نشد؛ فایل ذخیره شده است و بررسی دستی همچنان ممکن است.");}
+ }
  private void downloadNote(String text){if(downloadStatus!=null)downloadStatus.setText(text);}
  public static String downloadPageScope(String url){
   try{java.net.URI u=new java.net.URI(url);String p=u.getRawPath();
@@ -281,7 +298,7 @@ public final class BrowserActivity extends Activity {
   if(r!=null&&r.body!=null)try{r.body.close();}catch(java.io.IOException ignored){}
  }
  private void cancelDownload(){
-  downloadGeneration++;
+  downloadGeneration++;pendingDownloadApk=false;clearVerifiedDownload();
   WebResponse r=pendingDownload;pendingDownload=null;downloadPage=null;downloadPickerOpen=false;closeDownload(r);
  }
  public static String safeDownloadName(String suggested){
@@ -312,6 +329,8 @@ public final class BrowserActivity extends Activity {
   type=type.split(";",2)[0].trim();
   if(!type.matches("[A-Za-z0-9!#$&^_.+-]+/[A-Za-z0-9!#$&^_.+-]+"))type="application/octet-stream";
   String name=safeDownloadName(android.webkit.URLUtil.guessFileName(response.uri,response.headers.get("content-disposition"),type));
+  clearVerifiedDownload();
+  pendingDownloadApk="application/vnd.android.package-archive".equalsIgnoreCase(type)||name.toLowerCase(java.util.Locale.ROOT).endsWith(".apk");
   pendingDownload=response;downloadPage=downloadPageScope(pageUrl);downloadPickerOpen=true;
   // ACTION_CREATE_DOCUMENT is the user's explicit save confirmation; no storage permission or auto-install.
   Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE,name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
@@ -319,6 +338,7 @@ public final class BrowserActivity extends Activity {
  }
  private void finishDownload(int resultCode,Intent data){
   WebResponse response=pendingDownload;String page=downloadPage;
+  final boolean apk=pendingDownloadApk;pendingDownloadApk=false;
   boolean authorized=downloadPickerOpen&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme())&&unlocked()&&page!=null&&page.equals(downloadPageScope(pageUrl));
   pendingDownload=null;downloadPage=null;downloadPickerOpen=false;
   if(!authorized||response==null){closeDownload(response);downloadNote("ذخیره لغو شد یا مجوز قبلی معتبر نیست.");return;}
@@ -351,7 +371,16 @@ public final class BrowserActivity extends Activity {
    runOnUiThread(()->{
     savingDownload=false;
     if(isDestroyed()||ticket!=downloadGeneration||!unlocked())return;
-    if(ok&&verified)downloadNote("ذخیره و بازخوانی فایل تأیید شد.\nحجم: "+exact.bytes()+" بایت\nSHA-256: "+exact.sha256()+"\nاین هش محلی است؛ اعتبار ناشر جداگانه بررسی می‌شود.");
+    if(ok&&verified){
+     downloadNote("ذخیره و بازخوانی فایل تأیید شد.\nحجم: "+exact.bytes()+" بایت\nSHA-256: "+exact.sha256()+"\nاین هش محلی است؛ اعتبار ناشر جداگانه بررسی می‌شود.");
+     if(apk&&isUnified()&&android.provider.DocumentsContract.isDocumentUri(this,target)){
+      verifiedDownloadUri=target;verifiedDownloadSha=exact.sha256();
+      if(reviewDownloadedApk!=null)reviewDownloadedApk.setVisibility(View.VISIBLE);
+      if(active)new AlertDialog.Builder(this).setTitle("بررسی APK دانلودشده؟")
+       .setMessage("همین فایل برای بررسی نام بسته، امضای قبلی و افزایش نسخه باز می‌شود؛ هیچ نصب بی‌تأییدی انجام نمی‌شود.")
+       .setNegativeButton("بعداً",null).setPositiveButton("بررسی همین APK",(d,w)->{if(target.equals(verifiedDownloadUri)&&exact.sha256().equals(verifiedDownloadSha))openDownloadedUpdate();}).show();
+     }
+    }
     else if(ok)downloadNote(wrong?"فایل ذخیره شد اما محتوا با جریان دریافتی تطبیق ندارد؛ برای نصب استفاده نکن.":"جریان ذخیره بسته شد؛ بازخوانی و سلامت فایل تأیید نشد.");
     else downloadNote(cleaned?"ذخیره ناموفق بود؛ خروجی ناقص حذف شد.":"ذخیره ناموفق بود؛ حذف خروجی ناقص تأیید نشد.");
     Toast.makeText(this,ok&&verified?"فایل ذخیره و بازخوانی شد؛ نصب جداگانه است.":"سلامت نهایی فایل تأیید نشد.",Toast.LENGTH_LONG).show();
@@ -460,6 +489,8 @@ public final class BrowserActivity extends Activity {
   extensionReceipt=new TextView(this);extensionReceipt.setTag("jarvis-extension-version");extensionReceipt.setText("در انتظار بررسی نسخه افزونه");controls.addView(extensionReceipt);
   downloadStatus=new TextView(this);downloadStatus.setTag("jarvis-download-status");downloadStatus.setText("دانلود: هنوز جریان فایل از مرورگر دریافت نشده است.");controls.addView(downloadStatus);
   if(isUnified()){
+   reviewDownloadedApk=new Button(this);reviewDownloadedApk.setText("بررسی و نصب همین APK دانلودشده");reviewDownloadedApk.setVisibility(View.GONE);controls.addView(reviewDownloadedApk);
+   reviewDownloadedApk.setOnClickListener(v->openDownloadedUpdate());
    Button assistant=new Button(this);assistant.setText("دستیار و پروژه‌ها");assistant.setTag("jarvis-return-assistant");controls.addView(assistant);
    assistant.setOnClickListener(v->{if(active&&unlocked())startActivity(new Intent().setClassName(this,"com.amin.v15.tunnelreview.MainActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT));});
   }
