@@ -90,11 +90,15 @@ public final class UnifiedInstrumentation extends Instrumentation {
   runOnMainSync(()->{
    try{
     var next=PhoneGoalService.revisePending((PhoneGoalActivity)edit,originalId,"function solve(a,b){return a+b;}");
-    revision.set(next);PhoneGoalService.launchProject((PhoneGoalActivity)edit,next);
+    revision.set(next);
+    if(!PhoneGoalService.recoverable(c)||!next.equals(PhoneGoalService.pendingProject(c)))throw new AssertionError("manual revision not durably recoverable");
+    // Simulate interruption between approved revision save and service start.
+    // Use the ordinary local recovery entry, not a new approval or remote call.
    }catch(Exception e){error.set(e);}finally{edit.finish();}
   });
   if(error.get()!=null)throw error.get();
   var next=revision.get();if(next==null||next.id().equals(originalId)||!GoalProject.fileText(next,"goal-tests.json").equals(cases))throw new AssertionError("revision changed acceptance cases");
+  runOnMainSync(()->PhoneGoalService.recoverLocal(c));
   await("revised project not completed",25000,()->!PhoneGoalService.active()&&next.id().equals(PhoneGoalService.lastProject(c))&&PhoneGoalService.pendingProject(c)==null);
   if(!"passed 2/2".equals(PhoneGoalService.lastTestReceipt(c,next.id())))throw new AssertionError("missing test receipt");
   java.nio.file.Path base=new java.io.File(c.getFilesDir(),"goal-projects").toPath();

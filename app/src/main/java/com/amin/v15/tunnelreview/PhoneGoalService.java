@@ -129,8 +129,13 @@ public final class PhoneGoalService extends Service {
   if(prior==null||!prior.id().equals(oldId))throw new IllegalStateException("project changed");
   GoalProject.Spec next=GoalProject.revisedJs(prior,UUID.randomUUID().toString(),source);
   var prefs=owner.getSharedPreferences(STORE,MODE_PRIVATE);
+  // Preserve the original acceptance and atomically pin the newly approved
+  // revision before the Activity can be interrupted between save and start.
+  String rawMission=prefs.getString(MISSION,null);
+  var original=rawMission==null?GoalRecovery.Mission.create(prior,null):GoalRecovery.Mission.decode(rawMission);
+  if(!original.accepts(prior)||!original.accepts(next))throw new SecurityException("acceptance changed");
   String archivePin=GoalRevisionArchive.save(new File(owner.getFilesDir(),"goal-revisions").toPath(),prior);
-  if(!prefs.edit().putString("revision_pin_"+prior.id(),archivePin).putString(PROJECT,GoalProject.encode(next)).remove(REMOTE).commit())throw new IllegalStateException("revision checkpoint");
+  if(!prefs.edit().putString(MISSION,original.encode()).putString("revision_pin_"+prior.id(),archivePin).putString(PROJECT,GoalProject.encode(next)).putString(RECOVERY,GoalRecovery.pin(next)).remove(REMOTE).commit())throw new IllegalStateException("revision checkpoint");
   return next;
  }
  static GoalProject.Spec pendingProject(Context c){
