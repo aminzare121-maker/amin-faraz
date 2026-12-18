@@ -63,7 +63,7 @@ public final class MainActivity extends Activity {
   },"jarvis-update-receipt");updateReceiptWorker.start();
  }
  private boolean simpleMode;
- private boolean unifiedHome(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().endsWith(".unified.emulatortest");}
+ private boolean unifiedHome(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().equals("com.amin.v15.jarvisreview.unified.owner31")||getPackageName().endsWith(".unified.emulatortest");}
  private void simpleConnection(){
   if(!foreground||!deviceUnlocked())return;
   if(!TunnelService.active){confirmLocalBridge();return;}
