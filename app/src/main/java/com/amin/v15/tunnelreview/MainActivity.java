@@ -376,7 +376,7 @@ public final class MainActivity extends Activity {
   }catch(Exception e){voiceStatus.setText("ثبت آزمون منشی انجام نشد؛ صف قبلی یا وضعیت تونل را بررسی کن.");}
  }
  private void startLocalSelfTest(){
-  if(localProbe!=null)return;
+  if(localProbe!=null||!getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).getString("probe_id","").isEmpty()){updateLocalSelfTest();return;}
   if(!foreground||!deviceUnlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!TunnelService.hasLocalPeer()){
    localProbeStatus.setText("آزمون متوقف: ابتدا پل محلی را شروع و مرورگر را متصل کنید. این پیام به معنی خرابی اینترنت یا حساب نیست.");return;
   }
