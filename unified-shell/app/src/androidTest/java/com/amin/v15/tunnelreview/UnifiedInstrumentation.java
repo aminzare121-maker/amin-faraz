@@ -38,13 +38,13 @@ public final class UnifiedInstrumentation extends Instrumentation {
    try{ForwardedInboxClient.verifyWav(malformed,trailing);throw new AssertionError("unparsed WAV suffix");}catch(java.io.IOException expected){}
    java.nio.file.Files.write(dir.resolve("audio"),audio);
    JSONObject record=new JSONObject().put("source","forwarded_sip").put("consent","explicit_dtmf_1").put("consent_owner_attested",true).put("source_id",id).put("time",item.time()).put("bytes",item.bytes()).put("audio_sha256",item.sha());
-   java.nio.file.Files.writeString(dir.resolve("record.json"),record.toString());
+   java.nio.file.Files.write(dir.resolve("record.json"),record.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
    ForwardedInboxClient.verifyExisting(item,dir.toFile(),()->true);
    try{ForwardedInboxClient.verifyExisting(item,dir.toFile(),()->false);throw new AssertionError("revoked archive accepted");}catch(java.io.IOException expected){}
    audio[44]=1;java.nio.file.Files.write(dir.resolve("audio"),audio);
    try{ForwardedInboxClient.verifyExisting(item,dir.toFile(),()->true);throw new AssertionError("corrupt duplicate accepted");}catch(java.io.IOException expected){}
    audio[44]=0;java.nio.file.Files.write(dir.resolve("audio"),audio);
-   java.nio.file.Files.writeString(dir.resolve("record.json"),record.put("consent","missing").toString());
+   java.nio.file.Files.write(dir.resolve("record.json"),record.put("consent","missing").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
    try{ForwardedInboxClient.verifyExisting(item,dir.toFile(),()->true);throw new AssertionError("duplicate without consent accepted");}catch(java.io.IOException expected){}
   }finally{try(var files=java.nio.file.Files.walk(dir)){for(var p:files.sorted(java.util.Comparator.reverseOrder()).collect(java.util.stream.Collectors.toList()))java.nio.file.Files.deleteIfExists(p);}}
  }
