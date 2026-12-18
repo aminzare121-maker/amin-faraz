@@ -32,6 +32,7 @@ jobs:
         run: python3 scripts/check_aban_public_quote.py
       - name: Validate conversation bridge
         run: |
+          python3 scripts/check_android33_nio.py
           node --check gecko-shell/app/src/main/assets/jarvis/background.js
           node --check gecko-shell/app/src/main/assets/jarvis/content.js
           node gecko-shell/test_bridge.cjs
