@@ -154,6 +154,20 @@ public final class MainActivity extends Activity {
   Button internalTest=new Button(this);internalTest.setText("آزمون داخلی واقعی گوشی و پل مرورگر (بدون اینترنت)");l.addView(internalTest);
   internalTest.setOnClickListener(v->runOrdinary("آزمون داخلی با کد تصادفی و خواندن باتری؛ بدون ارسال به اینترنت",false,this::startLocalSelfTest));
   localProbeStatus=new TextView(this);localProbeStatus.setText("آزمون داخلی هنوز اجرا نشده است.");l.addView(localProbeStatus);
+  Button repairReport=new Button(this);repairReport.setText("ارسال گزارش خطای راه‌اندازی برای بررسی");l.addView(repairReport);
+  repairReport.setOnClickListener(v->{
+   if(!foreground||!deviceUnlocked())return;
+   org.json.JSONObject report=JarvisQueue.read(new java.io.File(getFilesDir(),"setup_repair_report.json"));
+   if(report==null){Toast.makeText(this,"گزارش خطای ثبت‌شده وجود ندارد.",Toast.LENGTH_LONG).show();return;}
+   String failure=report.optString("failure");
+   if(!failure.matches("blocked_queue|invalid_battery_receipt|local_failed_[A-Z_]{1,40}"))return;
+   String body="گزارش خطای جارویس: "+failure+"؛ نسخه "+report.optString("version").replaceAll("[^0-9.a-zA-Z_-]","")+"؛ API "+report.optInt("android_api");
+   new android.app.AlertDialog.Builder(this).setTitle("اشتراک گزارش غیرمحرمانه").setMessage(body).setNegativeButton("لغو",null).setPositiveButton("اشتراک",(d,w)->{
+    if(!foreground||!deviceUnlocked())return;
+    Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,body);
+    startActivity(Intent.createChooser(share,"انتخاب مسیر بررسی خطا"));
+   }).show();
+  });
   Button testSecretary=new Button(this);testSecretary.setText("آزمون اتصال منشی به ChatGPT — متن فرضی");l.addView(testSecretary);
   testSecretary.setOnClickListener(v->runOrdinary("آزمون منشی با متن فرضی؛ بدون تماس و داده شخصی",false,this::startSecretaryProbe));
   sessionStatus=new TextView(this);l.addView(sessionStatus);
