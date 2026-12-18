@@ -50,7 +50,7 @@ function pair(address,durationMs=600000,resume=false){
  s.onmessage=e=>{
   if(ws!==s)return;
   try{
-   if(typeof e.data!=="string"||e.data.length>32768)throw Error("invalid frame");
+   if(typeof e.data!=="string"||e.data.length>65536||new TextEncoder().encode(e.data).length>65536)throw Error("invalid frame");
    const msg=JSON.parse(e.data),p=pending.get(msg.id);
    if(!p)return;
    pending.delete(msg.id);clearTimeout(p.timer);

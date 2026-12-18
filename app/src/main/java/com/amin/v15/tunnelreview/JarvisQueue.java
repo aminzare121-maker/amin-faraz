@@ -8,10 +8,16 @@ import org.json.JSONObject;
 /** Fixed app-private slots; only owner-approved text, no attachments or credentials. */
 final class JarvisQueue {
  static final String REQUEST="jarvis-request.json", REPLY="jarvis-reply.json";
+ private static final int MAX_SLOT_BYTES=32768;
  static JSONObject read(File f) {
   try {
-   if(!f.isFile()||f.length()>8192)return null;
-   byte[] b=Files.readAllBytes(f.toPath());if(b.length>8192)return null;
+   if(!f.isFile()||f.length()>MAX_SLOT_BYTES)return null;
+   byte[] b;
+   try(InputStream in=new FileInputStream(f);ByteArrayOutputStream out=new ByteArrayOutputStream()){
+    byte[] buffer=new byte[4096];int n;
+    while((n=in.read(buffer))!=-1){if(n==0||out.size()+n>MAX_SLOT_BYTES)return null;out.write(buffer,0,n);}
+    b=out.toByteArray();
+   }
    return new JSONObject(new String(b,StandardCharsets.UTF_8));
   } catch(Exception e){return null;}
  }

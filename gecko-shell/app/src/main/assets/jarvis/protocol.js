@@ -7,7 +7,7 @@ const JarvisProtocol=(()=>{
  const keys=(o,want)=>o!==null&&typeof o==="object"&&!Array.isArray(o)&&Object.keys(o).sort().join(",")===want.slice().sort().join(",");
  const length=s=>new TextEncoder().encode(s).length;
  function parse(raw,id){
-  if(typeof raw!=="string"||!validId(id)||length(raw)>16384)return null;
+  if(typeof raw!=="string"||!validId(id)||length(raw)>32768)return null;
   let text=raw.trim();
   const fenced=/^```(?:json)?\s*\n([\s\S]+)\n```$/i.exec(text);
   if(fenced)text=fenced[1].trim();
@@ -23,7 +23,7 @@ const JarvisProtocol=(()=>{
  // labels outside it; never extract a command from explanatory prose.
  function renderedFrameText(node,id){
   const raw=node?.innerText;
-  if(typeof raw!=="string"||length(raw)>16384)return null;
+  if(typeof raw!=="string"||length(raw)>32768)return null;
   if(parse(raw,id))return raw;
   const blocks=node.querySelectorAll?.("pre code");
   if(!blocks||blocks.length!==1)return null;

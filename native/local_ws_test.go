@@ -64,9 +64,13 @@ func TestLocalWebSocketRoundTrip(t *testing.T){
  if e=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
  result=call(4,"read_request",map[string]any{})
  b,_=json.Marshal(result);if !strings.Contains(string(b),id)||!strings.Contains(string(b),msg){t.Fatal("request mismatch")}
- call(5,"reply_request",map[string]any{"id":id,"text":"پاسخ آزمایشی"})
+ // Go's JSON encoder escapes < to six bytes; logical reply is 4096 bytes.
+ code:=strings.Repeat("<",4096)
+ call(5,"reply_request",map[string]any{"id":id,"text":code})
  var reply Reply
- if e=readLimited(replyPath,&reply);e!=nil||reply.ID!=id||reply.Text!="پاسخ آزمایشی"{t.Fatalf("reply mismatch: %v %v",reply,e)}
+ if e=readLimited(replyPath,&reply);e!=nil||reply.ID!=id||reply.Text!=code{t.Fatal("escaped reply mismatch",e)}
+ result=call(6,"read_request",map[string]any{})
+ b,_=json.Marshal(result);if !strings.Contains(string(b),"answered"){t.Fatal("reply slot not recognized")}
  cancel()
  if _,_,e=ws.ReadMessage();e==nil{t.Fatal("revoked socket remained open")}
  t.Log("PHONE_LOCAL_WEBSOCKET_ROUNDTRIP=PASS; synthetic request, real socket and MCP SDK")

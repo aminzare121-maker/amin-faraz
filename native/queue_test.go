@@ -84,3 +84,17 @@ func TestLocalSelfTestHistoricalReceipt(t *testing.T){
  if _,_,e:=replyRequestTool(ctx,nil,r);e==nil{t.Fatal("expired reply accepted")}
  if e:=readLimited(replyPath,&receipt);e!=nil||receipt.Battery!=a.Text{t.Fatal("historical receipt missing",e)}
 }
+
+func TestQueueEscapedTextRoundTrip(t *testing.T){
+ t.Chdir(t.TempDir());ctx:=context.Background()
+ q:=testRequest(t,"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",strings.Repeat("<",2048))
+ b,e:=json.Marshal(q);if e!=nil||len(b)<=8192{t.Fatal("request fixture",len(b),e)}
+ if e=os.WriteFile(requestPath,b,0600);e!=nil{t.Fatal(e)}
+ if _,s,e:=readRequestTool(ctx,nil,struct{}{});e!=nil||s.Text!=q.Text||s.State!="pending"{t.Fatal("request round trip",e)}
+ r:=Reply{ID:q.ID,Text:strings.Repeat("<",4096)}
+ if _,s,e:=replyRequestTool(ctx,nil,r);e!=nil||s.State!="reply_written"{t.Fatal(s,e)}
+ var saved Reply;if e:=readLimited(replyPath,&saved);e!=nil||saved!=r{t.Fatal("escaped reply unreadable",e)}
+ if _,s,e:=readRequestTool(ctx,nil,struct{}{});e!=nil||s.State!="answered"{t.Fatal("reply lost",s,e)}
+ if e:=os.WriteFile(replyPath,[]byte(strings.Repeat(" ",maxSlotBytes+1)),0600);e!=nil{t.Fatal(e)}
+ if e:=readLimited(replyPath,&saved);e==nil{t.Fatal("oversized slot accepted")}
+}

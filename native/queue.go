@@ -15,6 +15,9 @@ import (
 )
 const requestPath="jarvis-request.json"
 const replyPath="jarvis-reply.json"
+// Logical text limits remain 2048/4096 UTF-8 bytes. JSON may need six
+// bytes per input byte (e.g. escaped HTML or control characters).
+const maxSlotBytes=32768
 var queueMu sync.Mutex
 var idPattern=regexp.MustCompile("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 var positiveRound=regexp.MustCompile("^[1-9][0-9]*$")
@@ -44,7 +47,7 @@ type QueueStatus struct{
 }
 func readLimited(path string,v any)error{
  f,e:=os.Open(path);if e!=nil{return e};defer f.Close()
- b,e:=io.ReadAll(io.LimitReader(f,8193));if e!=nil||len(b)>8192{return errors.New("invalid slot")}
+ b,e:=io.ReadAll(io.LimitReader(f,maxSlotBytes+1));if e!=nil||len(b)>maxSlotBytes{return errors.New("invalid slot")}
  return json.Unmarshal(b,v)
 }
 func bootMillis()(int64,error){

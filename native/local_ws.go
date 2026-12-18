@@ -41,7 +41,7 @@ func localHandler(ctx context.Context,token,host string,alive func()bool)http.Ha
   select{case one<-struct{}{}:defer func(){<-one}();default:http.Error(w,"busy",http.StatusConflict);return}
   up:=websocket.Upgrader{HandshakeTimeout:5*time.Second,CheckOrigin:func(r *http.Request)bool{return localOrigin(r.Header.Get("Origin"))}}
   ws,e:=up.Upgrade(w,r,nil);if e!=nil{return}
-  defer ws.Close();ws.SetReadLimit(8192)
+  defer ws.Close();ws.SetReadLimit(65536)
   fmt.Println("AMIN_LOCAL_PEER_CONNECTED")
   defer fmt.Println("AMIN_LOCAL_PEER_DISCONNECTED")
   session,cancel:=context.WithCancel(ctx);defer cancel()
@@ -51,7 +51,7 @@ func localHandler(ctx context.Context,token,host string,alive func()bool)http.Ha
   go func(){<-session.Done();finish()}()
   // The actual existing MCP server handles JSON-RPC, schemas and task gates.
   go func(){defer finish();_ = newReviewServerGuarded(func()bool{return session.Err()==nil&&alive()}).Run(session,&mcp.IOTransport{Reader:inputR,Writer:outputW})}()
-  go func(){defer finish();sc:=bufio.NewScanner(outputR);sc.Buffer(make([]byte,4096),32768);for sc.Scan(){if session.Err()!=nil||!alive(){return};_ = ws.SetWriteDeadline(time.Now().Add(5*time.Second));if ws.WriteMessage(websocket.TextMessage,sc.Bytes())!=nil{return}}}()
+  go func(){defer finish();sc:=bufio.NewScanner(outputR);sc.Buffer(make([]byte,4096),65536);for sc.Scan(){if session.Err()!=nil||!alive(){return};_ = ws.SetWriteDeadline(time.Now().Add(5*time.Second));if ws.WriteMessage(websocket.TextMessage,sc.Bytes())!=nil{return}}}()
   for session.Err()==nil&&alive(){
    kind,b,e:=ws.ReadMessage();if e!=nil{return}
    b=bytes.TrimSpace(b) // Standard WebSocket JSON encoders may append a newline.
