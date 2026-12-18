@@ -19,7 +19,7 @@ public final class FileWorkspaceActivity extends ProtectedReviewActivity {
  private Uri tree,selected;
  private String treeId,selectedName;
  private byte[] selectedBytes;
- private long generation;
+ private final WorkspaceRules.Confirmation confirmation=new WorkspaceRules.Confirmation();
  private TextView status;
  private LinearLayout rows;
  private EditText name,text,filter;
@@ -44,19 +44,19 @@ public final class FileWorkspaceActivity extends ProtectedReviewActivity {
   button(l,"پایان مجوز و خروج",()->{clear();finish();});
  }
  private void button(LinearLayout l,String label,Runnable action){Button b=new Button(this);b.setText(label);l.addView(b);b.setOnClickListener(v->action.run());}
- private void clear(){generation++;tree=null;treeId=null;selected=null;selectedName=null;selectedBytes=null;if(rows!=null)rows.removeAllViews();if(name!=null)name.setText("");if(text!=null)text.setText("");}
+ private void clear(){confirmation.invalidate();tree=null;treeId=null;selected=null;selectedName=null;selectedBytes=null;if(rows!=null)rows.removeAllViews();if(name!=null)name.setText("");if(text!=null)text.setText("");}
  @Override protected void onActivityResult(int code,int result,Intent data){
   super.onActivityResult(code,result,data);if(code!=PICK||!picking)return;picking=false;
   if(result!=RESULT_OK||data==null||!permitValid())return;Uri u=data.getData();
   try{
    if(u==null||!FolderRules.localProvider(u.getScheme(),u.getAuthority(),DocumentsContract.isTreeUri(u))||(data.getFlags()&3)!=3)throw new SecurityException();
    String id=DocumentsContract.getTreeDocumentId(u);if(!WorkspaceRules.allowedTree(id))throw new SecurityException();
-   tree=u;treeId=id;generation++;if(active)list();
+   tree=u;treeId=id;confirmation.invalidate();if(active)list();
   }catch(RuntimeException e){clear();status.setText("فقط پوشه محلی مجاز با دسترسی خواندن و نوشتن پذیرفته می‌شود.");}
  }
  private Uri root(){return DocumentsContract.buildDocumentUriUsingTree(tree,treeId);}
  private void list(){
-  if(!allowed())return;rows.removeAllViews();selected=null;selectedName=null;selectedBytes=null;
+  if(!allowed())return;confirmation.invalidate();rows.removeAllViews();selected=null;selectedName=null;selectedBytes=null;
   try(Cursor c=getContentResolver().query(DocumentsContract.buildChildDocumentsUriUsingTree(tree,treeId),new String[]{DocumentsContract.Document.COLUMN_DOCUMENT_ID,DocumentsContract.Document.COLUMN_DISPLAY_NAME,DocumentsContract.Document.COLUMN_MIME_TYPE},null,null,null)){
    if(c==null)throw new IOException();int n=0,seen=0;String query=filter.getText().toString().toLowerCase(Locale.ROOT);
    while(c.moveToNext()&&seen++<FolderRules.LIMIT&&allowed()){
@@ -81,6 +81,7 @@ public final class FileWorkspaceActivity extends ProtectedReviewActivity {
  private void read(Uri uri,String label){
   if(!allowed())return;
   try{
+   confirmation.invalidate();
    byte[] data=readBytes(uri);String value=WorkspaceRules.decode(data);
    selected=uri;selectedName=label;selectedBytes=data.clone();text.setText(value);name.setText("copy-"+label);status.setText("متن محلی باز شد؛ ذخیره فقط با نام جدید و تأیید جداگانه.");
   }catch(Exception e){selected=null;selectedName=null;selectedBytes=null;status.setText("فایل UTF-8 معتبر یا در محدوده حجم نیست.");}
@@ -97,10 +98,11 @@ public final class FileWorkspaceActivity extends ProtectedReviewActivity {
  }
  private void confirm(String op){
   if(!allowed())return;
-  final long ticket=generation;final String target=name.getText().toString(),value=text.getText().toString();final Uri source=selected;final byte[] preview=selectedBytes==null?null:selectedBytes.clone();
+  final String target=name.getText().toString(),value=text.getText().toString();final Uri source=selected;final byte[] preview=selectedBytes==null?null:selectedBytes.clone();
   if(!WorkspaceRules.validName(target)||(!"folder".equals(op)&&!WorkspaceRules.textName(target))||("text".equals(op)&&!WorkspaceRules.validText(value))||("copy".equals(op)&&(source==null||preview==null))){status.setText("نام، نوع یا محتوای فایل نامعتبر است.");return;}
+  final long ticket=confirmation.issue();final Uri exactTree=tree;
   new AlertDialog.Builder(this).setTitle("تأیید عملیات محلی").setMessage(op+" | "+target+(source!=null&&"copy".equals(op)?" | منبع: "+selectedName:"")+"\nبدون بازنویسی فایل قبلی یا ارسال خارج از گوشی.").setNegativeButton("لغو",null).setPositiveButton("اجرای همین عملیات",(d,w)->{
-   if(!allowed()||ticket!=generation)return;
+   if(!confirmation.consume(ticket)||!allowed()||!exactTree.equals(tree)||!target.equals(name.getText().toString())||("text".equals(op)&&!value.equals(text.getText().toString()))||("copy".equals(op)&&(!java.util.Objects.equals(source,selected)||!Arrays.equals(preview,selectedBytes)))){status.setText("پیش‌نمایش یا مجوز تغییر کرده است؛ عملیات انجام نشد.");return;}
    try{
     byte[] bytes="folder".equals(op)?null:"copy".equals(op)?WorkspaceRules.confirmedCopy(preview,readBytes(source)):value.getBytes(StandardCharsets.UTF_8);
     if(!allowed()||targetExists(target))throw new IOException("name already exists or could not verify");

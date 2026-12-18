@@ -9,7 +9,11 @@ public final class WorkspaceRecipeTest{
   if(preview[0]!=65)throw new AssertionError("mutable snapshot");
   reject(()->WorkspaceRules.confirmedCopy(preview,new byte[]{65,67}));
   try{WorkspaceRules.decode(new byte[]{(byte)0xff});throw new AssertionError("invalid UTF8");}catch(java.nio.charset.CharacterCodingException expected){}
-  System.out.println("WORKSPACE_EXACT_SOURCE_COPY=PASS");
+  var gate=new WorkspaceRules.Confirmation();long first=gate.issue(),second=gate.issue();
+  if(gate.consume(first)||!gate.consume(second)||gate.consume(second))throw new AssertionError("stale or replayed confirmation");
+  long third=gate.issue();gate.invalidate();if(gate.consume(third))throw new AssertionError("selection change retained grant");
+  long fourth=gate.issue();if(!gate.consume(fourth))throw new AssertionError("fresh selection refused");
+  System.out.println("WORKSPACE_EXACT_SOURCE_COPY=PASS; single-use preview confirmation");
   reject(()->OwnerRecipe.parse("DEVICE,DEVICE"));reject(()->OwnerRecipe.parse("SHELL"));reject(()->OwnerRecipe.parse("NETWORK,"));
   var p=OwnerRecipe.parse("NETWORK,BATTERY,STORAGE");var r=OwnerRecipe.run(p,()->true,s->{if(s==OwnerRecipe.Step.BATTERY)throw new IllegalStateException();return s.name();});
   if(r.size()!=3||!r.get(1).state().equals("failed")||!r.get(2).state().equals("completed"))throw new AssertionError();

@@ -3,6 +3,13 @@ import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 final class WorkspaceRules {
  static final int MAX_BYTES=65536;
+ /** Every preview gets a new one-use ticket. Refresh or selection revokes old dialogs. */
+ static final class Confirmation {
+  private long generation,pending;
+  long issue(){return pending=++generation;}
+  void invalidate(){generation++;pending=0;}
+  boolean consume(long ticket){if(ticket==0||ticket!=pending)return false;pending=0;return true;}
+ }
  static boolean validName(String s){
   return s!=null&&s.equals(s.trim())&&s.length()>=1&&s.length()<=100&&!s.equals(".")&&!s.equals("..")&&!s.startsWith(".")&&s.codePoints().noneMatch(c->Character.getType(c)==Character.CONTROL||Character.getType(c)==Character.FORMAT||c=='/'||c=='\\'||c==':');
  }
