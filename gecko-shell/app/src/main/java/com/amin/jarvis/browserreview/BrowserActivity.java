@@ -114,6 +114,7 @@ public final class BrowserActivity extends Activity {
  private String downloadPage;
  private boolean downloadPickerOpen;
  private boolean savingDownload;
+ private volatile long downloadGeneration;
  private TextView downloadStatus;
  private void downloadNote(String text){if(downloadStatus!=null)downloadStatus.setText(text);}
  public static String downloadPageScope(String url){
@@ -280,6 +281,7 @@ public final class BrowserActivity extends Activity {
   if(r!=null&&r.body!=null)try{r.body.close();}catch(java.io.IOException ignored){}
  }
  private void cancelDownload(){
+  downloadGeneration++;
   WebResponse r=pendingDownload;pendingDownload=null;downloadPage=null;downloadPickerOpen=false;closeDownload(r);
  }
  public static String safeDownloadName(String suggested){
@@ -290,9 +292,7 @@ public final class BrowserActivity extends Activity {
   return name;
  }
  public static long copyDownload(java.io.InputStream in,java.io.OutputStream out,long max)throws java.io.IOException{
-  byte[] buffer=new byte[65536];long count=0;int n;
-  while((n=in.read(buffer))!=-1){if(n==0)continue;if(count>max-n)throw new java.io.IOException("download size limit");out.write(buffer,0,n);count+=n;}
-  out.flush();return count;
+  return DownloadTransfer.copy(in,out,max,()->true);
  }
  private void offerDownload(GeckoSession source,WebResponse response){
   if(response==null)return;
@@ -322,19 +322,24 @@ public final class BrowserActivity extends Activity {
   boolean authorized=downloadPickerOpen&&resultCode==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme())&&unlocked()&&page!=null&&page.equals(downloadPageScope(pageUrl));
   pendingDownload=null;downloadPage=null;downloadPickerOpen=false;
   if(!authorized||response==null){closeDownload(response);downloadNote("ذخیره لغو شد یا مجوز قبلی معتبر نیست.");return;}
-  android.net.Uri target=data.getData();savingDownload=true;downloadNote("در حال ذخیره؛ کامل بودن هنوز تأیید نشده است.");
+  android.net.Uri target=data.getData();final long ticket=++downloadGeneration;savingDownload=true;downloadNote("در حال ذخیره؛ کامل بودن هنوز تأیید نشده است.");
   Toast.makeText(this,"در حال ذخیره فایل…",Toast.LENGTH_SHORT).show();
   new Thread(()->{
-   boolean complete=false;
-   try(java.io.InputStream in=response.body;java.io.OutputStream out=getContentResolver().openOutputStream(target,"w")){
-    if(out==null)throw new java.io.IOException("no output");
-    long count=copyDownload(in,out,512L*1024L*1024L);
+   boolean complete=false,removed=false;
+   try{
     String len=response.headers.get("content-length"),enc=response.headers.get("content-encoding");
-    if(len!=null&&(enc==null||"identity".equalsIgnoreCase(enc))&&count!=Long.parseLong(len))throw new java.io.IOException("incomplete download");
+    long expected=-1;
+    if(len!=null&&(enc==null||"identity".equalsIgnoreCase(enc))){
+     expected=Long.parseLong(len);if(expected<0)throw new java.io.IOException("invalid declared length");
+    }
+    DownloadTransfer.save(response.body,()->getContentResolver().openOutputStream(target,"w"),512L*1024L*1024L,expected,()->ticket==downloadGeneration&&unlocked());
     complete=true;
-   }catch(Exception ignored){try{android.provider.DocumentsContract.deleteDocument(getContentResolver(),target);}catch(Exception ignoredAgain){}}
-   final boolean ok=complete;
-   runOnUiThread(()->{savingDownload=false;if(!isDestroyed()){downloadNote(ok?"ذخیره فایل کامل شد.":"ذخیره جریان فایل ناموفق بود؛ حذف خروجی ناقص درخواست شد.");Toast.makeText(this,ok?"فایل ذخیره شد؛ نصب خودکار انجام نمی‌شود.":"ذخیره فایل ناموفق بود؛ فایل کامل تأیید نشد.",Toast.LENGTH_LONG).show();}});
+   }catch(Exception ignored){
+    closeDownload(response);
+    try{removed=android.provider.DocumentsContract.deleteDocument(getContentResolver(),target);}catch(Exception ignoredAgain){}
+   }
+   final boolean ok=complete,cleaned=removed;
+   runOnUiThread(()->{savingDownload=false;if(!isDestroyed()){downloadNote(ok?"ذخیره فایل کامل شد.":cleaned?"ذخیره ناموفق بود؛ خروجی ناقص حذف شد.":"ذخیره ناموفق بود؛ حذف خروجی ناقص تأیید نشد.");Toast.makeText(this,ok?"فایل ذخیره شد؛ نصب خودکار انجام نمی‌شود.":"ذخیره فایل ناموفق بود؛ فایل کامل تأیید نشد.",Toast.LENGTH_LONG).show();}});
   },"jarvis-owner-download").start();
  }
  static boolean captureAllowedUrl(String url){

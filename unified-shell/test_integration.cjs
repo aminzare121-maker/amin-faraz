@@ -151,7 +151,8 @@ console.log("JARVIS_ORDINARY_PANEL_CAPTURE_POLICY_SOURCE=PASS");
 
 assert.ok(browser.includes("onExternalResponse(GeckoSession source,WebResponse response)"));
 assert.ok(browser.includes("Intent.ACTION_CREATE_DOCUMENT"));
-assert.ok(browser.includes("copyDownload(in,out,512L*1024L*1024L)"));
+assert.ok(browser.includes("DownloadTransfer.save(response.body,"));
+assert.ok(browser.includes("ticket==downloadGeneration&&unlocked()"));
 assert.ok(browser.includes("closeDownload(response)"));
 console.log("JARVIS_OWNER_DOWNLOAD_SOURCE_CONTRACT=PASS (live website test required)");
 
