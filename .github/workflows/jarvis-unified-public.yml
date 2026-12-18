@@ -33,6 +33,7 @@ jobs:
       - name: Validate conversation bridge
         run: |
           python3 scripts/check_android33_nio.py
+          python3 scripts/audit_v30_review.py | tee v30-review-inventory.txt
           node --check gecko-shell/app/src/main/assets/jarvis/background.js
           node --check gecko-shell/app/src/main/assets/jarvis/content.js
           node gecko-shell/test_bridge.cjs
@@ -312,5 +313,6 @@ jobs:
             previous-runtime.txt
             unified-android-crash.log
             unified-android-logcat.log
+            v30-review-inventory.txt
             lab-evidence/
           retention-days: 7

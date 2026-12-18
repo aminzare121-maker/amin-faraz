@@ -294,6 +294,10 @@ public final class UnifiedInstrumentation extends Instrumentation {
    if(!"failed".equals(syntax.state())||syntax.total()!=2||syntax.passed()!=0)throw new AssertionError("source syntax not repairable: "+syntax.summary());
    var missing=GoalJsTestClient.run(c,null,cases,()->true);
    if(!"failed".equals(missing.state())||missing.total()!=2)throw new AssertionError("missing source not repairable");
+   var oversized=GoalJsTestClient.run(c,"x".repeat(65537),cases,()->true);
+   if(!"failed".equals(oversized.state())||oversized.verified())throw new AssertionError("oversized source classification");
+   var malformedSource=GoalJsTestClient.run(c,String.valueOf((char)0xd800),cases,()->true);
+   if(!"failed".equals(malformedSource.state())||malformedSource.verified())throw new AssertionError("malformed source classification");
    var invalid=GoalJsTestClient.run(c,"function solve(){return 5;}","{\"cases\":[{\"args\":[],\"expected\":5},{\"args\":[]}]}",()->true);
    if(!"blocked".equals(invalid.state()))throw new AssertionError("invalid acceptance suite not held");
    testSipArchive(c);

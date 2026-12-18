@@ -17,7 +17,10 @@ final class GoalJsTestClient {
   if(tests==null||tests.length()>32768||!java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(tests))return new Result("blocked",0,0);
   // Preserve the service's acceptance-suite-first behavior for ordinary
   // inputs; stop malformed or overlarge source before crossing Binder.
-  if(source!=null&&(source.length()>65536||!java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(source)))return new Result("blocked",0,0);
+  // Represent invalid source as absent so the isolated worker still
+  // validates the original acceptance suite first, and classifies a source
+  // defect as repairable rather than incorrectly blocking a valid goal.
+  final String boundedSource=source!=null&&(source.length()>65536||!java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(source))?null:source;
   Context app=context.getApplicationContext();
   CountDownLatch connected=new CountDownLatch(1),done=new CountDownLatch(1);
   AtomicReference<Messenger> target=new AtomicReference<>();AtomicReference<Result> result=new AtomicReference<>();
@@ -47,7 +50,7 @@ final class GoalJsTestClient {
    if(!bound||!waitFor(connected,permit,5000L)||target.get()==null)return new Result(permit.getAsBoolean()?"retry":"stopped",0,0);
    if(!permit.getAsBoolean())return new Result("stopped",0,0);
    Message request=Message.obtain(null,GoalJsTestService.RUN);request.replyTo=reply;
-   Bundle data=new Bundle();data.putString("source",source);data.putString("tests",tests);request.setData(data);
+   Bundle data=new Bundle();data.putString("source",boundedSource);data.putString("tests",tests);request.setData(data);
    target.get().send(request);
    if(!waitFor(done,permit,10000L)||!permit.getAsBoolean())return new Result(permit.getAsBoolean()?"retry":"stopped",0,0);
    Result r=result.get();return r!=null?r:new Result("retry",0,0);
