@@ -35,7 +35,7 @@ public final class BrowserActivity extends Activity {
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
  private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
- private static final String EXT_VERSION="0.1.9";
+ private static final String EXT_VERSION="0.1.10";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -587,6 +587,7 @@ public final class BrowserActivity extends Activity {
      // Revoke the prior exact conversation only, including while the Activity is paused.
      if(port!=null)try{port.postMessage(new JSONObject().put("op","conversation_navigated").put("from",previousConversation).put("to",nextConversation==null?"":nextConversation));}catch(Exception ignored){}
     }
+    publishPageScope();
     captureSafePage=captureAllowedUrl(url);refreshCaptureProtection();
     android.net.Uri u=url==null?null:android.net.Uri.parse(url);
     origin.setText(u!=null&&u.getHost()!=null?u.getScheme()+"://"+u.getHost()+(u.getPort()==-1?"":":"+u.getPort()):"نشانی وب تأیید نشده");
@@ -681,6 +682,7 @@ public final class BrowserActivity extends Activity {
        }
        @Override public void onDisconnect(WebExtension.Port from){if(port==from){port=null;localReady=false;pageUiReady=false;status.setText("پل قطع است.");refreshShellChrome();}}
       });
+      publishPageScope();
       publishVisibility();
       tryInternalPairing();
      }
@@ -731,6 +733,7 @@ public final class BrowserActivity extends Activity {
   catch(Exception e){if(selfTestStatus!=null)selfTestStatus.setText("آزمون ناموفق: درگاه افزونه پاسخ نداد.");selfTestId="";}
  }
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);acceptInternalPairing(intent);acceptSelfTest(intent);setIntent(intent);}
+ private void publishPageScope(){if(port!=null)try{String path=conversationPath(pageUrl);port.postMessage(new JSONObject().put("op","page_scope").put("path",path==null?"":path));}catch(Exception ignored){}}
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
  private void disconnect(){timer.removeCallbacks(selfTestDispatch);taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);pendingPairAddress=null;localReady=false;offerConversation=false;timer.removeCallbacks(pairRetry);controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}
  @Override protected void onResume(){super.onResume();active=true;refreshCaptureProtection();if(!unlocked()||pairedUntil>0&&SystemClock.elapsedRealtime()>=pairedUntil)disconnect();publishVisibility();tryInternalPairing();if(offerConversation&&localReady&&conversationPath(pageUrl)!=null)requestConversationControls();showUploadConsent();if(!selfTestId.isEmpty())scheduleSelfTest();}

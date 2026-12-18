@@ -1,6 +1,6 @@
 // Source-level integration invariants. Does not replace physical Android acceptance.
 const fs=require("node:fs"),path=require("node:path"),assert=require("node:assert/strict");
-const read=p=>fs.readFileSync(path.join(__dirname,"..",p),"utf8");
+const read=p=>fs.readFileSync(path.join(__dirname,"..",p),"utf8").replace(/\r\n/g,"\n");
 const manifest=read("unified-shell/app/src/main/AndroidManifest.xml");
 const main=read("app/src/main/java/com/amin/v15/tunnelreview/MainActivity.java");
 const browser=read("gecko-shell/app/src/main/java/com/amin/jarvis/browserreview/BrowserActivity.java");
@@ -127,7 +127,7 @@ console.log("JARVIS_SINGLE_PLUGIN_ENTRY_AND_LOCAL_MENU_SCOPE=PASS (source assert
 
 const currentExtension=JSON.parse(read("gecko-shell/app/src/main/assets/jarvis/manifest.json"));
 const previousExtension=JSON.parse(read("unified-shell/fixtures/previous-extension/jarvis-old/manifest.json"));
-assert.equal(currentExtension.version,"0.1.9");assert.equal(previousExtension.version,"0.1.2");
+assert.equal(currentExtension.version,"0.1.10");assert.equal(previousExtension.version,"0.1.2");
 assert.equal(currentExtension.browser_specific_settings.gecko.id,previousExtension.browser_specific_settings.gecko.id);
 assert.ok(browser.includes('!EXT_VERSION.equals(ext.metaData.version)'));
 assert.ok(browser.includes('boolean fallback=false;'));
@@ -187,15 +187,15 @@ assert.ok(pluginBackground.includes("browser.tabs.sendMessage(exact[0].id"));
 console.log("JARVIS_CONTROL_POLL_INDEPENDENT_OF_DEVICE_RPC_SOURCE=PASS");
 
 // Optional API confirmation is one-use and is revoked before a screen exit.
-const optionalApiConfirmation=fs.readFileSync(path.join(__dirname,"../app/src/main/java/com/amin/v15/tunnelreview/ApiAssistantActivity.java"),"utf8");
+const optionalApiConfirmation=fs.readFileSync(path.join(__dirname,"../app/src/main/java/com/amin/v15/tunnelreview/ApiAssistantActivity.java"),"utf8").replace(/\r\n/g,"\n");
 assert.ok(optionalApiConfirmation.includes("confirmation.begin(approval,allowed()&&inFlight==null"));
 assert.ok(optionalApiConfirmation.includes("confirmation.finish(approval)"));
 assert.ok(optionalApiConfirmation.includes("generation++;confirmation.revoke()"));
 console.log("OPTIONAL_API_SINGLE_USE_APPROVAL=PASS (source assertions; no live API)");
 
 // Download-to-update route never treats a browser-provided digest as a signer proof.
-const directDownloadUpdate=fs.readFileSync(path.join(__dirname,"../app/src/main/java/com/amin/v15/tunnelreview/DownloadUpdateEntryActivity.java"),"utf8");
-const directUpdateActivity=fs.readFileSync(path.join(__dirname,"../app/src/main/java/com/amin/v15/tunnelreview/UpdateApkActivity.java"),"utf8");
+const directDownloadUpdate=fs.readFileSync(path.join(__dirname,"../app/src/main/java/com/amin/v15/tunnelreview/DownloadUpdateEntryActivity.java"),"utf8").replace(/\r\n/g,"\n");
+const directUpdateActivity=fs.readFileSync(path.join(__dirname,"../app/src/main/java/com/amin/v15/tunnelreview/UpdateApkActivity.java"),"utf8").replace(/\r\n/g,"\n");
 assert.ok(directDownloadUpdate.includes("pending=null;return exact.valid()?exact:null"));
 assert.ok(directUpdateActivity.includes("expectedHash!=null&&!expectedHash.equals(sha)"));
 assert.ok(directUpdateActivity.includes("UpdateIdentity.validate(this,staged)"));

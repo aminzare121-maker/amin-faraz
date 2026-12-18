@@ -26,6 +26,7 @@
  const status=document.createElement("div");status.textContent="آماده اتصال گفتگو";
  function button(label,fn){const b=document.createElement("button");b.type="button";b.textContent=label;b.style.cssText="display:block;margin:4px;padding:6px";b.addEventListener("click",e=>{if(e.isTrusted)fn();});wrap.append(b);return b;}
  function path(){return location.pathname;}
+ function post(message){return browser.runtime.sendMessage({...message,pagePath:path()});}
  function chatPath(){return location.origin==="https://chatgpt.com"&&/^\/(?:g\/[a-zA-Z0-9_-]+\/)?c\/[a-zA-Z0-9_-]+\/?$/.test(path());}
  function visible(){return pageActive&&document.visibilityState==="visible"&&chatPath();}
  function brandConversationHeader(){
@@ -128,12 +129,12 @@
   status.textContent="متن در کادر آماده است؛ ارسال خودکار تأیید نشد.";
   return !submit;
  }
- function send(m){return browser.runtime.sendMessage(session?{...m,sessionId:session.id}:m);}
+ function send(m){return post(session?{...m,sessionId:session.id}:m);}
  async function resumeGoal(){
   if(session||resuming||busy||!visible())return;
   resuming=true;const before=path(),ticket=scopeGeneration;
   try{
-   const r=await browser.runtime.sendMessage({op:"resume_goal_session"});
+   const r=await post({op:"resume_goal_session"});
    if(ticket!==scopeGeneration||session||!visible()||path()!==before||!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)||!Number.isSafeInteger(r.remaining))return;
    const left=Math.min(r.until-Date.now(),r.remaining);
    if(left<=0)return;
@@ -141,7 +142,7 @@
    status.textContent="همان نشست مجاز GOAL بازیابی شد.";
   }catch(e){}finally{resuming=false;}
  }
- function stop(navigation=false){scopeGeneration++;const old=session;session=null;current=null;attempted.clear();if(old)browser.runtime.sendMessage({op:navigation&&old.kind==="task"?"release_idle_conversation":"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
+ function stop(navigation=false){scopeGeneration++;const old=session;session=null;current=null;attempted.clear();if(old)post({op:navigation&&old.kind==="task"?"release_idle_conversation":"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
  // The native toolbar can issue fresh one-use approval for an idle ordinary
  // conversation, even if this content page still remembers the old grant.
  // Never replace a live request or a GOAL/secretary session.
@@ -157,22 +158,22 @@
   if(busy)return;
   const before=path(),ticket=scopeGeneration;busy=true;
   try{
-   const r=await browser.runtime.sendMessage(nativeAuthorization===undefined?{op:"bind_session",kind}:{op:"bind_session",kind,nativeAuthorization});
+   const r=await post(nativeAuthorization===undefined?{op:"bind_session",kind}:{op:"bind_session",kind,nativeAuthorization});
    if(ticket!==scopeGeneration){
-    if(r?.ok&&typeof r.sessionId==="string")browser.runtime.sendMessage({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});
+    if(r?.ok&&typeof r.sessionId==="string")post({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});
     return;
    }
    if(!r?.ok||typeof r.sessionId!=="string"||!Number.isSafeInteger(r.until)){
     if(r?.reason==="local_not_ready"&&path()===before&&visible()){
      status.textContent="در حال باز کردن راه‌انداز اتصال محلی گوشی؛ مجوز مالک لازم است.";
-     const opened=await browser.runtime.sendMessage({op:"open_native_connection"});
+     const opened=await post({op:"open_native_connection"});
      if(!opened?.ok)status.textContent="راه‌انداز محلی در دسترس نیست؛ از امکانات گوشی وارد شوید.";
     }else status.textContent="اتصال این گفتگو تأیید نشد؛ وضعیت نشست را بررسی کنید.";
     return;
    }
-   if(path()!==before||!visible()){browser.runtime.sendMessage({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
+   if(path()!==before||!visible()){post({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
    const remaining=Math.min(r.until-Date.now(),kind==="secretary_review"?600000:86400000);
-   if(remaining<=0){browser.runtime.sendMessage({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
+   if(remaining<=0){post({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
    current=null;attempted.clear();session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind};
    status.textContent="نشست خودکار فعال؛ توقف از تنظیمات جارویس.";hideControls();
   }catch(e){status.textContent="فعال‌سازی نشست ناموفق.";}finally{busy=false;}
@@ -185,7 +186,7 @@
  button("همه امکانات گوشی، پروژه‌ها و تنظیمات",async()=>{
   if(!ordinaryPage())return;
   try{
-   const r=await browser.runtime.sendMessage({op:"open_native_tools"});
+   const r=await post({op:"open_native_tools"});
    if(r?.ok)hideControls();else status.textContent="باز کردن امکانات گوشی ممکن نیست.";
   }catch(e){status.textContent="اتصال به امکانات گوشی برقرار نیست.";}
  });
@@ -245,7 +246,7 @@
   if(ordinaryPage()){
    const shown=!!(entry?.isConnected&&entry.getBoundingClientRect().width>0&&entry.getBoundingClientRect().height>0),key=path()+"|"+shown;
    if(key!==uiReceipt||performance.now()-uiReceiptAt>=10000)try{
-    const r=await browser.runtime.sendMessage({op:"page_ui_ready",entry:shown});
+    const r=await post({op:"page_ui_ready",entry:shown});
     if(r?.ok){uiReceipt=key;uiReceiptAt=performance.now();}
    }catch(e){}
   }else uiReceipt="";
@@ -308,13 +309,13 @@
   const before=path();controlPolling=true;
   try{
    if(canAcceptNativeTask()){
-    const a=await browser.runtime.sendMessage({op:"poll_native_task"});
+    const a=await post({op:"poll_native_task"});
     if(a?.ok&&JarvisProtocol.validId(a.request)&&visible()&&before===path()&&canAcceptNativeTask()){
      await startSession("task",a.request);return;
     }
    }
-   const p=await browser.runtime.sendMessage({op:"poll_controls"});
-   if(p?.ok&&typeof p.request==="string"&&visible()&&before===path()&&showControls())await browser.runtime.sendMessage({op:"controls_opened",request:p.request});
+   const p=await post({op:"poll_controls"});
+   if(p?.ok&&typeof p.request==="string"&&visible()&&before===path()&&showControls())await post({op:"controls_opened",request:p.request});
   }catch(e){}finally{controlPolling=false;}
  }
  browser.runtime.onMessage.addListener((m,sender)=>{

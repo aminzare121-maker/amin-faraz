@@ -5,6 +5,7 @@ const notice=state=>{try{native.postMessage({state});}catch(e){}};
 // An expired ordinary request is not a reason to block a fresh explicit
 // connection approval. GOAL recovery is deliberately not changed.
 function discardExpiredOrdinaryTask(){if(!busy&&task&&["task","connection_probe"].includes(task.kind)&&task.expires<=Date.now())task=null;}
+let nativePagePath=null;
 let recoveryAddress=null,recoveryTimer=null,recoveryDelay=500;
 function close(recover=false){
  const keepPair=recover&&recoveryAddress&&performance.now()<pairDeadline;
@@ -121,6 +122,10 @@ function connectNative(){
   const p=browser.runtime.connectNative("jarvis_bridge");native=p;
   p.onMessage.addListener(m=>{
    if(native!==p)return;
+   if(m?.op==="page_scope"){
+    nativePagePath=validPath("https://chatgpt.com"+m.path);
+    return;
+   }
    if(m?.op==="visibility"){
     nativeAttempts=0;nativeVisible=m.visible===true;
     if(!nativeVisible){controlsRequest=null;nativeTaskAuthorization=null;return;}
@@ -166,7 +171,7 @@ function connectNative(){
   });
   p.onDisconnect.addListener(()=>{
    if(native!==p)return;
-   close();native=null;nativeVisible=false;retry();
+   close();native=null;nativeVisible=false;nativePagePath=null;retry();
   });
  }catch(e){native=null;retry();}
 }
@@ -181,7 +186,12 @@ async function readActionResult(current,connection){
  return {ok:true,id:current.id,action:current.action,state:result.state,text:result.text};
 }
 browser.runtime.onMessage.addListener(async(m,sender)=>{
- const path=validPath(sender.url);
+ let path=validPath(sender.url);
+ // A Gecko sender can retain its original URL after client-side navigation.
+ // Accept a live content path only when the native page independently agrees.
+ if(nativeVisible&&sender.id===browser.runtime.id&&sender.frameId===0&&
+    typeof sender.url==="string"&&sender.url.startsWith("https://chatgpt.com/")&&
+    nativePagePath&&typeof m?.pagePath==="string")path=m.pagePath===nativePagePath?nativePagePath:null;
  // Navigation to Jarvis' own local tools is not a device command or an authorization.
  // It is accepted only from the visible top-frame official conversation/home page.
  if(m?.op==="open_native_tools"||m?.op==="open_native_connection"||m?.op==="page_ui_ready"){
