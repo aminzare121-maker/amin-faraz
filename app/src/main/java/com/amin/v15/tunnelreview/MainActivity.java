@@ -63,6 +63,15 @@ public final class MainActivity extends Activity {
   },"jarvis-update-receipt");updateReceiptWorker.start();
  }
  private boolean simpleMode;
+ private boolean setupProbePending;
+ private void advanceSetupProbe(){
+  if(!setupProbePending||!foreground||!deviceUnlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!TunnelService.hasLocalPeer())return;
+  if(localProbe!=null)return;
+  setupProbePending=false;
+  getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putString("probe_state","attempted").apply();
+  startLocalSelfTest();
+ }
+
  private boolean unifiedHome(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().equals("com.amin.v15.jarvisreview.unified.owner31")||getPackageName().endsWith(".unified.emulatortest");}
  private void simpleConnection(){
   if(!foreground||!deviceUnlocked())return;
@@ -86,7 +95,7 @@ public final class MainActivity extends Activity {
   if(android.os.SystemClock.elapsedRealtime()<deadline){h.postDelayed(()->awaitLocalBrowser(address,deadline),300L);return;}
   if(simpleStatus!=null)simpleStatus.setText("راه‌اندازی اتصال کامل نشد. از امکانات بیشتر، وضعیت اتصال را بررسی کنید.");
  }
- private final Runnable refresh=new Runnable(){public void run(){status.setText(TunnelService.state);if(simpleStatus!=null)simpleStatus.setText(TunnelService.hasLocalPeer()?"پل گوشی متصل است؛ اتصال همین گفتگو جداگانه بررسی می‌شود.":TunnelService.active?"در حال آماده‌سازی یا بازیابی اتصال گوشی…":"اتصال گوشی برقرار نیست.");refreshQueue();refreshAction();updateSessionStatus();updateSubscriptionStatus();h.postDelayed(this,800);}};
+ private final Runnable refresh=new Runnable(){public void run(){status.setText(TunnelService.state);if(simpleStatus!=null)simpleStatus.setText(TunnelService.hasLocalPeer()?"پل گوشی متصل است؛ اتصال همین گفتگو جداگانه بررسی می‌شود.":TunnelService.active?"در حال آماده‌سازی یا بازیابی اتصال گوشی…":"اتصال گوشی برقرار نیست.");refreshQueue();refreshAction();updateSessionStatus();updateSubscriptionStatus();advanceSetupProbe();h.postDelayed(this,800);}};
  @Override public void onCreate(Bundle b){super.onCreate(b);
   ScrollView sc=new ScrollView(this);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
   int p=(int)(16*getResources().getDisplayMetrics().density);l.setPadding(p,p,p,p);simpleMode=unifiedHome();
@@ -372,6 +381,7 @@ public final class MainActivity extends Activity {
   // Expiry still blocks every new action; this is not evidence of live ChatGPT.
   org.json.JSONObject receipt=JarvisQueue.read(new java.io.File(getFilesDir(),JarvisQueue.REPLY));
   if(receipt!=null&&RoundTripProbe.historicalLocalReceipt(localProbe,System.currentTimeMillis(),receipt.optString("id"),receipt.optString("text"),receipt.optString("receipt_kind"),receipt.optString("battery"),receipt.optLong("recorded_at_ms",-1))){
+   getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putString("probe_state","local_verified").apply();
    localProbeStatus.setText("آزمون داخلی موفق در زمان اجرا: "+receipt.optString("battery")+"\nرسید همان آزمون؛ اتصال زنده ChatGPT هنوز تأیید نشده است.");
    localProbe=null;return;
   }
@@ -708,6 +718,7 @@ public final class MainActivity extends Activity {
   if(simpleMode){
    if(getIntent()!=null&&getIntent().getBooleanExtra("jarvis.internal.connect_requested",false)){
     getIntent().removeExtra("jarvis.internal.connect_requested");
+    setupProbePending=true;
     h.post(()->{if(foreground&&deviceUnlocked()&&!isFinishing())simpleConnection();});return;
    }
    if(!getPackageName().endsWith(".emulatortest")&&!prefs.getBoolean("simple_offered_v22",false)&&!isFinishing()){
