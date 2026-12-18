@@ -284,8 +284,8 @@ jobs:
           TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           "$TOOLS/aapt" dump badging "$APK" > staged-release-badging.txt
           grep -F "package: name='com.amin.v15.jarvisreview.unified.owner31'" staged-release-badging.txt
-          grep -F "versionCode='31'" staged-release-badging.txt
-          grep -F "versionName='0.1.31-unified-review'" staged-release-badging.txt
+          grep -F "versionCode='32'" staged-release-badging.txt
+          grep -F "versionName='0.1.32-unified-review'" staged-release-badging.txt
           unzip -p "$APK" lib/arm64-v8a/libamin_tunnel.so | cmp - app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so
           unzip -l "$APK" | grep -F 'lib/arm64-v8a/libxul.so'
           for f in manifest.json background.js content.js protocol.js; do
@@ -358,6 +358,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v31-exact-arm64-api${{ matrix.api }}-evidence
+          name: v32-exact-arm64-api${{ matrix.api }}-evidence
           path: exact-arm64-evidence/
           retention-days: 7
