@@ -14,7 +14,9 @@ public final class GoalCheckpointTest{
   reject(()->first.phase(GoalCheckpoint.Phase.COMPLETE));
   reject(()->GoalCheckpoint.decode(initial.encoded().replace("|RUNNING","|COMPLETE")));
   var resume=recovered.phase(GoalCheckpoint.Phase.RUNNING);
-  for(var r:PhoneGoal.run(resume.remaining(),()->true,s->s.name(),x->{}))resume=resume.accept(r);
+  var beforeBattery=resume;
+  reject(()->beforeBattery.accept(new PhoneGoal.Receipt(OwnerRecipe.Step.BATTERY,"completed",1,"unknown")));
+  for(var r:PhoneGoal.run(resume.remaining(),()->true,s->s==OwnerRecipe.Step.BATTERY?BatteryReading.text(53):s.name(),x->{}))resume=resume.accept(r);
   if(resume.phase()!=GoalCheckpoint.Phase.COMPLETE||!resume.remaining().isEmpty())throw new AssertionError();
   if(!GoalCheckpoint.decode(resume.encoded()).equals(resume))throw new AssertionError();
   System.out.println("GOAL_CHECKPOINT_RESUME=PASS; verified steps not repeated, false completion rejected; local logic only");
