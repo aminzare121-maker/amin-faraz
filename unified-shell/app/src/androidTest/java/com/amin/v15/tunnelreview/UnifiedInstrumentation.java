@@ -225,7 +225,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    if(JarvisQueue.current(c.getFilesDir())!=null||TunnelService.recoveryAddress()!=null)throw new AssertionError("revocation incomplete");
    // Invoke the real button listeners; intercept only the navigation in the lab.
    runOnMainSync(()->tagged(target,"jarvis-disconnect").performClick());
-   if(!label(target,"jarvis-apk-version").contains("0.1.30"))throw new AssertionError("APK version label mismatch");
+   if(!label(target,"jarvis-apk-version").equals("نسخه برنامه: 0.1.31-unified-review"))throw new AssertionError("APK version label mismatch");
    AtomicReference<Intent> connectIntent=new AtomicReference<>();
    ActivityMonitor monitor=new ActivityMonitor(){
     @Override public ActivityResult onStartActivity(Intent intent){

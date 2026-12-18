@@ -1,7 +1,7 @@
 name: Jarvis unified Android review
 on:
   push:
-    branches: [jarvis-public-build-20261216, jarvis-v30-incremental-fixes-20261218]
+    branches: [jarvis-public-build-20261216, jarvis-v30-incremental-fixes-20261218, jarvis-v31-consolidated-20261218]
     paths: ['scripts/gradle_maven_retry.sh', 'scripts/check_android33_nio.py', 'scripts/audit_v30_review.py', 'tests/**', 'qa/build_vdso_candidate.sh', 'JARVIS-ACCEPTANCE-MATRIX.md', 'unified-shell/**', 'gecko-shell/**', 'app/**', 'native/**', '.github/workflows/jarvis-unified-public.yml']
   workflow_dispatch:
 permissions:
@@ -284,7 +284,7 @@ jobs:
           "$TOOLS/aapt" dump badging "$APK" > staged-release-badging.txt
           grep -F "package: name='com.amin.v15.jarvisreview.unified'" staged-release-badging.txt
           grep -F "versionCode='31'" staged-release-badging.txt
-          grep -F "versionName='0.1.30-unified-review-patch7'" staged-release-badging.txt
+          grep -F "versionName='0.1.31-unified-review'" staged-release-badging.txt
           unzip -p "$APK" lib/arm64-v8a/libamin_tunnel.so | cmp - app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so
           unzip -l "$APK" | grep -F 'lib/arm64-v8a/libxul.so'
           for f in manifest.json background.js content.js protocol.js; do
@@ -320,7 +320,7 @@ jobs:
           retention-days: 7
   exact-arm64:
     # Same-run artifact only; no outdated fixed SHA and no owner credentials.
-    if: github.ref_name == 'jarvis-v30-incremental-fixes-20261218'
+    if: github.ref_name == 'jarvis-v31-consolidated-20261218'
     needs: build
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -357,6 +357,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: v30-exact-arm64-api${{ matrix.api }}-evidence
+          name: v31-exact-arm64-api${{ matrix.api }}-evidence
           path: exact-arm64-evidence/
           retention-days: 7
