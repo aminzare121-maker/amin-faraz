@@ -34,6 +34,11 @@ public final class SmartSetupActivity extends Activity {
   }
   boolean missing=false;for(SetupPlan.Dependency d:SetupPlan.Dependency.values())if(SetupPlan.required(d,githubTasks.isChecked())&&!launchable(this,d))missing=true;
   result.setText(missing?"پیش‌نیاز ناقص یا منتظر تأیید مالک؛ راه‌اندازی کامل نیست.":"بررسی خودکار پیش‌نیازهای نصب پایان یافت؛ اتصال واقعی حساب‌ها هنوز نیازمند آزمون است.");
+  if(!missing&&!getPreferences(MODE_PRIVATE).getBoolean("connection_handoff_v32",false)){
+   if(!getPreferences(MODE_PRIVATE).edit().putBoolean("connection_handoff_v32",true).commit()){result.setText("ذخیره مرحله اتصال ناموفق؛ ادامه خودکار متوقف شد.");return;}
+   startActivity(new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("jarvis.internal.connect_requested",true));
+   finish();
+  }
  }
  private static final String STORE="com.android.vending";
  static boolean launchable(Context c,SetupPlan.Dependency d){
