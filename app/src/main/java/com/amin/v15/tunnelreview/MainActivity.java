@@ -164,8 +164,8 @@ public final class MainActivity extends Activity {
    String body="گزارش خطای جارویس: "+failure+"؛ نسخه "+report.optString("version").replaceAll("[^0-9.a-zA-Z_-]","")+"؛ API "+report.optInt("android_api");
    new android.app.AlertDialog.Builder(this).setTitle("اشتراک گزارش غیرمحرمانه").setMessage(body).setNegativeButton("لغو",null).setPositiveButton("اشتراک",(d,w)->{
     if(!foreground||!deviceUnlocked())return;
-    Intent share=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,body);
-    startActivity(Intent.createChooser(share,"انتخاب مسیر بررسی خطا"));
+    Intent repairShare=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,body);
+    startActivity(Intent.createChooser(repairShare,"انتخاب مسیر بررسی خطا"));
    }).show();
   });
   Button testSecretary=new Button(this);testSecretary.setText("آزمون اتصال منشی به ChatGPT — متن فرضی");l.addView(testSecretary);
