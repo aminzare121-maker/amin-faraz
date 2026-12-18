@@ -92,11 +92,6 @@ func replyRequestTool(ctx context.Context,_ *mcp.CallToolRequest,r Reply)(*mcp.C
  if e!=nil||q.ID!=r.ID||!utf8.ValidString(r.Text)||len(r.Text)==0||len(r.Text)>4096{return nil,QueueStatus{},errors.New("request ID expired, missing, or invalid text")}
  if r.Conversation!=""&&((q.Kind!="goal_project"&&q.Kind!="goal_repair"&&q.Kind!="connection_probe")||!validConversation(r.Conversation)){return nil,QueueStatus{},errors.New("invalid reply conversation")}
  if q.Conversation!=""&&r.Conversation!=q.Conversation{return nil,QueueStatus{},errors.New("wrong repair conversation")}
- if hasReply(q.ID){
-  var previous Reply
-  if (q.Kind=="goal_project"||q.Kind=="goal_repair")&&readLimited(replyPath,&previous)==nil&&previous==r{return resultText(QueueStatus{State:"already_answered_exact",ID:q.ID})}
-  return resultText(QueueStatus{State:"already_answered",ID:q.ID})
- }
  // Preserve a completed LOCAL test receipt in the same atomic reply file.
  // It is historical evidence only: loadRequest and all action authorization
  // continue to reject expired/revoked tasks; no additional files or grants.
@@ -107,6 +102,14 @@ func replyRequestTool(ctx context.Context,_ *mcp.CallToolRequest,r Reply)(*mcp.C
   if q.Kind=="local_self_test"{
    output=struct{Reply;ReceiptKind string `json:"receipt_kind"`;Battery string `json:"battery"`;Recorded int64 `json:"recorded_at_ms"`}{r,"local_self_test",a.Text,time.Now().UnixMilli()}
   }
+ }
+ // A probe acknowledgement may be lost after the atomic write. Reconfirm
+ // only the exact reply in the original live scope, after battery and nonce
+ // checks above. This never repeats a device action or refreshes a deadline.
+ if hasReply(q.ID){
+  var previous Reply
+  if (q.Kind=="goal_project"||q.Kind=="goal_repair"||q.Kind=="connection_probe")&&readLimited(replyPath,&previous)==nil&&previous==r{return resultText(QueueStatus{State:"already_answered_exact",ID:q.ID})}
+  return resultText(QueueStatus{State:"already_answered",ID:q.ID})
  }
  b,e:=json.Marshal(output);if e!=nil{return nil,QueueStatus{},e}
  f,e:=os.CreateTemp(".","jarvis-reply-*.tmp");if e!=nil{return nil,QueueStatus{},e};defer os.Remove(f.Name())

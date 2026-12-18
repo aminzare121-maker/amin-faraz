@@ -61,6 +61,15 @@ func TestChatBoundConnectionProof(t *testing.T){
  if _,_,e:=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:"wrong",Conversation:q.Conversation});e==nil{t.Fatal("wrong nonce")}
  if _,_,e:=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:q.Text,Conversation:"/c/other"});e==nil{t.Fatal("wrong conversation")}
  if _,r,e:=replyRequestTool(ctx,nil,reply);e!=nil||r.State!="reply_written"{t.Fatal(r,e)}
+ // Reconfirm the exact committed receipt, without rewriting or re-running.
+ before,e:=os.ReadFile(replyPath);if e!=nil{t.Fatal(e)}
+ if _,r,e:=replyRequestTool(ctx,nil,reply);e!=nil||r.State!="already_answered_exact"{t.Fatal(r,e)}
+ after,e:=os.ReadFile(replyPath);if e!=nil||string(before)!=string(after){t.Fatal("receipt changed",e)}
+ if _,_,e:=replyRequestTool(ctx,nil,Reply{ID:q.ID,Text:"wrong",Conversation:q.Conversation});e==nil{t.Fatal("wrong repeated nonce")}
+ if e=os.Remove(actionResultPath);e!=nil{t.Fatal(e)}
+ if _,_,e:=replyRequestTool(ctx,nil,reply);e==nil{t.Fatal("repeat without battery evidence")}
+ if e=os.Remove(requestPath);e!=nil{t.Fatal(e)}
+ if _,_,e:=replyRequestTool(ctx,nil,reply);e==nil{t.Fatal("revoked probe receipt")}
 }
 
 // Evidence for an expired test remains displayable but cannot authorize a new action.

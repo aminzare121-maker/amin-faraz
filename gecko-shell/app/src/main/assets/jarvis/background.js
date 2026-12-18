@@ -287,7 +287,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
    const current=task,args={id:current.id,text:m.text};
    if(["goal_project","goal_repair","connection_probe"].includes(current.kind))args.conversation=path;
    const r=await call("reply_request",args);
-   if(ws!==connection||!nativeVisible||task!==current||!(r.state==="reply_written"||["goal_project","goal_repair"].includes(current.kind)&&r.state==="already_answered_exact")||r.id!==current.id)return {ok:false};
+   if(ws!==connection||!nativeVisible||task!==current||!(r.state==="reply_written"||["goal_project","goal_repair","connection_probe"].includes(current.kind)&&r.state==="already_answered_exact")||r.id!==current.id)return {ok:false};
    if(current.kind==="goal_project"&&bound?.kind==="goal_project")bound.lastGoal=current.id;
    if(current.kind==="connection_probe")try{native.postMessage({state:"connection_probe_pass",path,id:current.id});}catch(e){}
    task=null;return {ok:true,connectionVerified:current.kind==="connection_probe"};

@@ -1,6 +1,6 @@
 // Isolated native-messaging and WebSocket API fixture, not a physical phone.
 const fs=require("node:fs"),vm=require("node:vm"),assert=require("node:assert/strict"),path=require("node:path");
-let onNative,onRuntime,ws,events=[],calls=[],proposed=null,holdAction=false,holdRead=false,releaseRead=null;
+let onNative,onRuntime,ws,events=[],calls=[],proposed=null,holdAction=false,holdRead=false,releaseRead=null,replyState="reply_written";
 const native={postMessage:m=>events.push(m.state),onMessage:{addListener:f=>{onNative=f;}},onDisconnect:{addListener(){} }};
 const q={state:"pending",id:"aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa",text:"درخواست آزمایشی",expires_at_ms:Date.now()+60000};
 class Socket{
@@ -16,7 +16,7 @@ class Socket{
   else if(m.params.name==="read_request")result={content:[{type:"text",text:JSON.stringify(q)}]};
   else if(m.params.name==="propose_device_action"){proposed=m.params.arguments.action;result={content:[{type:"text",text:JSON.stringify({state:"awaiting_owner",id:q.id,action:proposed})}]};}
   else if(m.params.name==="read_device_action_result")result={content:[{type:"text",text:JSON.stringify({state:holdAction?"awaiting_owner":"completed",id:q.id,action:proposed,text:holdAction?"":q.kind==="local_self_test"?"شارژ باتری: 75٪":"fixture result"})}]};
-  else if(m.params.name==="reply_request")result={content:[{type:"text",text:JSON.stringify({state:"reply_written",id:m.params.arguments.id})}]};
+  else if(m.params.name==="reply_request")result={content:[{type:"text",text:JSON.stringify({state:replyState,id:m.params.arguments.id})}]};
   else throw Error("unexpected method");
   const deliver=()=>queueMicrotask(()=>this.onmessage({data:JSON.stringify({id:m.id,jsonrpc:"2.0",result})}));
   if(holdRead&&m.params?.name==="read_request"){holdRead=false;releaseRead=deliver;}else deliver();
@@ -252,8 +252,15 @@ const owner={url:"https://chatgpt.com/c/fixture-one",frameId:0};
  assert.ok(protocol.prompt(q).includes(q.text));
  assert.equal((await onRuntime({op:"device_action",sessionId:probeBind.sessionId,id:q.id,action:"storage"},owner)).ok,false);
  assert.equal((await onRuntime({op:"device_action",sessionId:probeBind.sessionId,id:q.id,action:"battery"},owner)).ok,true);
+ const actionCount=calls.filter(x=>x.params?.name==="propose_device_action").length;
+ replyState="already_answered";
+ assert.equal((await onRuntime({op:"reply",sessionId:probeBind.sessionId,id:q.id,text:q.text},owner)).ok,false);
+ replyState="already_answered_exact";
  const proof=await onRuntime({op:"reply",sessionId:probeBind.sessionId,id:q.id,text:q.text},owner);
- assert.equal(proof.connectionVerified,true);assert.equal(events.at(-1),"connection_probe_pass");assert.equal(calls.at(-1).params.arguments.conversation,q.conversation);
+ replyState="reply_written";
+ assert.equal(calls.filter(x=>x.params?.name==="propose_device_action").length,actionCount);
+ assert.equal(proof.connectionVerified,true);
+ console.log("V30_CONNECTION_PROBE_EXACT_ACK_RECOVERY=PASS (mock transport, no device replay)");assert.equal(events.at(-1),"connection_probe_pass");assert.equal(calls.at(-1).params.arguments.conversation,q.conversation);
  await onRuntime({op:"stop_session",sessionId:probeBind.sessionId},owner);delete q.conversation;
  console.log("JARVIS_CHAT_BOUND_PROBE_RELAY=PASS (mock transport; owner phone pending)");
  q.id="abababab-abab-abab-abab-abababababab";q.kind="goal_project";q.text="یک پروژه متنی ساده";q.expires_at_ms=Date.now()+60000;

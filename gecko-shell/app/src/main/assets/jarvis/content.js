@@ -223,6 +223,14 @@
   }catch(e){status.textContent="ارتباط ناموفق.";}finally{busy=false;}
  });
  let uiReceipt="",uiReceiptAt=0,tickRunning=false;
+ // Retry only the same receipt, not its device action. A connection probe
+ // gets at most two retries under the original chat grant and deadline.
+ function retryReceipt(old,frame){
+  if(frame.op!=="reply"||!valid(old)||!auto())return false;
+  if(["goal_project","goal_repair"].includes(old.kind))return true;
+  if(old.kind!=="connection_probe"||old.probeReplyText!==frame.text||(old.probeRetries||0)>=2)return false;
+  old.probeRetries=(old.probeRetries||0)+1;return true;
+ }
  async function tick(){
   // UI refresh is independent of bridge RPC progress.
   if(ordinaryPage()){
@@ -266,19 +274,22 @@
   if(old.marker!==raw){old.marker=raw;old.seenAt=Date.now();return;}
   if(Date.now()-old.seenAt<750)return;
   if(frame.op==="device_action"&&old.actionAttempted||frame.op==="reply"&&(old.replyAttempted||old.retryAt>Date.now()))return;
-  if(frame.op==="device_action"){old.actionAttempted=true;old.waitingAction=frame.action;old.baseline=node;old.marker=null;}else old.replyAttempted=true;
+  if(frame.op==="device_action"){old.actionAttempted=true;old.waitingAction=frame.action;old.baseline=node;old.marker=null;}else{
+   if(old.kind==="connection_probe"){if(old.probeReplyText!==undefined&&old.probeReplyText!==frame.text)return;old.probeReplyText=frame.text;}
+   old.replyAttempted=true;
+  }
   busy=true;
   try{
    const r=await send(frame);
    if(current!==old||!valid(old))return;
-   if(!r?.ok){if(frame.op==="reply"&&["goal_project","goal_repair"].includes(old.kind)){old.replyAttempted=false;old.retryAt=Date.now()+5000;status.textContent="در انتظار بازیابی اتصال برای تحویل همان پاسخ.";}else status.textContent="فرمان یا پاسخ تأیید نشد؛ تکرار خودکار انجام نمی‌شود.";return;}
+   if(!r?.ok){if(retryReceipt(old,frame)){old.replyAttempted=false;old.retryAt=Date.now()+5000;status.textContent="در انتظار بازیابی اتصال برای تحویل همان پاسخ.";}else status.textContent="فرمان یا پاسخ تأیید نشد؛ تکرار خودکار انجام نمی‌شود.";return;}
    if(frame.op==="reply"){current=null;status.textContent=r.connectionVerified?"آزمون واقعی اتصال: پاسخ و رسید باتری به گوشی تحویل شد.":"پاسخ همان درخواست به گوشی تحویل شد.";if(r.connectionVerified)showControls();return;}
    if(r.state==="awaiting_owner"){status.textContent="در انتظار تأیید/نتیجه همین فرمان؛ برای فرمان تنظیمات به دستیار جارویس برگردید.";return;}
    old.waitingAction=null;
    old.pendingResult=JSON.stringify({jarvis_result:{id:old.id,action:r.action,state:r.state,text:r.text}});
    old.baseline=node;old.marker=null;
    status.textContent="نتیجه واقعی ابزار دریافت شد؛ آماده انتقال به همین گفتگو.";
-  }catch(e){if(frame.op==="reply"&&["goal_project","goal_repair"].includes(old.kind)&&current===old){old.replyAttempted=false;old.retryAt=Date.now()+5000;status.textContent="ارتباط قطع شد؛ تحویل همان پاسخ در انتظار بازیابی است.";}else status.textContent="ارتباط قطع شد؛ تکرار خودکار انجام نمی‌شود.";}
+  }catch(e){if(current===old&&retryReceipt(old,frame)){old.replyAttempted=false;old.retryAt=Date.now()+5000;status.textContent="ارتباط قطع شد؛ تحویل همان پاسخ در انتظار بازیابی است.";}else status.textContent="ارتباط قطع شد؛ تکرار خودکار انجام نمی‌شود.";}
   finally{busy=false;}
  }
  button("پنهان کردن ابزارها",hideControls);
