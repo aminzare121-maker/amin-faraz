@@ -25,7 +25,7 @@ android {
  defaultConfig {
   resValue 'bool', 'jarvis_project_billing_enabled', projectBilling.toString()
   resValue 'string', 'jarvis_subscription_configured_key', subscriptionIssuer
-  applicationId 'com.amin.v15.jarvisreview.unified'
+  applicationId (isolated ? 'com.amin.v15.jarvisreview.unified' : 'com.amin.v15.jarvisreview.unified.owner31')
   minSdk 26
   targetSdk 35
   versionCode releaseCode

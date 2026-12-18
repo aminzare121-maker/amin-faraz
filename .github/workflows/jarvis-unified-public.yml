@@ -149,7 +149,7 @@ jobs:
           APK=unified-shell/app/build/outputs/apk/debug/app-debug.apk
           TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           "$TOOLS/apksigner" verify --verbose --print-certs "$APK"
-          "$TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.amin.v15.jarvisreview.unified'"
+          "$TOOLS/aapt" dump badging "$APK" | grep -F "package: name='com.amin.v15.jarvisreview.unified.owner31'"
           unzip -p "$APK" lib/arm64-v8a/libamin_tunnel.so | cmp - app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so
           unzip -l "$APK" | grep -F 'lib/arm64-v8a/libxul.so'
           for f in manifest.json background.js content.js protocol.js; do
@@ -282,7 +282,7 @@ jobs:
           APK=unified-shell/app/build/outputs/apk/release/app-release-unsigned.apk
           TOOLS="$ANDROID_HOME/build-tools/37.0.0"
           "$TOOLS/aapt" dump badging "$APK" > staged-release-badging.txt
-          grep -F "package: name='com.amin.v15.jarvisreview.unified'" staged-release-badging.txt
+          grep -F "package: name='com.amin.v15.jarvisreview.unified.owner31'" staged-release-badging.txt
           grep -F "versionCode='31'" staged-release-badging.txt
           grep -F "versionName='0.1.31-unified-review'" staged-release-badging.txt
           unzip -p "$APK" lib/arm64-v8a/libamin_tunnel.so | cmp - app/src/main/jniLibs/arm64-v8a/libamin_tunnel.so
