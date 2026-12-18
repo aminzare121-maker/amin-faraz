@@ -387,11 +387,18 @@ public final class MainActivity extends Activity {
    org.json.JSONObject q=JarvisQueue.current(getFilesDir());
    if(q==null||!id.equals(q.optString("id")))throw new IllegalStateException();
    localProbe=new RoundTripProbe.Challenge(id,nonce,q.optLong("expires_at_ms"));
+   if(!getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putString("probe_id",id).putString("probe_nonce",nonce).putLong("probe_expiry",q.optLong("expires_at_ms")).commit())throw new IllegalStateException("probe persistence");
    localProbeStatus.setText("آزمون آغاز شد؛ در انتظار اجرای واقعی باتری و بازگشت شناسه.");
    startActivity(browser.putExtra("jarvis.internal.self_test_id",id));
   }catch(Exception e){setupEvidence("blocked_queue");localProbeStatus.setText("آزمون آغاز نشد؛ درخواست دیگری ممکن است در صف باشد.");}
  }
+ private void clearLocalProbe(){localProbe=null;getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().remove("probe_id").remove("probe_nonce").remove("probe_expiry").commit();}
  private void updateLocalSelfTest(){
+  if(localProbe==null){
+   android.content.SharedPreferences saved=getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE);
+   String id=saved.getString("probe_id",""),nonce=saved.getString("probe_nonce","");long expiry=saved.getLong("probe_expiry",0);
+   if(!id.isEmpty()&&!nonce.isEmpty()&&expiry>0)localProbe=new RoundTripProbe.Challenge(id,nonce,expiry);
+  }
   if(localProbeStatus==null||localProbe==null)return;
   // Read only the already committed receipt for this exact in-memory challenge.
   // Expiry still blocks every new action; this is not evidence of live ChatGPT.
@@ -399,7 +406,7 @@ public final class MainActivity extends Activity {
   if(receipt!=null&&RoundTripProbe.historicalLocalReceipt(localProbe,System.currentTimeMillis(),receipt.optString("id"),receipt.optString("text"),receipt.optString("receipt_kind"),receipt.optString("battery"),receipt.optLong("recorded_at_ms",-1))){
    getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putString("probe_state","local_verified").apply();
    localProbeStatus.setText("آزمون داخلی موفق در زمان اجرا: "+receipt.optString("battery")+"\nرسید همان آزمون؛ اتصال زنده ChatGPT هنوز تأیید نشده است.");
-   localProbe=null;return;
+   clearLocalProbe();return;
   }
   org.json.JSONObject q=JarvisQueue.current(getFilesDir()),r=JarvisQueue.reply(getFilesDir(),q);
   var state=RoundTripProbe.evaluate(localProbe,TunnelService.hasLocalPeer(),System.currentTimeMillis(),q==null?null:q.optString("id"),r==null?null:r.optString("id"),r==null?null:r.optString("text"));
@@ -408,9 +415,9 @@ public final class MainActivity extends Activity {
    boolean exact=a!=null&&localProbe.taskId().equals(a.optString("id"))&&"battery".equals(a.optString("action"))&&"completed".equals(a.optString("state"))&&a.optString("text").matches("شارژ باتری: (?:100|[1-9]?[0-9])٪");
    setupEvidence(exact?"local_verified":"invalid_battery_receipt");
    localProbeStatus.setText(exact?"آزمون داخلی موفق: مرورگر، پل MCP، خواندن باتری و برگشت کد همین درخواست. "+a.optString("text")+" | "+localProbe.taskId()+"\nاین نتیجه آزمون ChatGPT واقعی نیست.":"آزمون مردود: رسید معتبر باتری وجود ندارد.");
-   localProbe=null;
+   clearLocalProbe();
   }else if(state==RoundTripProbe.State.WAITING)localProbeStatus.setText("آزمون داخلی: منتظر نتیجه همین درخواست.");
-  else if(state!=RoundTripProbe.State.NONE){setupEvidence("local_failed_"+state.name());localProbeStatus.setText("آزمون داخلی ناموفق یا منقضی؛ نتیجه کامل تأیید نشد.");localProbe=null;}
+  else if(state!=RoundTripProbe.State.NONE){setupEvidence("local_failed_"+state.name());localProbeStatus.setText("آزمون داخلی ناموفق یا منقضی؛ نتیجه کامل تأیید نشد.");clearLocalProbe();}
  }
  private void startProbe(){
   if(!foreground||!deviceUnlocked()||!TunnelService.isReady()){voiceStatus.setText("تونل باید فعال باشد؛ آزمون انجام نشد.");return;}
