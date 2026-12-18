@@ -71,6 +71,11 @@ public final class GoalProjectTest{
    try{GoalProject.review(base,id,"0".repeat(64));throw new AssertionError("wrong receipt accepted");}catch(java.io.IOException expected){}
    r=GoalProject.run(base,s,()->true,x->{});if(!GoalProject.complete(s,r))throw new AssertionError("idempotent recovery");
    Files.writeString(base.resolve(id).resolve("Main.java"),"different");
+   try{GoalProject.manifestDigest(base,s);throw new AssertionError("unchanged manifest masked changed file");}catch(java.io.IOException expected){}
+   Files.delete(base.resolve(id).resolve("Main.java"));
+   try{GoalProject.manifestDigest(base,s);throw new AssertionError("unchanged manifest masked missing file");}catch(java.io.IOException expected){}
+   Files.writeString(base.resolve(id).resolve("Main.java"),"different");
+   System.out.println("GOAL_FINAL_RECEIPT_RECHECK=PASS; changed and missing file rejected even with intact manifest");
    try{GoalProject.review(base,id);throw new AssertionError("tampered project shown");}catch(java.io.IOException expected){}
    r=GoalProject.run(base,s,()->true,x->{});if(GoalProject.complete(s,r)||!Files.readString(base.resolve(id).resolve("Main.java")).equals("different"))throw new AssertionError("overwrote");
    try{GoalProject.parse(id,"=== ../escape ===\nno");throw new AssertionError();}catch(IllegalArgumentException expected){}

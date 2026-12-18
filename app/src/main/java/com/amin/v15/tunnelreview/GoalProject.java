@@ -79,6 +79,12 @@ final class GoalProject {
   byte[] exact=manifest.toString().getBytes(StandardCharsets.UTF_8);
   Path path=base.resolve(spec.id()).resolve("manifest.sha256");
   if(Files.isSymbolicLink(base)||!Files.isDirectory(path.getParent(),LinkOption.NOFOLLOW_LINKS)||!Files.isRegularFile(path,LinkOption.NOFOLLOW_LINKS)||Files.size(path)!=exact.length||!Arrays.equals(Files.readAllBytes(path),exact))throw new IOException("manifest receipt mismatch");
+  // The final receipt is committed after any isolated logic tests. The
+  // manifest alone cannot prove the files still match that tested revision.
+  for(FileSpec f:spec.files()){
+   Path file=path.getParent().resolve(f.name());byte[] expected=f.text().getBytes(StandardCharsets.UTF_8);
+   if(!Files.isRegularFile(file,LinkOption.NOFOLLOW_LINKS)||Files.size(file)!=expected.length||!Arrays.equals(Files.readAllBytes(file),expected))throw new IOException("final project readback mismatch");
+  }
   return digest(exact);
  }
  /** Candidate sources are part of the original approved plan, not new external data.
