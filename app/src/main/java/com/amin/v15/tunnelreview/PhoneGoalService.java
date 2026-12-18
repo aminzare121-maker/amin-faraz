@@ -300,7 +300,7 @@ public final class PhoneGoalService extends Service {
  private String read(OwnerRecipe.Step s)throws Exception{
   return switch(s){
    case DEVICE->PhoneActions.status(this);
-   case BATTERY->{String value=PhoneActions.battery(this);if(!value.matches("شارژ باتری: (?:100|[1-9]?[0-9])٪"))throw new GoalGraph.Retryable("battery reading temporarily unavailable");yield value;}
+   case BATTERY->{String value=PhoneActions.battery(this);if(!BatteryReading.valid(value))throw new GoalGraph.Retryable("battery reading temporarily unavailable");yield value;}
    case STORAGE->PhoneActions.storage(this);
    case NETWORK->PhoneActions.connection(this);
    case APPS->PhoneActions.appState(this,SetupPlan.Dependency.CHATGPT)+" / "+PhoneActions.appState(this,SetupPlan.Dependency.GITHUB);

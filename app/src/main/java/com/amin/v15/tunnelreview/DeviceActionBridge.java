@@ -44,6 +44,7 @@ final class DeviceActionBridge {
   if(p==null||!p.equals(current(dir))||!allowed(p.action()))return false;
   if(!"completed".equals(state)&&!"failed".equals(state)&&!"declined".equals(state))return false;
   if(text==null||text.getBytes(StandardCharsets.UTF_8).length>2048)return false;
+  state=BatteryReading.completion(p.action(),state,text);
   JSONObject r=new JSONObject().put("id",p.id()).put("action",p.action()).put("state",state).put("text",text);
   File temp=File.createTempFile("jarvis-action-",".tmp",dir);
   try{

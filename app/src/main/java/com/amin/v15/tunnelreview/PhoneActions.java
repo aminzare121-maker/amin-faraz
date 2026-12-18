@@ -14,7 +14,7 @@ final class PhoneActions {
  static String battery(Context a){
   BatteryManager m=a.getSystemService(BatteryManager.class);
   int pct=m==null?-1:m.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-  return pct>=0&&pct<=100?"شارژ باتری: "+pct+"٪":"درصد باتری قابل خواندن نیست.";
+  return BatteryReading.text(pct);
  }
  static String storage(Context a){
   StatFs stat=new StatFs(a.getFilesDir().getAbsolutePath());

@@ -38,6 +38,8 @@ jobs:
           node unified-shell/test_integration.cjs
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/RoundTripProbe.java tests/RoundTripProbeTest.java
           java -cp review-out com.amin.v15.tunnelreview.RoundTripProbeTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/BatteryReading.java tests/BatteryReadingTest.java
+          java -cp review-out com.amin.v15.tunnelreview.BatteryReadingTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/DiagnosticPlan.java tests/DiagnosticPlanTest.java
           java -cp review-out com.amin.v15.tunnelreview.DiagnosticPlanTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/WorkspaceRules.java app/src/main/java/com/amin/v15/tunnelreview/OwnerRecipe.java tests/WorkspaceRecipeTest.java

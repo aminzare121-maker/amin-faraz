@@ -4,6 +4,7 @@ import (
  "encoding/json"
  "errors"
  "os"
+ "regexp"
  "time"
  "unicode/utf8"
  "github.com/modelcontextprotocol/go-sdk/mcp"
@@ -70,6 +71,9 @@ func readActionTool(ctx context.Context,_ *mcp.CallToolRequest,a struct{ID strin
  if readLimited(actionPath,&p)!=nil||p.ID!=q.ID||!allowedAction(p.Action)||!actionKindAllowed(q.Kind,p.Action){return actionResult(DeviceActionResult{ID:q.ID,State:"not_proposed"})}
  var r DeviceActionResult
  if readLimited(actionResultPath,&r)==nil&&r.ID==p.ID&&r.Action==p.Action&&utf8.ValidString(r.Text)&&len(r.Text)<=2048&&(r.State=="completed"||r.State=="declined"||r.State=="failed"){
+  if r.Action=="battery"&&r.State=="completed"&&!regexp.MustCompile("^شارژ باتری: (100|[1-9]?[0-9])٪$").MatchString(r.Text){
+   r.State="failed";r.Text="درصد باتری قابل خواندن نیست."
+  }
   return actionResult(r)
  }
  boot,e:=bootMillis()

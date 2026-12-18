@@ -16,7 +16,14 @@ func TestDeviceAction(t *testing.T){
  // Synthetic result fixture only, NOT physical device evidence.
  b,_=json.Marshal(DeviceActionResult{ID:id,Action:"battery",State:"completed",Text:"synthetic"})
  if e=os.WriteFile(actionResultPath,b,0600);e!=nil{t.Fatal(e)}
- _,r,e=readActionTool(ctx,nil,struct{ID string `json:"id"`}{id});if e!=nil||r.State!="completed"||r.Text!="synthetic"{t.Fatal(r,e)}
+ _,r,e=readActionTool(ctx,nil,struct{ID string `json:"id"`}{id});if e!=nil||r.State!="failed"{t.Fatal("unreadable battery marked completed",r,e)}
+ for _,value:=range []string{"شارژ باتری: 0٪","شارژ باتری: 53٪","شارژ باتری: 100٪","شارژ باتری: 101٪","شارژ باتری: -1٪","شارژ باتری: 01٪"}{
+  b,_=json.Marshal(DeviceActionResult{ID:id,Action:"battery",State:"completed",Text:value})
+  if e=os.WriteFile(actionResultPath,b,0600);e!=nil{t.Fatal(e)}
+  _,r,e=readActionTool(ctx,nil,struct{ID string `json:"id"`}{id})
+  valid:=value=="شارژ باتری: 0٪"||value=="شارژ باتری: 53٪"||value=="شارژ باتری: 100٪"
+  if e!=nil||(r.State=="completed")!=valid{t.Fatal(value,r,e)}
+ }
  os.Remove(requestPath)
  if _,_,e=readActionTool(ctx,nil,struct{ID string `json:"id"`}{id});e==nil{t.Fatal("revocation")}
 }
