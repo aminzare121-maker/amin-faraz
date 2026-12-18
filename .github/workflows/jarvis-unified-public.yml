@@ -45,13 +45,13 @@ jobs:
           java -cp review-out com.amin.jarvis.browserreview.DownloadTransferTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/DiagnosticPlan.java tests/DiagnosticPlanTest.java
           java -cp review-out com.amin.v15.tunnelreview.DiagnosticPlanTest
-          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/WorkspaceRules.java app/src/main/java/com/amin/v15/tunnelreview/OwnerRecipe.java tests/WorkspaceRecipeTest.java
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/WorkspaceRules.java app/src/main/java/com/amin/v15/tunnelreview/BatteryReading.java app/src/main/java/com/amin/v15/tunnelreview/OwnerRecipe.java tests/WorkspaceRecipeTest.java
           java -cp review-out com.amin.v15.tunnelreview.WorkspaceRecipeTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/AssistantReplySpeech.java tests/AssistantReplySpeechTest.java
           java -cp review-out com.amin.v15.tunnelreview.AssistantReplySpeechTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/SpeechPlaybackGate.java tests/SpeechPlaybackGateTest.java
           java -cp review-out com.amin.v15.tunnelreview.SpeechPlaybackGateTest
-          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/OwnerRecipe.java app/src/main/java/com/amin/v15/tunnelreview/GoalGraph.java app/src/main/java/com/amin/v15/tunnelreview/PhoneGoal.java tests/PhoneGoalTest.java tests/GoalGraphTest.java
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/BatteryReading.java app/src/main/java/com/amin/v15/tunnelreview/OwnerRecipe.java app/src/main/java/com/amin/v15/tunnelreview/GoalGraph.java app/src/main/java/com/amin/v15/tunnelreview/PhoneGoal.java tests/PhoneGoalTest.java tests/GoalGraphTest.java
           java -cp review-out com.amin.v15.tunnelreview.PhoneGoalTest
           java -cp review-out com.amin.v15.tunnelreview.GoalGraphTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/GoalProject.java app/src/main/java/com/amin/v15/tunnelreview/GoalRecovery.java app/src/main/java/com/amin/v15/tunnelreview/GoalRevisionLoop.java app/src/main/java/com/amin/v15/tunnelreview/GoalRepairPolicy.java app/src/main/java/com/amin/v15/tunnelreview/GoalRevisionArchive.java tests/GoalProjectTest.java

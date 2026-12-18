@@ -21,9 +21,9 @@ final class OwnerRecipe {
    try{
     String v=reader.read(s);
     if(!permit.getAsBoolean()){result.add(new Row(s,"skipped",""));continue;}
-    if(v==null||v.isBlank()||v.length()>2500)throw new IllegalStateException();
+    if(v==null||v.isBlank()||v.length()>2500||s==Step.BATTERY&&!BatteryReading.valid(v))throw new IllegalStateException();
     result.add(new Row(s,"completed",v));
-   }catch(Exception e){result.add(new Row(s,"failed",""));}
+   }catch(Exception e){result.add(new Row(s,permit.getAsBoolean()?"failed":"skipped",""));}
   }
   return List.copyOf(result);
  }

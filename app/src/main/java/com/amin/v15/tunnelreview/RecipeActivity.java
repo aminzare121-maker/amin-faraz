@@ -11,7 +11,7 @@ public final class RecipeActivity extends ProtectedReviewActivity {
   LinearLayout l=new LinearLayout(this);l.setOrientation(1);ScrollView sc=new ScrollView(this);sc.addView(l);setContentView(sc);
   TextView info=new TextView(this);info.setText("رویه‌های چندمرحله‌ای محلی: مراحل را به ترتیب از DEVICE,BATTERY,STORAGE,NETWORK,APPS انتخاب کنید. فقط نام مراحل ذخیره می‌شود؛ نتایج و داده‌ها ارسال یا ذخیره نمی‌شوند.");l.addView(info);
   steps=new EditText(this);steps.setText(getPreferences(MODE_PRIVATE).getString("recipe","DEVICE,BATTERY,STORAGE,NETWORK,APPS"));l.addView(steps);
-  Button save=new Button(this);save.setText("ذخیره رویه مالک");l.addView(save);save.setOnClickListener(v->{if(!allowed())return;try{OwnerRecipe.parse(steps.getText().toString());getPreferences(MODE_PRIVATE).edit().putString("recipe",steps.getText().toString()).apply();result.setText("ترتیب مراحل ذخیره شد؛ هیچ فرمان جدیدی تعریف نشد.");}catch(Exception e){result.setText("رویه نامعتبر است.");}});
+  Button save=new Button(this);save.setText("ذخیره رویه مالک");l.addView(save);save.setOnClickListener(v->{if(!allowed())return;try{OwnerRecipe.parse(steps.getText().toString());if(!getPreferences(MODE_PRIVATE).edit().putString("recipe",steps.getText().toString()).commit()){result.setText("ذخیره رویه تأیید نشد.");return;}result.setText("ترتیب مراحل ذخیره شد؛ هیچ فرمان جدیدی تعریف نشد.");}catch(Exception e){result.setText("رویه نامعتبر است.");}});
   Button run=new Button(this);run.setText("اجرای رویه و ثبت نتیجه مراحل");l.addView(run);run.setOnClickListener(v->execute(false));
   Button retry=new Button(this);retry.setText("بررسی مجدد مراحل ناموفق");l.addView(retry);retry.setOnClickListener(v->execute(true));
   result=new TextView(this);l.addView(result);

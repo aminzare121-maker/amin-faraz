@@ -18,6 +18,12 @@ public final class WorkspaceRecipeTest{
   var p=OwnerRecipe.parse("NETWORK,BATTERY,STORAGE");var r=OwnerRecipe.run(p,()->true,s->{if(s==OwnerRecipe.Step.BATTERY)throw new IllegalStateException();return s.name();});
   if(r.size()!=3||!r.get(1).state().equals("failed")||!r.get(2).state().equals("completed"))throw new AssertionError();
   var flag=new java.util.concurrent.atomic.AtomicBoolean(true);r=OwnerRecipe.run(p,flag::get,s->{flag.set(false);return "not disclosed";});if(r.stream().anyMatch(x->!x.state().equals("skipped")||!x.value().isEmpty()))throw new AssertionError();
-  System.out.println("WORKSPACE_RECIPE_RULES=PASS; pure logic, not Android storage runtime");
+  var battery=OwnerRecipe.parse("BATTERY");
+  for(int pct:new int[]{0,53,100})if(!OwnerRecipe.run(battery,()->true,s->BatteryReading.text(pct)).get(0).state().equals("completed"))throw new AssertionError("valid battery rejected");
+  for(int pct:new int[]{-1,101,Integer.MIN_VALUE})if(!OwnerRecipe.run(battery,()->true,s->BatteryReading.text(pct)).get(0).state().equals("failed"))throw new AssertionError("unavailable battery completed");
+  flag.set(true);
+  r=OwnerRecipe.run(p,flag::get,s->{flag.set(false);throw new java.io.IOException("revoked");});
+  if(r.stream().anyMatch(x->!x.state().equals("skipped")||!x.value().isEmpty()))throw new AssertionError("revocation misreported");
+  System.out.println("WORKSPACE_RECIPE_RULES=PASS; valid battery and revocation, pure logic, not Android storage runtime");
  }
 }
