@@ -55,7 +55,7 @@ SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -type f -path '*/bin/sdkmanager
 "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --install 'platform-tools' 'emulator' 'build-tools;37.0.0' "$IMAGE"
 TOOLS="$ANDROID_HOME/build-tools/37.0.0"
 "$TOOLS/aapt" dump badging "$SRC" > "$OUT/badging.txt"
-grep -F "package: name='com.amin.v15.jarvisreview.unified'" "$OUT/badging.txt"
+grep -F "package: name='com.amin.v15.jarvisreview.unified.owner31'" "$OUT/badging.txt"
 grep -F "native-code: 'arm64-v8a'" "$OUT/badging.txt"
 # Signing is mandatory for installation. This is a laboratory copy only.
 keytool -genkeypair -keystore "$TMP/lab.p12" -storetype PKCS12 -storepass lab-only-123 -keypass lab-only-123 -alias lab -keyalg RSA -keysize 2048 -validity 2 -dname 'CN=Disposable Jarvis APK laboratory' >/dev/null 2>&1
@@ -98,7 +98,7 @@ grep -Eq '(^|,)arm64-v8a(,|$)' "$OUT/abi.txt" || { echo 'BLOCKED: selected image
 a shell input keyevent 82
 a install --abi arm64-v8a "$TMP/test.apk" | tee "$OUT/install.txt"
 grep -F Success "$OUT/install.txt"
-PKG=com.amin.v15.jarvisreview.unified
+PKG=com.amin.v15.jarvisreview.unified.owner31
 a shell dumpsys package "$PKG" > "$OUT/installed-package.txt"
 grep -F 'primaryCpuAbi=arm64-v8a' "$OUT/installed-package.txt"
 P="$(a shell pm path "$PKG" | tr -d '\r' | sed -n 's/^package://p' | head -1)"
@@ -143,7 +143,7 @@ PY
   POINT="$(python3 - "$OUT/ui-$n.xml" <<'PY'
 import sys,re,xml.etree.ElementTree as ET
 nodes=list(ET.parse(sys.argv[1]).getroot().iter('node'))
-pkg='com.amin.v15.jarvisreview.unified'
+pkg='com.amin.v15.jarvisreview.unified.owner31'
 if not any(n.get('package')==pkg and n.get('text')=='مجوز یکپارچه پل محلی جارویس' and n.get('resource-id')=='android:id/alertTitle' for n in nodes):
     sys.exit(0)
 buttons=[n for n in nodes if n.get('package')==pkg and n.get('resource-id')=='android:id/button2' and n.get('text')=='لغو']
@@ -163,7 +163,7 @@ PY
   python3 - "$OUT/ui-$n.xml" <<'PY'
 import sys,xml.etree.ElementTree as ET
 root=ET.parse(sys.argv[1]).getroot()
-nodes=[n for n in root.iter('node') if n.get('package')=='com.amin.v15.jarvisreview.unified']
+nodes=[n for n in root.iter('node') if n.get('package')=='com.amin.v15.jarvisreview.unified.owner31']
 texts={n.get('text') for n in nodes}
 for label in ('JARVIS AMIN','شروع گفتگو و اتصال','پروژه‌ها و GOAL','منشی تلفنی'):
     assert label in texts, 'missing visible home label: '+label
@@ -185,8 +185,8 @@ def replace(old,new):
     global s
     assert old in s, old
     s=s.replace(old,new,1)
-replace('if(!c.getPackageName().endsWith(".emulatortest"))throw new SecurityException();','if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified")||!Build.HARDWARE.contains("ranchu"))throw new SecurityException();')
-replace('if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");','if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified")||!Build.HARDWARE.contains("ranchu")||(Build.VERSION.SDK_INT!=33&&Build.VERSION.SDK_INT!=35)||!java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"))throw new SecurityException("disposable translated ARM64 emulator required");')
+replace('if(!c.getPackageName().endsWith(".emulatortest"))throw new SecurityException();','if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.owner31")||!Build.HARDWARE.contains("ranchu"))throw new SecurityException();')
+replace('if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");','if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.owner31")||!Build.HARDWARE.contains("ranchu")||(Build.VERSION.SDK_INT!=33&&Build.VERSION.SDK_INT!=35)||!java.util.Arrays.asList(Build.SUPPORTED_ABIS).contains("arm64-v8a"))throw new SecurityException("disposable translated ARM64 emulator required");')
 # Earlier staged releases used a V21 seed; current review uses exact V30.
 # Remove only this fixture precondition in the disposable fresh-install harness.
 seed_prefix='if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v'

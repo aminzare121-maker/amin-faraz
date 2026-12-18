@@ -21,7 +21,7 @@ TOOLS="$ANDROID_HOME/build-tools/37.0.0"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 "$TOOLS/aapt" dump badging "$1" > "$tmp/input.txt"
-grep -q "^package: name='com.amin.v15.jarvisreview.unified' " "$tmp/input.txt"
+grep -q "^package: name='com.amin.v15.jarvisreview.unified.owner31' " "$tmp/input.txt"
 unzip -l "$1" | grep -F 'lib/arm64-v8a/libxul.so' > /dev/null
 unzip -l "$1" | grep -F 'lib/arm64-v8a/libamin_tunnel.so' > /dev/null
 if [[ -n "${JARVIS_RELEASE_KEYSTORE_FILE:-}" ]]; then

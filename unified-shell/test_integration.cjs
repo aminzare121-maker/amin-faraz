@@ -6,7 +6,7 @@ const main=read("app/src/main/java/com/amin/v15/tunnelreview/MainActivity.java")
 const browser=read("gecko-shell/app/src/main/java/com/amin/jarvis/browserreview/BrowserActivity.java");
 const gradle=read("unified-shell/app/build.gradle");
 assert.match(manifest,/android:name="com\.amin\.jarvis\.browserreview\.BrowserActivity" android:exported="false"/);
-assert.match(gradle,/applicationId 'com\.amin\.v15\.jarvisreview\.unified'/);
+assert.ok(gradle.includes("applicationId (isolated ? 'com.amin.v15.jarvisreview.unified' : 'com.amin.v15.jarvisreview.unified.owner31')"));
 assert.equal((main.match(/setClassName\(this,"com\.amin\.jarvis\.browserreview\.BrowserActivity"\)\.addFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT\)/g)||[]).length,4);
 assert.match(browser,/setClassName\(this,"com\.amin\.v15\.tunnelreview\.MainActivity"\)\.addFlags\(Intent\.FLAG_ACTIVITY_REORDER_TO_FRONT\)/);
 assert.match(browser,/onNewIntent\(Intent intent\)\{super\.onNewIntent\(intent\);acceptInternalPairing\(intent\);acceptSelfTest\(intent\);setIntent\(intent\);\}/);
