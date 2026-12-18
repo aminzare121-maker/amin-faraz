@@ -681,7 +681,7 @@ public final class BrowserActivity extends Activity {
   acceptInternalPairing(getIntent());acceptSelfTest(getIntent());
   // Initial navigation waits for extension installation and delegate registration.
  }
- private boolean isUnified(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest");}
+ private boolean isUnified(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||getPackageName().equals("com.amin.v15.jarvisreview.unified.owner31");}
  private void acceptInternalPairing(Intent incoming){
   if(incoming==null)return;
   String address=incoming.getStringExtra("jarvis.internal.pair_address");
