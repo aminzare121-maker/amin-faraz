@@ -15,8 +15,9 @@ missing = []
 for p in tests:
     body = p.read_text(encoding="utf-8")
     package = re.search(r"^\s*package\s+([\w.]+)\s*;", body, re.M)
-    if not package or p.as_posix() not in workflow or not re.search(
-        r"java\s+-cp\s+review-out\s+" + re.escape(package.group(1) + "." + p.stem) + r"\b", workflow
+    qualified = (package.group(1) + "." if package else "") + p.stem
+    if p.as_posix() not in workflow or not re.search(
+        r"java\s+-cp\s+review-out\s+" + re.escape(qualified) + r"\b", workflow
     ):
         missing.append(p.as_posix())
 if missing:
