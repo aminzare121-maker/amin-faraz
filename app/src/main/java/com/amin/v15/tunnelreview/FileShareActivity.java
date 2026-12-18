@@ -45,9 +45,9 @@ public final class FileShareActivity extends ProtectedReviewActivity {
   Button cancel=new Button(this);cancel.setText("لغو و بازگشت");l.addView(cancel);cancel.setOnClickListener(v->{clear();finish();});
   choose.setOnClickListener(v->{if(!unlocked()||picking)return;clear();picking=true;try{startActivityForResult(pickerIntent(),PICK);}catch(RuntimeException e){picking=false;status.setText("فایل‌خوان رسمی در دسترس نیست.");}});
   release.setOnClickListener(v->{if(!unlocked()||pending==null)return;
-   final Uri exact=pending;final String exactType=mime;final long ticket=selectionGeneration;
+   final Uri exact=pending;final String exactType=mime,exactName=displayName;final long ticket=selectionGeneration;
    new AlertDialog.Builder(this).setTitle("همین فایل انتخابی به ChatGPT تحویل داده شود؟").setMessage("نام فایل: "+displayName+"\nنوع فایل: "+exactType+"\nاین اقدام ممکن است فایل را برای ارسال در برنامه ChatGPT آماده کند. فقط با رضایت خودت ادامه بده.")
-    .setNegativeButton("لغو",null).setPositiveButton("تأیید تحویل",(dialog,w)->handoff(exact,exactType,ticket)).show();
+    .setNegativeButton("لغو",null).setPositiveButton("تأیید تحویل",(dialog,w)->handoff(exact,exactType,exactName,ticket)).show();
   });
   IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_OFF);
   if(Build.VERSION.SDK_INT>=33)registerReceiver(locked,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(locked,f);
@@ -64,20 +64,24 @@ public final class FileShareActivity extends ProtectedReviewActivity {
    if(uri==null||!DocumentsContract.isDocumentUri(this,uri)||data==null||(data.getFlags()&Intent.FLAG_GRANT_READ_URI_PERMISSION)==0){clear();status.setText("فایل معتبر انتخاب نشد.");return;}
    String type=getContentResolver().getType(uri);
    if(!FileSharePolicy.permits(uri.getScheme(),uri.getAuthority(),type,true)){clear();status.setText("این منبع یا نوع فایل مجاز نیست.");return;}
-   String name=null;
-   try(android.database.Cursor row=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
-    if(row!=null&&row.moveToFirst())name=row.getString(0);
-   }
-   if(name==null||name.trim().isEmpty()){clear();status.setText("نام فایل قابل بررسی نیست؛ تحویل انجام نمی‌شود.");return;}
-   displayName=FolderRules.safeLabel(name);selectionGeneration++;
+   String name=selectedName(uri);
+   if(name==null){clear();status.setText("نام فایل قابل بررسی نیست؛ تحویل انجام نمی‌شود.");return;}
+   displayName=name;selectionGeneration++;
    pending=uri;mime=type;release.setEnabled(true);status.setText("فایل انتخاب‌شده: "+displayName+"\nنوع: "+type+"\nهنوز تحویل یا ارسال نشده است.");
   }catch(RuntimeException e){clear();status.setText("بررسی فایل ناموفق بود.");}
  }
- private void handoff(Uri selected,String type,long ticket){
-  if(!unlocked()||pending==null||ticket!=selectionGeneration||!selected.equals(pending)||!type.equals(mime))return;
+ private String selectedName(Uri uri){
+  try(android.database.Cursor row=getContentResolver().query(uri,new String[]{android.provider.OpenableColumns.DISPLAY_NAME},null,null,null)){
+   if(row!=null&&row.moveToFirst()){String name=row.getString(0);if(name!=null&&!name.trim().isEmpty())return FolderRules.safeLabel(name);}
+  }
+  return null;
+ }
+ private void handoff(Uri selected,String type,String name,long ticket){
+  if(!unlocked()||pending==null||ticket!=selectionGeneration||!selected.equals(pending)||!type.equals(mime)||!java.util.Objects.equals(name,displayName))return;
   clear();
   try{
    if(checkUriPermission(selected,android.os.Process.myPid(),android.os.Process.myUid(),Intent.FLAG_GRANT_READ_URI_PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED)throw new SecurityException("read grant missing");
+   if(!DocumentsContract.isDocumentUri(this,selected)||!FileSharePolicy.sameMetadata(type,name,getContentResolver().getType(selected),selectedName(selected))||!unlocked()){status.setText("مشخصات فایل یا مجوز تغییر کرده است؛ تحویل انجام نشد.");return;}
    startActivity(shareIntent(selected,type));status.setText("درخواست تحویل به برنامه رسمی ثبت شد؛ ارسال در گفتگو تأیید نشده است.");}
   catch(RuntimeException e){status.setText("ChatGPT این نوع اشتراک را نپذیرفت یا نصب نیست؛ فایل ارسال نشد.");}
  }

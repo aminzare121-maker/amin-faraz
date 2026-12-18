@@ -14,7 +14,10 @@ final class GoalJsTestClient {
  static Result run(Context context,String source,String tests,BooleanSupplier permit)throws Exception{
   if(Looper.myLooper()==Looper.getMainLooper())throw new IllegalStateException("background only");
   if(!permit.getAsBoolean())return new Result("stopped",0,0);
-  if(tests==null||tests.length()>32768)return new Result("blocked",0,0);
+  if(tests==null||tests.length()>32768||!java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(tests))return new Result("blocked",0,0);
+  // Preserve the service's acceptance-suite-first behavior for ordinary
+  // inputs; stop malformed or overlarge source before crossing Binder.
+  if(source!=null&&(source.length()>65536||!java.nio.charset.StandardCharsets.UTF_8.newEncoder().canEncode(source)))return new Result("blocked",0,0);
   Context app=context.getApplicationContext();
   CountDownLatch connected=new CountDownLatch(1),done=new CountDownLatch(1);
   AtomicReference<Messenger> target=new AtomicReference<>();AtomicReference<Result> result=new AtomicReference<>();
@@ -50,7 +53,7 @@ final class GoalJsTestClient {
    Result r=result.get();return r!=null?r:new Result("retry",0,0);
   }catch(SecurityException e){return new Result("security",0,0);}
   catch(RemoteException|IllegalStateException e){return new Result(permit.getAsBoolean()?"retry":"stopped",0,0);}
-  finally{if(bound)app.unbindService(connection);receiver.quitSafely();}
+  finally{try{if(bound)app.unbindService(connection);}finally{receiver.quitSafely();}}
  }
  private static boolean waitFor(CountDownLatch latch,BooleanSupplier permit,long ms)throws InterruptedException{
   long end=SystemClock.elapsedRealtime()+ms;

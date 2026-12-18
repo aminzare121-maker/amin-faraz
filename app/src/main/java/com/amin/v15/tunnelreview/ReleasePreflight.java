@@ -30,9 +30,11 @@ final class ReleasePreflight {
    progress.accept(r.id()+" | "+r.state());
   });
   if(!permit.getAsBoolean())throw new InterruptedException();
+  if(receipts.size()!=PROBES.size()||rows.length()!=PROBES.size()||!new HashSet<>(receipts.stream().map(GoalGraph.Receipt::id).collect(java.util.stream.Collectors.toList())).equals(new HashSet<>(PROBES)))throw new IllegalStateException("incomplete preflight receipts");
   // Save exact build identity; this never marks any end-to-end criterion complete.
   JSONObject out=new JSONObject().put("build",build).put("observed",System.currentTimeMillis()).put("probes",rows);
   String text=out.toString();
+  if(!permit.getAsBoolean())throw new InterruptedException();
   if(!c.getSharedPreferences("jarvis_release_preflight",Context.MODE_PRIVATE).edit().putString("last",text).commit())throw new IllegalStateException("preflight receipt");
   return text;
  }

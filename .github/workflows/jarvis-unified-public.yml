@@ -95,6 +95,8 @@ jobs:
           java -cp review-out com.amin.v15.tunnelreview.FolderRulesTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/FileSharePolicy.java tests/FileSharePolicyTest.java
           java -cp review-out com.amin.v15.tunnelreview.FileSharePolicyTest
+          javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/PreflightRunGate.java tests/PreflightRunGateTest.java
+          java -cp review-out com.amin.v15.tunnelreview.PreflightRunGateTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/PersianModelPolicy.java tests/PersianModelPolicyTest.java
           java -cp review-out com.amin.v15.tunnelreview.PersianModelPolicyTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/JarvisIntent.java app/src/main/java/com/amin/v15/tunnelreview/VoicePhraseChallenge.java tests/VoicePhraseChallengeTest.java
@@ -260,6 +262,7 @@ jobs:
           grep -F UNIFIED_ANDROID_GOAL_REPAIR_CLASSIFICATION=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_MONTHLY_MERCHANT_MIGRATION=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_PROJECT_DAILY_QUOTES=PASS unified-runtime.txt
+          grep -F UNIFIED_ANDROID_SIP_ARCHIVE_INTEGRITY=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_REVISION=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_AUTO_ALTERNATIVE=PASS unified-runtime.txt
           grep -F UNIFIED_ANDROID_GOAL_LOCAL_RECOVERY=PASS unified-runtime.txt
