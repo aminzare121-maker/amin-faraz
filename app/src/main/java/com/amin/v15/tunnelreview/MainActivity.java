@@ -64,7 +64,20 @@ public final class MainActivity extends Activity {
  }
  private boolean simpleMode;
  private boolean setupProbePending;
- private void setupEvidence(String state){getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putString("probe_state",state).putLong("probe_recorded_at",System.currentTimeMillis()).commit();}
+ private void setupEvidence(String state){
+  long now=System.currentTimeMillis();
+  getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putString("probe_state",state).putLong("probe_recorded_at",now).commit();
+  if(state.startsWith("local_failed_")||state.equals("blocked_queue")||state.equals("invalid_battery_receipt")){
+   try{
+    org.json.JSONObject report=new org.json.JSONObject();
+    report.put("schema",1);report.put("stage","local_connection_probe");report.put("failure",state);report.put("recorded_at_ms",now);report.put("android_api",Build.VERSION.SDK_INT);
+    report.put("version",getPackageManager().getPackageInfo(getPackageName(),0).versionName);
+    android.util.AtomicFile file=new android.util.AtomicFile(new java.io.File(getFilesDir(),"setup_repair_report.json"));
+    java.io.FileOutputStream out=file.startWrite();
+    try{out.write(report.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));file.finishWrite(out);}catch(Exception e){file.failWrite(out);throw e;}
+   }catch(Exception e){getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).edit().putBoolean("repair_report_write_failed",true).commit();}
+  }
+ }
  private void advanceSetupProbe(){
   if(!setupProbePending&&"awaiting_authorized_peer".equals(getSharedPreferences("jarvis_setup_entry",MODE_PRIVATE).getString("probe_state","")))setupProbePending=true;
   if(!setupProbePending||!foreground||!deviceUnlocked()||!TunnelService.ordinaryDiagnosticsEnabled()||!TunnelService.hasLocalPeer())return;
