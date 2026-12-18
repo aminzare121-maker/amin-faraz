@@ -1,7 +1,7 @@
 name: Jarvis local owner signing tools transfer
 on:
   push:
-    branches: [jarvis-public-build-20261216]
+    branches: [jarvis-public-build-20261216, jarvis-v31-consolidated-20261218]
     paths: ['.github/workflows/jarvis-local-signing-tools.yml']
   workflow_dispatch:
 permissions:
