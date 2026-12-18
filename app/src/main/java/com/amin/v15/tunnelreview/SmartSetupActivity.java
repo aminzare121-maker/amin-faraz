@@ -22,6 +22,7 @@ public final class SmartSetupActivity extends Activity {
  private PersianSpeechSetup speechSetup;
  private boolean active;
  private boolean autoRunning;
+ private boolean installDialogOpen;
  private String pendingKey(SetupPlan.Dependency d){return "setup_pending_"+d.name();}
  private void advanceSetup(){
   if(!active||!autoRunning)return;
@@ -29,7 +30,7 @@ public final class SmartSetupActivity extends Activity {
    if(!SetupPlan.required(d,githubTasks.isChecked()))continue;
    if(launchable(this,d)){getPreferences(MODE_PRIVATE).edit().remove(pendingKey(d)).apply();continue;}
    String state=getPreferences(MODE_PRIVATE).getString(pendingKey(d),"new");
-   if(state.equals("new")){install(d);return;}
+   if(state.equals("new")||state.equals("waiting")&&!installDialogOpen){install(d);return;}
    if(state.equals("waiting")||state.equals("attempted")){result.setText("در انتظار تکمیل نصب رسمی "+d.label+"؛ پس از بازگشت دوباره بررسی می‌شود.");continue;}
   }
   boolean missing=false;for(SetupPlan.Dependency d:SetupPlan.Dependency.values())if(SetupPlan.required(d,githubTasks.isChecked())&&!launchable(this,d))missing=true;
@@ -79,9 +80,12 @@ public final class SmartSetupActivity extends Activity {
  private void launch(Intent i){if(!active)return;try{startActivity(i);}catch(ActivityNotFoundException|SecurityException e){result.setText("مسیر رسمی در این گوشی در دسترس نیست؛ عملیات انجام نشد.");}}
  private void officialPage(String url){launch(new Intent(Intent.ACTION_VIEW,Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE));}
  private void install(SetupPlan.Dependency d){
+  if(installDialogOpen)return;
+  installDialogOpen=true;
   if(!active)return;
   getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"waiting").commit();
-  new AlertDialog.Builder(this).setTitle("نصب یا به‌روزرسانی "+d.label).setMessage("صفحه رسمی Google Play باز می‌شود. صاحب گوشی نصب را تأیید می‌کند. پس از بازگشت، جارویس وجود برنامه را دوباره بررسی می‌کند.").setNegativeButton("لغو",(dialog,w)->{getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"denied").apply();advanceSetup();}).setOnCancelListener(dialog->{getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"denied").apply();advanceSetup();}).setPositiveButton("باز کردن فروشگاه",(dialog,w)->{
+  new AlertDialog.Builder(this).setTitle("نصب یا به‌روزرسانی "+d.label).setMessage("صفحه رسمی Google Play باز می‌شود. صاحب گوشی نصب را تأیید می‌کند. پس از بازگشت، جارویس وجود برنامه را دوباره بررسی می‌کند.").setNegativeButton("لغو",(dialog,w)->{installDialogOpen=false;getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"denied").apply();advanceSetup();}).setOnCancelListener(dialog->{installDialogOpen=false;getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"denied").apply();advanceSetup();}).setPositiveButton("باز کردن فروشگاه",(dialog,w)->{
+   installDialogOpen=false;
    if(!active)return;
    getPreferences(MODE_PRIVATE).edit().putString(pendingKey(d),"attempted").commit();
    try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(d.market())).setPackage(STORE));}
