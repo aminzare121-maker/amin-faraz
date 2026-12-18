@@ -61,6 +61,13 @@ public final class GoalProjectTest{
    String recoveryPin=GoalRecovery.pin(js);
    if(!GoalRecovery.matches(js,recoveryPin)||GoalRecovery.matches(revision,recoveryPin)||GoalRecovery.matches(js,null))throw new AssertionError("recovery scope");
    var objective=new GoalRecovery.Objective("هدف آزمایشی",true);if(!GoalRecovery.Objective.decode(objective.encode()).equals(objective))throw new AssertionError("objective recovery");
+   for(String invalid:new String[]{"JS:/w==","FILES:wyg=","JS:7aCA","JS:YQ","JS:YR=="}){
+    try{GoalRecovery.Objective.decode(invalid);throw new AssertionError("corrupt/noncanonical objective accepted: "+invalid);}catch(IllegalArgumentException expected){}
+   }
+   try{new GoalRecovery.Objective(String.valueOf((char)0xd800),true);throw new AssertionError("unpaired surrogate accepted");}catch(IllegalArgumentException expected){}
+   var exactObjective=new GoalRecovery.Objective("هدف فارسی 🚀\nبا سطر جدید",false);
+   if(!GoalRecovery.Objective.decode(exactObjective.encode()).equals(exactObjective))throw new AssertionError("Unicode objective changed");
+   System.out.println("GOAL_OBJECTIVE_STRICT_UTF8=PASS; malformed persisted text rejected, exact Unicode retained");
    if(revision.id().equals(js.id())||!GoalProject.fileText(revision,"goal-tests.json").equals(GoalProject.fileText(js,"goal-tests.json"))||!js.testJs()||!revision.testJs())throw new AssertionError("revision changed acceptance");
    try{GoalProject.revisedJs(js,id,"other");throw new AssertionError("overwriting revision");}catch(IllegalArgumentException expected){}
    var blank=GoalProject.parse(id,"=== blank.txt ===\n\nline\n");if(!blank.files().get(0).text().equals("\nline\n"))throw new AssertionError("lost line");

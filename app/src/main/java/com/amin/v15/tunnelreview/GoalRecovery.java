@@ -1,17 +1,26 @@
 package com.amin.v15.tunnelreview;
+import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
 import java.util.Base64;
 
 /** Only an exact private project can be automatically resumed. No remote grant. */
 final class GoalRecovery {
  record Objective(String text,boolean testJs){
-  Objective{if(text==null||text.isBlank()||text.getBytes(StandardCharsets.UTF_8).length>2048)throw new IllegalArgumentException("objective");}
+  Objective{if(text==null||text.isBlank()||text.getBytes(StandardCharsets.UTF_8).length>2048||!StandardCharsets.UTF_8.newEncoder().canEncode(text))throw new IllegalArgumentException("objective");}
   String encode(){return (testJs?"JS:":"FILES:")+Base64.getEncoder().encodeToString(text.getBytes(StandardCharsets.UTF_8));}
   static Objective decode(String raw){
    if(raw==null||raw.length()>2800)throw new IllegalArgumentException();
    int sep=raw.indexOf(':');if(sep<0)throw new IllegalArgumentException();
    String mode=raw.substring(0,sep);if(!mode.equals("JS")&&!mode.equals("FILES"))throw new IllegalArgumentException();
-   return new Objective(new String(Base64.getDecoder().decode(raw.substring(sep+1)),StandardCharsets.UTF_8),mode.equals("JS"));
+   byte[] bytes=Base64.getDecoder().decode(raw.substring(sep+1));
+   try{
+    String exact=StandardCharsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT).onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString();
+    Objective objective=new Objective(exact,mode.equals("JS"));
+    if(!objective.encode().equals(raw))throw new IllegalArgumentException("noncanonical objective");
+    return objective;
+   }catch(CharacterCodingException e){throw new IllegalArgumentException("corrupt objective encoding",e);}
   }
  }
  record Plan(String id,String path,String digest){
