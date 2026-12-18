@@ -14,7 +14,7 @@ import java.util.function.*;
 final class GoalProject {
  record FileSpec(String name,String text){
   FileSpec{
-   if(name==null||!name.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")||name.equalsIgnoreCase("manifest.sha256")||name.endsWith(".")||text==null||text.indexOf(0)>=0||text.getBytes(StandardCharsets.UTF_8).length>65536)throw new IllegalArgumentException("file specification");
+   if(name==null||!name.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")||name.equalsIgnoreCase("manifest.sha256")||name.endsWith(".")||text==null||text.indexOf(0)>=0||!StandardCharsets.UTF_8.newEncoder().canEncode(text)||text.getBytes(StandardCharsets.UTF_8).length>65536)throw new IllegalArgumentException("file specification");
   }
  }
  record Spec(String id,List<FileSpec> files,boolean testJs){

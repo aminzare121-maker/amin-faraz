@@ -7,6 +7,19 @@ public final class GoalProjectTest{
   try{
    var s=GoalProject.parse(id,"=== Main.java ===\nclass Main {}\n=== README.md ===\nA project\n=== config.json ===\n{}");
    if(!GoalProject.decode(GoalProject.encode(s)).equals(s))throw new AssertionError("checkpoint content");
+   // A file specification must represent the exact approved text, not a
+   // replacement character silently introduced by String.getBytes().
+   for(char bad:new char[]{(char)0xd800,(char)0xdc00}){
+    try{new GoalProject.FileSpec("bad.txt","before"+bad+"after");throw new AssertionError("malformed file text accepted");}catch(IllegalArgumentException expected){}
+   }
+   String unicodeText="متن فارسی 🚀\n";
+   var unicode=new GoalProject.Spec(UUID.randomUUID().toString(),List.of(new GoalProject.FileSpec("unicode.txt",unicodeText)));
+   if(!GoalProject.decode(GoalProject.encode(unicode)).equals(unicode))throw new AssertionError("Unicode file checkpoint changed");
+   if(!GoalProject.complete(unicode,GoalProject.run(base,unicode,()->true,x->{}))||!Arrays.equals(Files.readAllBytes(base.resolve(unicode.id()).resolve("unicode.txt")),unicodeText.getBytes(java.nio.charset.StandardCharsets.UTF_8)))throw new AssertionError("Unicode bytes changed");
+   for(String invalid:List.of("2|"+id+"|FILES|bad.txt:/w==","1|"+id+"|bad.txt:7aCA")){
+    try{GoalProject.decode(invalid);throw new AssertionError("invalid stored file accepted");}catch(IllegalArgumentException expected){}
+   }
+   System.out.println("GOAL_PROJECT_EXACT_UNICODE_FILE=PASS; filesystem round trip and malformed text rejection");
    var js=GoalProject.parse(id,"=== main.js ===\nfunction solve(a,b){return a+b;}\n=== goal-tests.json ===\n{\"cases\":[{\"args\":[2,3],\"expected\":5}]}",true);
    if(!GoalProject.decode(GoalProject.encode(js)).equals(js)||!js.testJs()||!GoalProject.fileText(js,"main.js").contains("solve"))throw new AssertionError("test scope lost");
    var options=GoalProject.parse(id,"=== main.js ===\nfunction solve(a,b){return 0;}\n=== goal-tests.json ===\n{}\n=== main.alt1.js ===\nfunction solve(a,b){return a+b;}\n=== main.alt2.js ===\nfunction solve(a,b){return a+b;}",true);
