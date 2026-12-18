@@ -66,6 +66,8 @@ jobs:
           java -cp review-out com.amin.v15.tunnelreview.ProjectAccessPassTest
           javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/UpdateRules.java tests/UpdateRulesTest.java
           java -cp review-out com.amin.v15.tunnelreview.UpdateRulesTest
+          javac --release 17 -cp review-out -d review-out app/src/main/java/com/amin/v15/tunnelreview/UpdateReceipt.java tests/UpdateReceiptTest.java
+          java -cp review-out com.amin.v15.tunnelreview.UpdateReceiptTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/UpdateHandoffGate.java tests/UpdateHandoffGateTest.java
           java -cp review-out com.amin.v15.tunnelreview.UpdateHandoffGateTest
           javac --release 17 -d review-out app/src/main/java/com/amin/v15/tunnelreview/JarvisIntent.java tests/JarvisIntentTest.java

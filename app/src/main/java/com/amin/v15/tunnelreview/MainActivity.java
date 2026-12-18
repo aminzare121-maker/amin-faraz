@@ -51,7 +51,17 @@ public final class MainActivity extends Activity {
  private boolean foreground=false;
  private Runnable authTimeout;
  private final Handler h=new Handler(Looper.getMainLooper());
- private TextView simpleStatus;
+ private TextView simpleStatus,updateReceiptStatus;
+ private Thread updateReceiptWorker;
+ private void refreshUpdateReceipt(){
+  if(updateReceiptStatus==null||updateReceiptWorker!=null)return;
+  updateReceiptWorker=new Thread(()->{
+   String result;
+   try{result=UpdateReceiptStore.current(this);}catch(Exception e){result="رسید به‌روزرسانی قابل تأیید نیست.";}
+   final String text=result;
+   h.post(()->{updateReceiptWorker=null;if(!isDestroyed()&&updateReceiptStatus!=null){updateReceiptStatus.setText(text);updateReceiptStatus.setVisibility(text.isEmpty()?View.GONE:View.VISIBLE);}});
+  },"jarvis-update-receipt");updateReceiptWorker.start();
+ }
  private boolean simpleMode;
  private boolean unifiedHome(){return getPackageName().equals("com.amin.v15.jarvisreview.unified")||getPackageName().endsWith(".unified.emulatortest");}
  private void simpleConnection(){
@@ -84,13 +94,14 @@ public final class MainActivity extends Activity {
    LinearLayout shell=new LinearLayout(this);shell.setOrientation(1);shell.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);shell.setPadding(p,p,p,p);l.setPadding(0,0,0,0);sc.addView(shell);
    TextView heading=new TextView(this);heading.setText("JARVIS AMIN");heading.setTextSize(26);heading.setTypeface(null,android.graphics.Typeface.BOLD);heading.setTextDirection(View.TEXT_DIRECTION_LTR);shell.addView(heading);
    simpleStatus=new TextView(this);simpleStatus.setTag("jarvis-simple-status");simpleStatus.setText("آماده اتصال");shell.addView(simpleStatus);
+   updateReceiptStatus=new TextView(this);updateReceiptStatus.setTextIsSelectable(true);updateReceiptStatus.setVisibility(View.GONE);shell.addView(updateReceiptStatus);
    Button connect=new Button(this);connect.setTag("jarvis-simple-connect");connect.setText("شروع گفتگو و اتصال");shell.addView(connect);connect.setOnClickListener(v->simpleConnection());
    Button project=new Button(this);project.setText("پروژه‌ها و GOAL");shell.addView(project);project.setOnClickListener(v->openPrivateCommand(PhoneGoalActivity.class,false,"مجوز هدف محلی"));
    Button secretaryHome=new Button(this);secretaryHome.setText("منشی تلفنی");shell.addView(secretaryHome);secretaryHome.setOnClickListener(v->openPrivateCommand(SecretaryActivity.class,false,"باز کردن آرشیو خصوصی منشی"));
    Button stopHome=new Button(this);stopHome.setText("قطع اتصال");shell.addView(stopHome);stopHome.setOnClickListener(v->stopTunnel());
    Button advanced=new Button(this);advanced.setTag("jarvis-advanced");advanced.setText("امکانات بیشتر");shell.addView(advanced);shell.addView(l);l.setVisibility(View.GONE);
    advanced.setOnClickListener(v->{boolean show=l.getVisibility()!=View.VISIBLE;l.setVisibility(show?View.VISIBLE:View.GONE);advanced.setText(show?"بستن امکانات بیشتر":"امکانات بیشتر");});
-  }else sc.addView(l);
+  }else{sc.addView(l);updateReceiptStatus=new TextView(this);updateReceiptStatus.setTextIsSelectable(true);updateReceiptStatus.setVisibility(View.GONE);l.addView(updateReceiptStatus);}
   setContentView(sc);
   TextView title=new TextView(this);title.setText("JARVIS AMIN — امکانات بیشتر");title.setTextSize(22);l.addView(title);
   TextView info=new TextView(this);info.setText("نسخه جداگانه آزمایش اتصال رسمی MCP. گفتار محلی فارسی، تشخیص نوع درخواست و صف متن MCP. فرمان‌های محلی محدود برای وضعیت گوشی، تنظیمات و هش فایل انتخابی؛ بدون کنترل خودکار صفحه یا VPN؛ نصب‌کننده هوشمند مسیرهای رسمی نصب و ورود را راهنمایی می‌کند. اتصال ۱۰ دقیقه یا تا ۲۴ ساعت در اندروید ۱۴ و پایین‌تر با انتخاب مالک؛ مجوز فرمان نوشتاری همچنان ۱۰ دقیقه، با اعلان و دکمه توقف. شناسه و کلید مخصوص تونل جدید را فقط اینجا وارد کنید؛ در چت نفرستید. کلید ذخیره نمی‌شود.");l.addView(info);
@@ -667,7 +678,7 @@ public final class MainActivity extends Activity {
  @Override protected void onStart(){super.onStart();foreground=true;}
  @Override protected void onStop(){foreground=false;resumed=false;if(!filePickerPending&&pendingDigest==null)cancelLocalRead();cancelOwnerAuth();super.onStop();}
  @Override protected void onDestroy(){closeReplySpeech();TunnelService.revokeOrdinaryDiagnostics();cancelLocalRead();ownerSession.revoke();ProtectedReviewActivity.revokeAll();JarvisQueue.clear(getFilesDir());cancelOwnerAuth();destroyRecognizer();if(receiverRegistered){unregisterReceiver(screenLock);receiverRegistered=false;}super.onDestroy();}
- @Override protected void onResume(){super.onResume();resumed=true;PhoneGoalService.recoverLocal(this);updateSessionStatus();consumeDigest();SubscriptionNotice.check(this);updateSubscriptionStatus();h.post(refresh);}
+ @Override protected void onResume(){super.onResume();resumed=true;refreshUpdateReceipt();PhoneGoalService.recoverLocal(this);updateSessionStatus();consumeDigest();SubscriptionNotice.check(this);updateSubscriptionStatus();h.post(refresh);}
  @Override protected void onNewIntent(Intent incoming){super.onNewIntent(incoming);setIntent(incoming);}
  @Override protected void onPostResume(){
   super.onPostResume();

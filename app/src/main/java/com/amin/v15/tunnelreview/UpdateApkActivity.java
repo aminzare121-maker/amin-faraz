@@ -79,6 +79,7 @@ public final class UpdateApkActivity extends ProtectedReviewActivity {
      runOnUiThread(()->{worker=null;
       if(!handoff.finish(ticket)||isDestroyed())return;
       if(!active||!permitValid()||candidate!=exact){if(!isFinishing())status.setText("تحویل متوقف شد؛ پس از بازگشت و در صورت اعتبار مجوز، دوباره تأیید کن.");refreshInstall();return;}
+      UpdateReceipt requested=null;
       try{
        Intent probe=new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://"+getPackageName()+".verifiedupdate/probe"),"application/vnd.android.package-archive");
        ResolveInfo chosen=null;
@@ -89,8 +90,12 @@ public final class UpdateApkActivity extends ProtectedReviewActivity {
        Uri u=UpdateApkProvider.stage(this,exact,chosen.activityInfo.applicationInfo.uid);
        Intent intent=new Intent(Intent.ACTION_VIEW).setDataAndType(u,"application/vnd.android.package-archive").setClassName(chosen.activityInfo.packageName,chosen.activityInfo.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
        intent.setClipData(ClipData.newRawUri("verified Jarvis APK",u));
-       startActivity(intent);candidate=null;digest=null;identity=null;status.setText("درخواست نصب به اندروید تحویل داده شد؛ موفقیت نصب هنوز تأیید نشده.");
-      }catch(Exception ex){UpdateApkProvider.revoke(this);discardCandidate();status.setText("نصب‌کننده رسمی در دسترس نبود؛ نصب انجام نشد.");}
+       var old=UpdateIdentity.installed(this);
+       UpdateRules.validate(old.pkg(),old.version(),old.signer(),next.pkg(),next.version(),next.signer());
+       requested=new UpdateReceipt(next.pkg(),old.version(),next.version(),next.signer(),hash,System.currentTimeMillis());
+       UpdateReceiptStore.remember(this,requested);
+       startActivity(intent);candidate=null;digest=null;identity=null;status.setText("درخواست نصب به اندروید تحویل داده شد؛ پس از اجرای دوباره جارویس نسخه نصب‌شده بررسی می‌شود.");
+      }catch(Exception ex){if(requested!=null)UpdateReceiptStore.failed(this,requested);UpdateApkProvider.revoke(this);discardCandidate();status.setText("تحویل به نصب‌کننده یا ثبت رسید ناموفق بود؛ نصب تأیید نشده.");}
       refreshInstall();
      });
     }catch(Exception e){runOnUiThread(()->{worker=null;if(handoff.finish(ticket)&&!isDestroyed()){discardCandidate();status.setText("اعتبار APK تغییر کرده؛ نصب متوقف شد. فایل را دوباره انتخاب کن.");refreshInstall();}});}

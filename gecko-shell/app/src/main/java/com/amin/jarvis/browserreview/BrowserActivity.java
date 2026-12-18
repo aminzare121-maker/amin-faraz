@@ -314,7 +314,7 @@ public final class BrowserActivity extends Activity {
   String name=safeDownloadName(android.webkit.URLUtil.guessFileName(response.uri,response.headers.get("content-disposition"),type));
   pendingDownload=response;downloadPage=downloadPageScope(pageUrl);downloadPickerOpen=true;
   // ACTION_CREATE_DOCUMENT is the user's explicit save confirmation; no storage permission or auto-install.
-  Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE,name);
+  Intent save=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(type).putExtra(Intent.EXTRA_TITLE,name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
   try{startActivityForResult(save,SAVE_DOWNLOAD);}catch(RuntimeException e){cancelDownload();Toast.makeText(this,"انتخاب محل ذخیره در دسترس نیست.",Toast.LENGTH_LONG).show();}
  }
  private void finishDownload(int resultCode,Intent data){
@@ -325,21 +325,37 @@ public final class BrowserActivity extends Activity {
   android.net.Uri target=data.getData();final long ticket=++downloadGeneration;savingDownload=true;downloadNote("در حال ذخیره؛ کامل بودن هنوز تأیید نشده است.");
   Toast.makeText(this,"در حال ذخیره فایل…",Toast.LENGTH_SHORT).show();
   new Thread(()->{
-   boolean complete=false,removed=false;
+   boolean complete=false,removed=false,readback=false,mismatch=false;
+   DownloadTransfer.Receipt receipt=null;
    try{
     String len=response.headers.get("content-length"),enc=response.headers.get("content-encoding");
     long expected=-1;
     if(len!=null&&(enc==null||"identity".equalsIgnoreCase(enc))){
      expected=Long.parseLong(len);if(expected<0)throw new java.io.IOException("invalid declared length");
     }
-    DownloadTransfer.save(response.body,()->getContentResolver().openOutputStream(target,"w"),512L*1024L*1024L,expected,()->ticket==downloadGeneration&&unlocked());
+    receipt=DownloadTransfer.saveReceipt(response.body,()->getContentResolver().openOutputStream(target,"w"),512L*1024L*1024L,expected,()->ticket==downloadGeneration&&unlocked());
     complete=true;
+    // Read the same owner-selected destination, never another file or grant.
+    // A provider that denies readback does not establish a verified download.
+    try{
+     if(ticket==downloadGeneration&&unlocked()){
+      readback=DownloadTransfer.verifySaved(()->getContentResolver().openInputStream(target),receipt,512L*1024L*1024L,()->ticket==downloadGeneration&&unlocked());
+      mismatch=!readback;
+     }
+    }catch(Exception noReadback){readback=false;}
    }catch(Exception ignored){
     closeDownload(response);
     try{removed=android.provider.DocumentsContract.deleteDocument(getContentResolver(),target);}catch(Exception ignoredAgain){}
    }
-   final boolean ok=complete,cleaned=removed;
-   runOnUiThread(()->{savingDownload=false;if(!isDestroyed()){downloadNote(ok?"ذخیره فایل کامل شد.":cleaned?"ذخیره ناموفق بود؛ خروجی ناقص حذف شد.":"ذخیره ناموفق بود؛ حذف خروجی ناقص تأیید نشد.");Toast.makeText(this,ok?"فایل ذخیره شد؛ نصب خودکار انجام نمی‌شود.":"ذخیره فایل ناموفق بود؛ فایل کامل تأیید نشد.",Toast.LENGTH_LONG).show();}});
+   final boolean ok=complete,cleaned=removed,verified=readback,wrong=mismatch;final DownloadTransfer.Receipt exact=receipt;
+   runOnUiThread(()->{
+    savingDownload=false;
+    if(isDestroyed()||ticket!=downloadGeneration||!unlocked())return;
+    if(ok&&verified)downloadNote("ذخیره و بازخوانی فایل تأیید شد.\nحجم: "+exact.bytes()+" بایت\nSHA-256: "+exact.sha256()+"\nاین هش محلی است؛ اعتبار ناشر جداگانه بررسی می‌شود.");
+    else if(ok)downloadNote(wrong?"فایل ذخیره شد اما محتوا با جریان دریافتی تطبیق ندارد؛ برای نصب استفاده نکن.":"جریان ذخیره بسته شد؛ بازخوانی و سلامت فایل تأیید نشد.");
+    else downloadNote(cleaned?"ذخیره ناموفق بود؛ خروجی ناقص حذف شد.":"ذخیره ناموفق بود؛ حذف خروجی ناقص تأیید نشد.");
+    Toast.makeText(this,ok&&verified?"فایل ذخیره و بازخوانی شد؛ نصب جداگانه است.":"سلامت نهایی فایل تأیید نشد.",Toast.LENGTH_LONG).show();
+   });
   },"jarvis-owner-download").start();
  }
  static boolean captureAllowedUrl(String url){
