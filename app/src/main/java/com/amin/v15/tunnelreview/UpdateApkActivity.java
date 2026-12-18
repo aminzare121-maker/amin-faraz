@@ -16,19 +16,34 @@ public final class UpdateApkActivity extends ProtectedReviewActivity {
  private File candidate;private String digest;
  private UpdateIdentity.Identity identity;
  private Thread worker;
+ private boolean picking;
+ private final UpdateHandoffGate handoff=new UpdateHandoffGate();
+ private void refreshInstall(){
+  if(install!=null)install.setEnabled(active&&permitValid()&&!isFinishing()&&!picking&&worker==null&&handoff.idle()&&candidate!=null&&digest!=null&&identity!=null);
+ }
+ private void discardCandidate(){
+  if(candidate!=null)candidate.delete();candidate=null;digest=null;identity=null;
+ }
  @Override protected void onCreate(Bundle b){
   super.onCreate(b);if(!permitValid()||isFinishing())return;
   LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(20,20,20,20);l.setLayoutDirection(android.view.View.LAYOUT_DIRECTION_RTL);
   ScrollView sc=new ScrollView(this);sc.addView(l);setContentView(sc);
   status=new TextView(this);status.setText("فقط APK به‌روزرسانی همین جارویس. نام بسته، امضای نسخه نصب‌شده و افزایش نسخه بررسی می‌شوند. هیچ APK دیگری نصب نمی‌شود.");l.addView(status);
-  Button pick=new Button(this);pick.setText("انتخاب APK محلی");l.addView(pick);pick.setOnClickListener(v->{if(active&&permitValid()&&worker==null)startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/vnd.android.package-archive").addCategory(Intent.CATEGORY_OPENABLE),PICK);});
+  Button pick=new Button(this);pick.setText("انتخاب APK محلی");l.addView(pick);pick.setOnClickListener(v->{
+   if(!active||!permitValid()||worker!=null||picking||!handoff.idle())return;
+   picking=true;refreshInstall();
+   try{startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("application/vnd.android.package-archive").addCategory(Intent.CATEGORY_OPENABLE),PICK);}
+   catch(RuntimeException e){picking=false;refreshInstall();status.setText("انتخابگر APK در دسترس نیست؛ نصب انجام نشد.");}
+  });
   install=new Button(this);install.setText("تحویل همین نسخه به نصب‌کننده رسمی اندروید");install.setEnabled(false);l.addView(install);install.setOnClickListener(v->confirm());
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
   super.onActivityResult(request,result,data);
-  if(request!=PICK||result!=RESULT_OK||data==null||data.getData()==null||!permitValid()||worker!=null)return;
+  if(request!=PICK||!picking)return;
+  picking=false;refreshInstall();
+  if(result!=RESULT_OK||data==null||data.getData()==null||!permitValid()||worker!=null||!handoff.idle())return;
   Uri uri=data.getData();if(!"content".equals(uri.getScheme()))return;
-  if(candidate!=null)candidate.delete();candidate=null;digest=null;identity=null;install.setEnabled(false);
+  discardCandidate();refreshInstall();
   status.setText("بررسی APK انتخابی در فضای خصوصی...");
   worker=new Thread(()->{
    File staged=null;
@@ -44,23 +59,26 @@ public final class UpdateApkActivity extends ProtectedReviewActivity {
     var next=UpdateIdentity.validate(this,staged);String sha=UpdateIdentity.sha(staged);File ready=staged;
     runOnUiThread(()->{
      worker=null;if(!permitValid()||isFinishing()||isDestroyed()){ready.delete();return;}
-     candidate=ready;digest=sha;identity=next;status.setText("بسته: "+next.pkg()+"\nنسخه: "+next.version()+"\nSHA-256: "+sha+"\nامضا با نسخه نصب‌شده مطابقت دارد؛ نصب هنوز انجام نشده.");install.setEnabled(true);
+     candidate=ready;digest=sha;identity=next;status.setText("بسته: "+next.pkg()+"\nنسخه: "+next.version()+"\nSHA-256: "+sha+"\nامضا با نسخه نصب‌شده مطابقت دارد؛ نصب هنوز انجام نشده.");refreshInstall();
     });staged=null;
-   }catch(Exception e){if(staged!=null)staged.delete();runOnUiThread(()->{worker=null;if(!isDestroyed()){status.setText("APK رد شد یا قابل بررسی نبود؛ بسته، امضا و نسخه باید منطبق باشند.");}});}
+   }catch(Exception e){if(staged!=null)staged.delete();runOnUiThread(()->{worker=null;if(!isDestroyed()){status.setText("APK رد شد یا قابل بررسی نبود؛ بسته، امضا و نسخه باید منطبق باشند.");refreshInstall();}});}
   },"jarvis-update-verify");worker.start();
  }
  private void confirm(){
-  if(!active||!permitValid()||candidate==null||identity==null||digest==null||worker!=null)return;
+  if(!active||!permitValid()||candidate==null||identity==null||digest==null||worker!=null||picking||!handoff.idle())return;
   if(!getPackageManager().canRequestPackageInstalls()){
    status.setText("اندروید اجازه نصب از این برنامه را نداده است. در صورت تمایل مالک، مجوز نصب را از تنظیمات رسمی اندروید فعال کند یا فایل را دستی نصب کند. هیچ تنظیمی تغییر نکرده.");return;
   }
   final File exact=candidate;final String hash=digest;final UpdateIdentity.Identity next=identity;
-  new AlertDialog.Builder(this).setTitle("تأیید همین APK").setMessage("نسخه "+next.version()+"\n"+hash+"\nفقط نصب‌کننده سیستم فایل را دریافت می‌کند. تأیید نهایی اندروید لازم است.").setNegativeButton("لغو",null).setPositiveButton("باز کردن نصب‌کننده",(d,w)->{
-   if(!active||!permitValid()||candidate!=exact)return;install.setEnabled(false);
+  final long ticket=handoff.open(true);if(ticket==0)return;refreshInstall();
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle("تأیید همین APK").setMessage("نسخه "+next.version()+"\n"+hash+"\nفقط نصب‌کننده سیستم فایل را دریافت می‌کند. تأیید نهایی اندروید لازم است.").setNegativeButton("لغو",null).setPositiveButton("باز کردن نصب‌کننده",(d,w)->{
+   if(!handoff.begin(ticket,active&&permitValid()&&candidate==exact&&worker==null&&!picking))return;refreshInstall();
    worker=new Thread(()->{
     try{
      if(!hash.equals(UpdateIdentity.sha(exact))||!next.equals(UpdateIdentity.validate(this,exact)))throw new SecurityException();
-     runOnUiThread(()->{worker=null;if(!active||!permitValid()||candidate!=exact)return;
+     runOnUiThread(()->{worker=null;
+      if(!handoff.finish(ticket)||isDestroyed())return;
+      if(!active||!permitValid()||candidate!=exact){if(!isFinishing())status.setText("تحویل متوقف شد؛ پس از بازگشت و در صورت اعتبار مجوز، دوباره تأیید کن.");refreshInstall();return;}
       try{
        Intent probe=new Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://"+getPackageName()+".verifiedupdate/probe"),"application/vnd.android.package-archive");
        ResolveInfo chosen=null;
@@ -72,13 +90,15 @@ public final class UpdateApkActivity extends ProtectedReviewActivity {
        Intent intent=new Intent(Intent.ACTION_VIEW).setDataAndType(u,"application/vnd.android.package-archive").setClassName(chosen.activityInfo.packageName,chosen.activityInfo.name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
        intent.setClipData(ClipData.newRawUri("verified Jarvis APK",u));
        startActivity(intent);candidate=null;digest=null;identity=null;status.setText("درخواست نصب به اندروید تحویل داده شد؛ موفقیت نصب هنوز تأیید نشده.");
-      }catch(Exception ex){UpdateApkProvider.revoke(this);candidate=null;digest=null;identity=null;status.setText("نصب‌کننده رسمی در دسترس نبود؛ نصب انجام نشد.");}
+      }catch(Exception ex){UpdateApkProvider.revoke(this);discardCandidate();status.setText("نصب‌کننده رسمی در دسترس نبود؛ نصب انجام نشد.");}
+      refreshInstall();
      });
-    }catch(Exception e){runOnUiThread(()->{worker=null;if(!isDestroyed())status.setText("اعتبار APK تغییر کرده؛ نصب متوقف شد.");});}
+    }catch(Exception e){runOnUiThread(()->{worker=null;if(handoff.finish(ticket)&&!isDestroyed()){discardCandidate();status.setText("اعتبار APK تغییر کرده؛ نصب متوقف شد. فایل را دوباره انتخاب کن.");refreshInstall();}});}
    },"jarvis-update-recheck");worker.start();
-  }).show();
+  }).create();
+  dialog.setOnDismissListener(d->{handoff.dismiss(ticket);refreshInstall();});dialog.show();
  }
- @Override protected void onResume(){super.onResume();active=permitValid();}
- @Override protected void onPause(){active=false;super.onPause();}
- @Override protected void onDestroy(){active=false;if(worker!=null)worker.interrupt();if(candidate!=null)candidate.delete();super.onDestroy();}
+ @Override protected void onResume(){super.onResume();active=permitValid();refreshInstall();}
+ @Override protected void onPause(){active=false;refreshInstall();super.onPause();}
+ @Override protected void onDestroy(){active=false;handoff.revoke();if(worker!=null)worker.interrupt();discardCandidate();super.onDestroy();}
 }
