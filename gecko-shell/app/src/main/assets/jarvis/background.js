@@ -123,6 +123,13 @@ function connectNative(){
   const p=browser.runtime.connectNative("jarvis_bridge");native=p;
   p.onMessage.addListener(m=>{
    if(native!==p)return;
+   if(m?.op==="chat_battery_result"){
+    const pending=bound?.chatBattery;
+    if(nativeVisible&&pending&&pending.id===m.id&&bound.path===m.path&&
+       performance.now()<pending.deadline&&Number.isInteger(m.percent)&&m.percent>=0&&m.percent<=100)
+     pending.percent=m.percent;
+    return;
+   }
    if(m?.op==="page_scope"){
     nativePagePath=validPath("https://chatgpt.com"+m.path);
     return;
@@ -264,14 +271,24 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   return {ok:true,sessionId:bound.id,until:bound.until};
  }
  if(bound&&(path!==bound.path||m?.sessionId!==bound.id))return {ok:false};
+ if(m?.op==="claim_chat_battery_receipt"){
+  const pending=bound?.chatBattery;
+  if(bound?.kind!=="task"||bound.path!==path||bound.id!==m.sessionId||
+     !pending||performance.now()>=pending.deadline||!Number.isInteger(pending.percent))return {ok:false};
+  bound.chatBattery=null;
+  return {ok:true,id:pending.id,percent:pending.percent};
+ }
  if(m?.op==="request_chat_battery"){
-  discardExpiredOrdinaryTask();
-  if(bound?.kind!=="task"||bound.path!==path||bound.id!==m.sessionId||task||
+  if(bound?.kind!=="task"||bound.path!==path||bound.id!==m.sessionId||
+     (bound.chatBattery&&performance.now()<bound.chatBattery.deadline)||
      typeof m.messageId!=="string"||!/^[a-f0-9-]{36}$/.test(m.messageId)||
      bound.batteryMessages.has(m.messageId)||bound.batteryMessages.size>=512)return {ok:false};
-  try{native.postMessage({state:"chat_battery_requested",path});}catch(e){return {ok:false};}
+  const id=crypto.randomUUID();
+  bound.chatBattery={id,deadline:Math.min(bound.deadline,performance.now()+120000)};
+  try{native.postMessage({state:"chat_battery_requested",path,id});}
+  catch(e){bound.chatBattery=null;return {ok:false};}
   bound.batteryMessages.add(m.messageId);
-  return {ok:true};
+  return {ok:true,id};
  }
  const connection=ws;
  busy=true;

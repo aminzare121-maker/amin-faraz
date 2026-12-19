@@ -35,7 +35,7 @@ public final class BrowserActivity extends Activity {
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
  private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
- private static final String EXT_VERSION="0.1.12";
+ private static final String EXT_VERSION="0.1.13";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -673,7 +673,12 @@ public final class BrowserActivity extends Activity {
          }
          else if("chat_battery_requested".equals(s)&&isUnified()&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
           String path=((JSONObject)msg).optString("path");
-          if(path.equals(conversationPath(pageUrl)))sendBroadcast(new Intent("com.amin.jarvis.TASK_SESSION_BOUND").setClassName(getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));
+          String id=((JSONObject)msg).optString("id");
+          if(path.equals(conversationPath(pageUrl))&&id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")){
+           android.os.BatteryManager battery=getSystemService(android.os.BatteryManager.class);
+           int percent=battery==null?-1:battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+           if(percent>=0&&percent<=100)try{from.postMessage(new JSONObject().put("op","chat_battery_result").put("path",path).put("id",id).put("percent",percent));}catch(Exception ignored){}
+          }
          }
          else if("connection_probe_pass".equals(s)&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()&&((JSONObject)msg).optString("path").equals(conversationPath(pageUrl))){status.setText("آزمون ارتباط واقعی: پاسخ و رسید باتری ثبت شد.");}
          else if("goal_session_bound".equals(s)&&isUnified()&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){

@@ -102,8 +102,9 @@
  function valid(q){return q&&q.path===path()&&q.expires>Date.now();}
  function auto(){return session&&session.path===path()&&session.until>Date.now()&&session.deadline>performance.now();}
  function latestOwnerMessage(){
-  return Array.from(document.querySelectorAll('[data-message-author-role="user"][data-message-id]')).at(-1)||null;
+  return Array.from(document.querySelectorAll('[data-message-author-role="user"]')).at(-1)||null;
  }
+ function ownerMessageId(node){return node?.closest("[data-message-id]")?.getAttribute("data-message-id")??null;}
  function latest(){return Array.from(document.querySelectorAll('[data-message-author-role="assistant"]')).at(-1)||null;}
  function generation(){return !!document.querySelector('[data-testid="stop-button"],[data-testid="stop-generating-button"]');}
  function composer(){const b=uiComposer();return b&&!b.disabled&&!b.readOnly?b:null;}
@@ -197,7 +198,7 @@
    if(path()!==before||!visible()){post({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
    const remaining=Math.min(r.until-Date.now(),kind==="secretary_review"?600000:86400000);
    if(remaining<=0){post({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
-   current=null;attempted.clear();session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind,lastOwnerMessage:latestOwnerMessage()?.getAttribute("data-message-id")??null};
+   current=null;attempted.clear();session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind,lastOwnerMessage:ownerMessageId(latestOwnerMessage())};
    status.textContent=connectionStatus();hideControls();
   }catch(e){status.textContent="فعال‌سازی نشست ناموفق.";}finally{busy=false;}
  }
@@ -270,16 +271,28 @@
   const r=await post({op:"resume_task_session"});
   if(!r?.ok||session||ticket!==scopeGeneration||before!==path()||!visible())return;
   const remaining=Math.min(r.until-Date.now(),r.remaining);
-  if(remaining>0)session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind:"task",lastOwnerMessage:latestOwnerMessage()?.getAttribute("data-message-id")??null};
+  if(remaining>0)session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind:"task",lastOwnerMessage:ownerMessageId(latestOwnerMessage())};
  }
  async function queueOwnerBatteryCommand(){
   if(session?.kind!=="task"||generation())return;
-  const node=latestOwnerMessage(),id=node?.getAttribute("data-message-id");
+  const node=latestOwnerMessage(),id=ownerMessageId(node);
   if(!JarvisProtocol.validId(id)||id===session.lastOwnerMessage)return;
   session.lastOwnerMessage=id;
   if((node.innerText||"").trim().normalize("NFC")!=="باتری را بخوان")return;
   const reply=await send({op:"request_chat_battery",messageId:id});
   if(!reply?.ok)status.textContent="فرمان باتری پذیرفته نشد؛ اتصال و صف درخواست‌ها را بررسی کنید.";
+ }
+ async function deliverBatteryReceipt(){
+  const grant=session;
+  const eligible=()=>session===grant&&auto()&&visible()&&!generation();
+  if(grant?.kind!=="task"||!eligible()||!composer()||draftText(composer()))return false;
+  const receipt=await send({op:"claim_chat_battery_receipt"});
+  if(!receipt?.ok||!JarvisProtocol.validId(receipt.id)||!Number.isInteger(receipt.percent)||
+     receipt.percent<0||receipt.percent>100||!eligible())return false;
+  const text="رسید جارویس: شارژ باتری "+receipt.percent+"٪ | شناسه: "+receipt.id;
+  const submitted=await put(text,true,eligible);
+  status.textContent=submitted?"رسید باتری به رابط همین گفتگو تحویل شد.":"ارسال رسید باتری تأیید نشد.";
+  return true;
  }
  async function tick(){
   // UI refresh is independent of bridge RPC progress.
@@ -295,7 +308,11 @@
   if(!session&&visible()){await resumeGoal();if(!session)await resumeTask();}
   if(current&&!valid(current)){current=null;status.textContent="اعتبار پیام قبلی پایان یافته؛ وضعیت همان درخواست دوباره بررسی می‌شود.";}
   if(busy||!visible())return;
-  if(!current){if(auto()){await transfer(true);if(!current&&auto()&&visible())await queueOwnerBatteryCommand();}return;}
+  if(auto()&&session.kind==="task"){
+   await queueOwnerBatteryCommand();
+   if(await deliverBatteryReceipt())return;
+  }
+  if(!current){if(auto())await transfer(true);return;}
   if(!auto())return;
   if(current.waitingAction&&!current.pendingResult){
    const old=current;busy=true;

@@ -205,7 +205,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    runOnMainSync(()->{if((target.getWindow().getAttributes().flags&android.view.WindowManager.LayoutParams.FLAG_SECURE)==0)throw new AssertionError("non-conversation window not protected");});
    // Owner-authorized internal handoff must pair without copy, paste or a second local pairing prompt.
    await("simple home missing",5000,()->{AtomicReference<Boolean> found=new AtomicReference<>(false);runOnMainSync(()->found.set(tagged(owner,"jarvis-simple-connect")!=null&&tagged(owner,"jarvis-advanced")!=null));return found.get();});
-   await("same-id built-in extension upgrade did not verify",45000,()->"0.1.12".equals(label(target,"jarvis-extension-version")));
+   await("same-id built-in extension upgrade did not verify",45000,()->"0.1.13".equals(label(target,"jarvis-extension-version")));
    await("browser/real native listener not connected",25000,()->TunnelService.hasLocalPeer()&&label(target,"jarvis-bridge-status").contains("پل محلی آماده"));
    String nonce=RoundTripProbe.nonce(),id=JarvisQueue.publishLocalSelfTest(c.getFilesDir(),nonce);
    runOnMainSync(()->target.startActivity(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("jarvis.internal.self_test_id",id)));
