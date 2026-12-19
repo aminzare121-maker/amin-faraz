@@ -35,7 +35,7 @@ public final class BrowserActivity extends Activity {
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
  private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
- private static final String EXT_VERSION="0.1.10";
+ private static final String EXT_VERSION="0.1.12";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -670,6 +670,10 @@ public final class BrowserActivity extends Activity {
         else if("task_session_bound".equals(s)&&isUnified()&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
           String path=((JSONObject)msg).optString("path");
           if(path.equals(conversationPath(pageUrl))){taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);sendBroadcast(new Intent("com.amin.jarvis.TASK_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));status.setText("در انتظار آزمون واقعی باتری در همین گفتگو.");}
+         }
+         else if("chat_battery_requested".equals(s)&&isUnified()&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
+          String path=((JSONObject)msg).optString("path");
+          if(path.equals(conversationPath(pageUrl)))sendBroadcast(new Intent("com.amin.jarvis.TASK_SESSION_BOUND").setClassName(getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));
          }
          else if("connection_probe_pass".equals(s)&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()&&((JSONObject)msg).optString("path").equals(conversationPath(pageUrl))){status.setText("آزمون ارتباط واقعی: پاسخ و رسید باتری ثبت شد.");}
          else if("goal_session_bound".equals(s)&&isUnified()&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){

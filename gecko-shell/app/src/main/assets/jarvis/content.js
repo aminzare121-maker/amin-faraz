@@ -101,10 +101,33 @@
  }
  function valid(q){return q&&q.path===path()&&q.expires>Date.now();}
  function auto(){return session&&session.path===path()&&session.until>Date.now()&&session.deadline>performance.now();}
+ function latestOwnerMessage(){
+  return Array.from(document.querySelectorAll('[data-message-author-role="user"][data-message-id]')).at(-1)||null;
+ }
  function latest(){return Array.from(document.querySelectorAll('[data-message-author-role="assistant"]')).at(-1)||null;}
  function generation(){return !!document.querySelector('[data-testid="stop-button"],[data-testid="stop-generating-button"]');}
  function composer(){const b=uiComposer();return b&&!b.disabled&&!b.readOnly?b:null;}
  function draftText(b){return b?(b.tagName==="TEXTAREA"?b.value:b.innerText||"").trim():"";}
+ // Diagnose only local UI availability in the already selected chat. This
+ // never claims a request, reads a draft into telemetry, or retries a send.
+ function composerGate(){
+  if(!visible())return "conversation_not_visible";
+  if(generation())return "conversation_busy";
+  const input=composer();
+  if(!input)return "composer_unavailable";
+  if(draftText(input))return "owner_draft";
+  return "ready";
+ }
+ function connectionStatus(){
+  if(!auto())return "نشست مجاز این گفتگو فعال نیست؛ اتصال واقعی هنوز تأیید نشده.";
+  const gate=composerGate();
+  if(gate==="conversation_not_visible")return "همین گفت‌وگو را در نمای اصلی باز کنید.";
+  if(gate==="conversation_busy")return "پاسخ ChatGPT هنوز در حال تولید است؛ ارسال تازه انجام نمی‌شود.";
+  if(gate==="composer_unavailable")return "کادر ارسال این گفتگو در دسترس نیست؛ درخواست ارسال نشده.";
+  if(gate==="owner_draft")return "متن ارسال‌نشده در کادر هست؛ جارویس آن را نمی‌خواند، تغییر نمی‌دهد یا ارسال نمی‌کند.";
+  if(current&&valid(current))return "منتظر رسید همین درخواست هستیم؛ بدون رسید، اتصال تأیید نشده.";
+  return "نشست همین گفتگو مجاز و کادر خالی است؛ آزمون باتری هنوز تأیید نشده.";
+ }
  async function put(text,submit,eligible){
   if(!eligible()||!visible()||generation())return false;
   const b=composer(),grant=session,before=path();if(!b||draftText(b))return false;
@@ -174,11 +197,12 @@
    if(path()!==before||!visible()){post({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
    const remaining=Math.min(r.until-Date.now(),kind==="secretary_review"?600000:86400000);
    if(remaining<=0){post({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
-   current=null;attempted.clear();session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind};
-   status.textContent="نشست خودکار فعال؛ توقف از تنظیمات جارویس.";hideControls();
+   current=null;attempted.clear();session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind,lastOwnerMessage:latestOwnerMessage()?.getAttribute("data-message-id")??null};
+   status.textContent=connectionStatus();hideControls();
   }catch(e){status.textContent="فعال‌سازی نشست ناموفق.";}finally{busy=false;}
  }
  button("اتصال JARVIS AMIN",()=>startSession("task"));
+ button("بررسی وضعیت همین گفتگو",()=>{status.textContent=connectionStatus();});
  const extra=document.createElement("details");const extraTitle=document.createElement("summary");extraTitle.textContent="امکانات بیشتر";extra.append(extraTitle);wrap.append(extra);
  extra.append(button("شروع نشست GOAL پروژه",()=>startSession("goal_project")));
  extra.append(button("شروع نشست مستقل آزمون منشی",()=>startSession("secretary_review")));
@@ -241,6 +265,22 @@
   if(old.kind!=="connection_probe"||old.probeReplyText!==frame.text||(old.probeRetries||0)>=2)return false;
   old.probeRetries=(old.probeRetries||0)+1;return true;
  }
+ async function resumeTask(){
+  const before=path(),ticket=scopeGeneration;
+  const r=await post({op:"resume_task_session"});
+  if(!r?.ok||session||ticket!==scopeGeneration||before!==path()||!visible())return;
+  const remaining=Math.min(r.until-Date.now(),r.remaining);
+  if(remaining>0)session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind:"task",lastOwnerMessage:latestOwnerMessage()?.getAttribute("data-message-id")??null};
+ }
+ async function queueOwnerBatteryCommand(){
+  if(session?.kind!=="task"||generation())return;
+  const node=latestOwnerMessage(),id=node?.getAttribute("data-message-id");
+  if(!JarvisProtocol.validId(id)||id===session.lastOwnerMessage)return;
+  session.lastOwnerMessage=id;
+  if((node.innerText||"").trim().normalize("NFC")!=="باتری را بخوان")return;
+  const reply=await send({op:"request_chat_battery",messageId:id});
+  if(!reply?.ok)status.textContent="فرمان باتری پذیرفته نشد؛ اتصال و صف درخواست‌ها را بررسی کنید.";
+ }
  async function tick(){
   // UI refresh is independent of bridge RPC progress.
   if(ordinaryPage()){
@@ -252,10 +292,10 @@
   }else uiReceipt="";
   // Connection controls are polled independently from long device RPCs.
   if(session&&!auto()){stop();return;}
-  if(!session&&visible())await resumeGoal();
+  if(!session&&visible()){await resumeGoal();if(!session)await resumeTask();}
   if(current&&!valid(current)){current=null;status.textContent="اعتبار پیام قبلی پایان یافته؛ وضعیت همان درخواست دوباره بررسی می‌شود.";}
   if(busy||!visible())return;
-  if(!current){if(auto())await transfer(true);return;}
+  if(!current){if(auto()){await transfer(true);if(!current&&auto()&&visible())await queueOwnerBatteryCommand();}return;}
   if(!auto())return;
   if(current.waitingAction&&!current.pendingResult){
    const old=current;busy=true;

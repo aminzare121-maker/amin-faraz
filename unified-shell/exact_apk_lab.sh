@@ -96,7 +96,7 @@ a shell getprop ro.product.cpu.abilist | tee "$OUT/abi.txt"
 a shell getprop ro.dalvik.vm.native.bridge | tee "$OUT/native-bridge.txt"
 grep -Eq '(^|,)arm64-v8a(,|$)' "$OUT/abi.txt" || { echo 'BLOCKED: selected image does not advertise ARM64 translation'; exit 3; }
 a shell input keyevent 82
-a install --abi arm64-v8a "$TMP/test.apk" | tee "$OUT/install.txt"
+a install --no-incremental --abi arm64-v8a "$TMP/test.apk" | tee "$OUT/install.txt"
 grep -F Success "$OUT/install.txt"
 PKG=com.amin.v15.jarvisreview.unified.owner31
 a shell dumpsys package "$PKG" > "$OUT/installed-package.txt"

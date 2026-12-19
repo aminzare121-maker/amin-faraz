@@ -180,7 +180,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    Context c=getTargetContext();
    if(!c.getPackageName().equals("com.amin.v15.jarvisreview.unified.emulatortest")||Build.VERSION.SDK_INT!=33||!Build.SUPPORTED_ABIS[0].equals("x86_64"))throw new SecurityException("isolated API33 emulator required");
    if(!c.getSharedPreferences("jarvis_upgrade_fixture",Context.MODE_PRIVATE).getBoolean("previous_paired_v30",false))throw new AssertionError("previous APK profile not seeded");
-   if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()!=32L)throw new AssertionError("unexpected installed patch revision; expected 32");
+   if(c.getPackageManager().getPackageInfo(c.getPackageName(),0).getLongVersionCode()!=34L)throw new AssertionError("unexpected installed patch revision; expected 34");
    c.getSharedPreferences("jarvis_setup_entry",Context.MODE_PRIVATE).edit().putBoolean("offered",true).commit();
    main=startActivitySync(new Intent(c,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
    final Activity owner=main;
@@ -205,7 +205,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    runOnMainSync(()->{if((target.getWindow().getAttributes().flags&android.view.WindowManager.LayoutParams.FLAG_SECURE)==0)throw new AssertionError("non-conversation window not protected");});
    // Owner-authorized internal handoff must pair without copy, paste or a second local pairing prompt.
    await("simple home missing",5000,()->{AtomicReference<Boolean> found=new AtomicReference<>(false);runOnMainSync(()->found.set(tagged(owner,"jarvis-simple-connect")!=null&&tagged(owner,"jarvis-advanced")!=null));return found.get();});
-   await("same-id built-in extension upgrade did not verify",45000,()->"0.1.10".equals(label(target,"jarvis-extension-version")));
+   await("same-id built-in extension upgrade did not verify",45000,()->"0.1.12".equals(label(target,"jarvis-extension-version")));
    await("browser/real native listener not connected",25000,()->TunnelService.hasLocalPeer()&&label(target,"jarvis-bridge-status").contains("پل محلی آماده"));
    String nonce=RoundTripProbe.nonce(),id=JarvisQueue.publishLocalSelfTest(c.getFilesDir(),nonce);
    runOnMainSync(()->target.startActivity(new Intent().setClassName(c,"com.amin.jarvis.browserreview.BrowserActivity").addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT|Intent.FLAG_ACTIVITY_SINGLE_TOP).putExtra("jarvis.internal.self_test_id",id)));
@@ -225,7 +225,7 @@ public final class UnifiedInstrumentation extends Instrumentation {
    if(JarvisQueue.current(c.getFilesDir())!=null||TunnelService.recoveryAddress()!=null)throw new AssertionError("revocation incomplete");
    // Invoke the real button listeners; intercept only the navigation in the lab.
    runOnMainSync(()->tagged(target,"jarvis-disconnect").performClick());
-   if(!label(target,"jarvis-apk-version").equals("نسخه برنامه: 0.1.32-unified-review"))throw new AssertionError("APK version label mismatch");
+   if(!label(target,"jarvis-apk-version").equals("نسخه برنامه: 0.1.33-unified-review"))throw new AssertionError("APK version label mismatch");
    AtomicReference<Intent> connectIntent=new AtomicReference<>();
    ActivityMonitor monitor=new ActivityMonitor(){
     @Override public ActivityResult onStartActivity(Intent intent){

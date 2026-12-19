@@ -12,7 +12,8 @@ function close(recover=false){
  const keepGoal=keepPair&&bound?.kind==="goal_project"&&performance.now()<bound.deadline&&bound.until>Date.now();
  const old=ws;ws=null;ready=false;busy=false;controlsRequest=null;nativeTaskAuthorization=null;localTestAttempt=null;
  if(recoveryTimer!==null){clearTimeout(recoveryTimer);recoveryTimer=null;}
- if(!keepGoal){task=null;bound=null;}
+ if(!keepGoal)task=null;
+ if(!keepPair)bound=null;
  if(!keepPair){pairDeadline=0;recoveryAddress=null;recoveryDelay=500;}
  if(old)old.close();
  for(const p of pending.values()){clearTimeout(p.timer);p.reject(new Error("closed"));}
@@ -230,6 +231,11 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   return {ok:true};
  }
  // Opening the owner-selected controls must not wait for an in-flight device RPC.
+ if(m?.op==="resume_task_session"){
+  if(bound?.kind!=="task"||bound.path!==path||!nativeVisible||task||busy)return {ok:false};
+  const remaining=Math.floor(Math.min(pairDeadline,bound.deadline)-performance.now());
+  return remaining>0&&bound.until>Date.now()?{ok:true,sessionId:bound.id,until:bound.until,remaining}:{ok:false};
+ }
  if(m?.op==="resume_goal_session"){
   if(!bound||bound.kind!=="goal_project"||bound.path!==path)return {ok:false};
   const remaining=Math.floor(Math.min(pairDeadline,bound.deadline)-performance.now());
@@ -252,12 +258,21 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   const remaining=Math.floor(pairDeadline-performance.now());
   const duration=Math.min(remaining,kind==="secretary_review"?600000:86400000,replaces?Math.floor(Math.min(bound.until-Date.now(),bound.deadline-performance.now())):Infinity);
   if(duration<=0){close();return {ok:false};}
-  bound={id:crypto.randomUUID(),path,kind,until:Date.now()+duration,deadline:performance.now()+duration};
+  bound={id:crypto.randomUUID(),path,kind,until:Date.now()+duration,deadline:performance.now()+duration,batteryMessages:new Set()};
   if(kind==="goal_project")try{native.postMessage({state:"goal_session_bound",path});}catch(e){}
   if(kind==="task")try{native.postMessage({state:"task_session_bound",path});}catch(e){}
   return {ok:true,sessionId:bound.id,until:bound.until};
  }
  if(bound&&(path!==bound.path||m?.sessionId!==bound.id))return {ok:false};
+ if(m?.op==="request_chat_battery"){
+  discardExpiredOrdinaryTask();
+  if(bound?.kind!=="task"||bound.path!==path||bound.id!==m.sessionId||task||
+     typeof m.messageId!=="string"||!/^[a-f0-9-]{36}$/.test(m.messageId)||
+     bound.batteryMessages.has(m.messageId)||bound.batteryMessages.size>=512)return {ok:false};
+  try{native.postMessage({state:"chat_battery_requested",path});}catch(e){return {ok:false};}
+  bound.batteryMessages.add(m.messageId);
+  return {ok:true};
+ }
  const connection=ws;
  busy=true;
  try{
