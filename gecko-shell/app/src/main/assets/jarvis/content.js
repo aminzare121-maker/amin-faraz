@@ -199,6 +199,7 @@
    const remaining=Math.min(r.until-Date.now(),kind==="secretary_review"?600000:86400000);
    if(remaining<=0){post({op:"stop_session",sessionId:r.sessionId}).catch(()=>{});return;}
    current=null;attempted.clear();session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind,lastOwnerMessage:ownerMessageId(latestOwnerMessage())};
+   if(kind==="task")startLocalTrace();
    status.textContent=connectionStatus();hideControls();
   }catch(e){status.textContent="فعال‌سازی نشست ناموفق.";}finally{busy=false;}
  }
@@ -271,16 +272,36 @@
   const r=await post({op:"resume_task_session"});
   if(!r?.ok||session||ticket!==scopeGeneration||before!==path()||!visible())return;
   const remaining=Math.min(r.until-Date.now(),r.remaining);
-  if(remaining>0)session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind:"task",lastOwnerMessage:ownerMessageId(latestOwnerMessage())};
+  if(remaining>0){session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind:"task",lastOwnerMessage:ownerMessageId(latestOwnerMessage())};startLocalTrace();}
  }
- let tracedReceipt=null;
+ let tracedReceipt=null,localTrace=null,localTraceView=null;
+ function startLocalTrace(){
+  const last=latestOwnerMessage();
+  localTrace={id:crypto.randomUUID(),last,lastId:ownerMessageId(last),events:[]};
+  recordLocalTrace("extension_active");
+ }
+ function recordLocalTrace(stage){
+  if(!localTrace||localTrace.events.some(event=>event.stage===stage))return;
+  localTrace.events.push({stage,time:new Date().toISOString()});
+  if(localTraceView)localTraceView.textContent=localTrace.events.map(event=>event.stage+" "+event.time+" "+localTrace.id).join("\n");
+ }
+ function observeLocalTrace(){
+  if(!localTrace||session?.kind!=="task"||!auto()||!visible())return;
+  const message=latestOwnerMessage();
+  if(!message||message===localTrace.last)return;
+  const id=ownerMessageId(message);
+  if(id&&id===localTrace.lastId)return;
+  localTrace.last=message;localTrace.lastId=id;
+  recordLocalTrace("user_message_seen");
+ }
  async function queueOwnerBatteryCommand(){
   if(session?.kind!=="task"||generation())return;
   const node=latestOwnerMessage(),id=ownerMessageId(node);
   if(!JarvisProtocol.validId(id)||id===session.lastOwnerMessage)return;
   session.lastOwnerMessage=id;
   if((node.innerText||"").trim().normalize("NFC")!=="باتری را بخوان")return;
-  const trace=crypto.randomUUID();
+  recordLocalTrace("command_detected");
+  const trace=localTrace?.id??crypto.randomUUID();
   const reply=await send({op:"request_chat_battery",messageId:id,trace});
   if(!reply?.ok)status.textContent="فرمان باتری پذیرفته نشد؛ اتصال و صف درخواست‌ها را بررسی کنید.";
  }
@@ -310,6 +331,7 @@
   if(session&&!auto()){stop();return;}
   if(!session&&visible()){await resumeGoal();if(!session)await resumeTask();}
   if(current&&!valid(current)){current=null;status.textContent="اعتبار پیام قبلی پایان یافته؛ وضعیت همان درخواست دوباره بررسی می‌شود.";}
+  observeLocalTrace();
   if(busy||!visible())return;
   if(tracedReceipt&&tracedReceipt.grant!==session)tracedReceipt=null;
   if(tracedReceipt&&Array.from(document.querySelectorAll('[data-message-author-role="user"]')).some(node=>(node.innerText||"").trim()===tracedReceipt.text)){
@@ -368,6 +390,7 @@
   finally{busy=false;}
  }
  button("پنهان کردن ابزارها",hideControls);
+ localTraceView=document.createElement("pre");localTraceView.style.cssText="white-space:pre-wrap;font:10px monospace;direction:ltr";extra.append(localTraceView);
  wrap.append(status);root.append(wrap);document.documentElement.append(host);
  async function pollConnectionControls(){
   if(controlPolling||!visible())return;

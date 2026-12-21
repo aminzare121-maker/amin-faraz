@@ -35,7 +35,7 @@ public final class BrowserActivity extends Activity {
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
  private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
- private static final String EXT_VERSION="0.1.14";
+ private static final String EXT_VERSION="0.1.15";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -479,6 +479,7 @@ public final class BrowserActivity extends Activity {
  private static final String EXT_ID="jarvis-builtin-review@amin.local";
  @Override public void onCreate(Bundle b){
   super.onCreate(b);
+  logBatteryTrace("android_logger_ready",java.util.UUID.randomUUID().toString());
   IntentFilter f=new IntentFilter(Intent.ACTION_SCREEN_OFF);
   if(android.os.Build.VERSION.SDK_INT>=33)registerReceiver(locked,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(locked,f);
   lockRegistered=true;
