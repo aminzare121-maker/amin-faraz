@@ -166,7 +166,7 @@
    status.textContent="همان نشست مجاز GOAL بازیابی شد.";
   }catch(e){}finally{resuming=false;}
  }
- function stop(navigation=false){scopeGeneration++;const old=session;session=null;current=null;attempted.clear();if(old)post({op:navigation&&old.kind==="task"?"release_idle_conversation":"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
+ function stop(navigation=false){scopeGeneration++;const old=session;session=null;current=null;if(localTraceView)localTraceView.textContent="";localTrace=null;attempted.clear();if(old)post({op:navigation&&old.kind==="task"?"release_idle_conversation":"stop_session",sessionId:old.id}).catch(()=>{});status.textContent="نشست این گفتگو متوقف شد.";}
  // The native toolbar can issue fresh one-use approval for an idle ordinary
  // conversation, even if this content page still remembers the old grant.
  // Never replace a live request or a GOAL/secretary session.
@@ -390,7 +390,13 @@
   finally{busy=false;}
  }
  button("پنهان کردن ابزارها",hideControls);
- localTraceView=document.createElement("pre");localTraceView.style.cssText="white-space:pre-wrap;font:10px monospace;direction:ltr";extra.append(localTraceView);
+ // Diagnostic build only: keep the readout available when the controls close.
+ const traceReadout=document.createElement("aside");
+ traceReadout.style.cssText="position:fixed;left:8px;top:8px;z-index:2147483647;pointer-events:none";
+ localTraceView=document.createElement("pre");
+ localTraceView.style.cssText="white-space:pre-wrap;font:10px monospace;direction:ltr;color:white;background:#202020;margin:0;max-width:calc(100vw - 16px)";
+ traceReadout.attachShadow({mode:"closed"}).append(localTraceView);
+ document.documentElement.append(traceReadout);
  wrap.append(status);root.append(wrap);document.documentElement.append(host);
  async function pollConnectionControls(){
   if(controlPolling||!visible())return;
