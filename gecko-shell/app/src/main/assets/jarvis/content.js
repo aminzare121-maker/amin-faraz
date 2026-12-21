@@ -331,7 +331,6 @@
   if(session&&!auto()){stop();return;}
   if(!session&&visible()){await resumeGoal();if(!session)await resumeTask();}
   if(current&&!valid(current)){current=null;status.textContent="اعتبار پیام قبلی پایان یافته؛ وضعیت همان درخواست دوباره بررسی می‌شود.";}
-  observeLocalTrace();
   if(busy||!visible())return;
   if(tracedReceipt&&tracedReceipt.grant!==session)tracedReceipt=null;
   if(tracedReceipt&&Array.from(document.querySelectorAll('[data-message-author-role="user"]')).some(node=>(node.innerText||"").trim()===tracedReceipt.text)){
@@ -417,7 +416,7 @@
   return pollConnectionControls().then(()=>({ok:host.isConnected&&host.style.display==="block"&&controlsPath===path()}));
  });
  let timer=null,uiTimer=null,controlsTimer=null;
- function refreshUi(){try{syncPluginEntry();}catch(e){status.textContent="نمایش افزونه در این صفحه تأیید نشد.";}try{brandConversationHeader();}catch(e){}}
+ function refreshUi(){observeLocalTrace();try{syncPluginEntry();}catch(e){status.textContent="نمایش افزونه در این صفحه تأیید نشد.";}try{brandConversationHeader();}catch(e){}}
  function startTimers(){if(timer!==null)return;refreshUi();uiTimer=setInterval(refreshUi,800);controlsTimer=setInterval(pollConnectionControls,500);pollConnectionControls();timer=setInterval(()=>{if(tickRunning)return;tickRunning=true;tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();}).finally(()=>{tickRunning=false;});},1500);}
  startTimers();
  window.addEventListener("pagehide",()=>{pageActive=false;scopeGeneration++;clearInterval(timer);clearInterval(uiTimer);clearInterval(controlsTimer);timer=null;uiTimer=null;controlsTimer=null;entry?.remove();entry=null;hideControls();if(session?.kind!=="goal_project")stop(true);});
