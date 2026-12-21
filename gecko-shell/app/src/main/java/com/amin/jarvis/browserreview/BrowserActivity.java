@@ -35,7 +35,7 @@ public final class BrowserActivity extends Activity {
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
  private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
- private static final String EXT_VERSION="0.1.13";
+ private static final String EXT_VERSION="0.1.14";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -671,12 +671,19 @@ public final class BrowserActivity extends Activity {
           String path=((JSONObject)msg).optString("path");
           if(path.equals(conversationPath(pageUrl))){taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);sendBroadcast(new Intent("com.amin.jarvis.TASK_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));status.setText("در انتظار آزمون واقعی باتری در همین گفتگو.");}
          }
+         else if("chat_battery_trace".equals(s)){
+          String stage=((JSONObject)msg).optString("stage");
+          if("detected".equals(stage)||"receipt_visible".equals(stage))logBatteryTrace(stage,((JSONObject)msg).optString("trace"));
+         }
          else if("chat_battery_requested".equals(s)&&isUnified()&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
           String path=((JSONObject)msg).optString("path");
           String id=((JSONObject)msg).optString("id");
           if(path.equals(conversationPath(pageUrl))&&id.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")){
+           String trace=((JSONObject)msg).optString("trace");
+           logBatteryTrace("android_received",trace);
            android.os.BatteryManager battery=getSystemService(android.os.BatteryManager.class);
            int percent=battery==null?-1:battery.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY);
+           if(percent>=0&&percent<=100)logBatteryTrace("battery_read",trace);
            if(percent>=0&&percent<=100)try{from.postMessage(new JSONObject().put("op","chat_battery_result").put("path",path).put("id",id).put("percent",percent));}catch(Exception ignored){}
           }
          }
@@ -742,6 +749,10 @@ public final class BrowserActivity extends Activity {
   catch(Exception e){if(selfTestStatus!=null)selfTestStatus.setText("آزمون ناموفق: درگاه افزونه پاسخ نداد.");selfTestId="";}
  }
  @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);acceptInternalPairing(intent);acceptSelfTest(intent);setIntent(intent);}
+ private static void logBatteryTrace(String stage,String trace){
+  if(trace.matches("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"))
+   android.util.Log.i("JarvisBatteryTrace","stage="+stage+" trace="+trace);
+ }
  private void publishPageScope(){if(port!=null)try{String path=conversationPath(pageUrl);port.postMessage(new JSONObject().put("op","page_scope").put("path",path==null?"":path));}catch(Exception ignored){}}
  private void publishVisibility(){if(port!=null)try{port.postMessage(new JSONObject().put("op","visibility").put("visible",active&&unlocked()));}catch(Exception ignored){}}
  private void disconnect(){timer.removeCallbacks(selfTestDispatch);taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);pendingPairAddress=null;localReady=false;offerConversation=false;timer.removeCallbacks(pairRetry);controlsRequest="";timer.removeCallbacks(controlsTimeout);pairedUntil=0;timer.removeCallbacks(expirePair);if(port!=null)try{port.postMessage(new JSONObject().put("op","disconnect"));}catch(Exception ignored){}pairing.setText("");}

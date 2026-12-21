@@ -209,6 +209,12 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   try{native.postMessage({state:m.op,path:path||"/",entry:m.op==="page_ui_ready"&&m.entry===true});return {ok:true};}catch(e){return {ok:false};}
  }
  if(!path||sender.frameId!==0)return {ok:false};
+ if(m?.op==="request_chat_battery"||m?.op==="trace_chat_battery_receipt"){
+  if(typeof m.trace==="string"&&/^[a-f0-9-]{36}$/.test(m.trace))try{
+   native?.postMessage({state:"chat_battery_trace",stage:m.op==="request_chat_battery"?"detected":"receipt_visible",trace:m.trace});
+  }catch(e){}
+  if(m.op==="trace_chat_battery_receipt")return {ok:true};
+ }
  // On ordinary idle navigation, revoke the conversation grant but retain the
  // already authorized local socket. Pending actions keep the prior fail-closed behavior.
  if(m?.op==="release_idle_conversation"&&bound?.kind==="task"&&m.sessionId===bound.id&&path===bound.path){
@@ -276,7 +282,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
   if(bound?.kind!=="task"||bound.path!==path||bound.id!==m.sessionId||
      !pending||performance.now()>=pending.deadline||!Number.isInteger(pending.percent))return {ok:false};
   bound.chatBattery=null;
-  return {ok:true,id:pending.id,percent:pending.percent};
+  return {ok:true,id:pending.id,percent:pending.percent,trace:pending.trace};
  }
  if(m?.op==="request_chat_battery"){
   if(bound?.kind!=="task"||bound.path!==path||bound.id!==m.sessionId||
@@ -284,8 +290,8 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
      typeof m.messageId!=="string"||!/^[a-f0-9-]{36}$/.test(m.messageId)||
      bound.batteryMessages.has(m.messageId)||bound.batteryMessages.size>=512)return {ok:false};
   const id=crypto.randomUUID();
-  bound.chatBattery={id,deadline:Math.min(bound.deadline,performance.now()+120000)};
-  try{native.postMessage({state:"chat_battery_requested",path,id});}
+  bound.chatBattery={id,trace:m.trace,deadline:Math.min(bound.deadline,performance.now()+120000)};
+  try{native.postMessage({state:"chat_battery_requested",path,id,trace:m.trace});}
   catch(e){bound.chatBattery=null;return {ok:false};}
   bound.batteryMessages.add(m.messageId);
   return {ok:true,id};

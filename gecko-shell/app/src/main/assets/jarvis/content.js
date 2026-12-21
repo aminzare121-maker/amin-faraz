@@ -273,13 +273,15 @@
   const remaining=Math.min(r.until-Date.now(),r.remaining);
   if(remaining>0)session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind:"task",lastOwnerMessage:ownerMessageId(latestOwnerMessage())};
  }
+ let tracedReceipt=null;
  async function queueOwnerBatteryCommand(){
   if(session?.kind!=="task"||generation())return;
   const node=latestOwnerMessage(),id=ownerMessageId(node);
   if(!JarvisProtocol.validId(id)||id===session.lastOwnerMessage)return;
   session.lastOwnerMessage=id;
   if((node.innerText||"").trim().normalize("NFC")!=="باتری را بخوان")return;
-  const reply=await send({op:"request_chat_battery",messageId:id});
+  const trace=crypto.randomUUID();
+  const reply=await send({op:"request_chat_battery",messageId:id,trace});
   if(!reply?.ok)status.textContent="فرمان باتری پذیرفته نشد؛ اتصال و صف درخواست‌ها را بررسی کنید.";
  }
  async function deliverBatteryReceipt(){
@@ -291,6 +293,7 @@
      receipt.percent<0||receipt.percent>100||!eligible())return false;
   const text="رسید جارویس: شارژ باتری "+receipt.percent+"٪ | شناسه: "+receipt.id;
   const submitted=await put(text,true,eligible);
+  if(submitted&&JarvisProtocol.validId(receipt.trace))tracedReceipt={grant,text,trace:receipt.trace};
   status.textContent=submitted?"رسید باتری به رابط همین گفتگو تحویل شد.":"ارسال رسید باتری تأیید نشد.";
   return true;
  }
@@ -308,6 +311,11 @@
   if(!session&&visible()){await resumeGoal();if(!session)await resumeTask();}
   if(current&&!valid(current)){current=null;status.textContent="اعتبار پیام قبلی پایان یافته؛ وضعیت همان درخواست دوباره بررسی می‌شود.";}
   if(busy||!visible())return;
+  if(tracedReceipt&&tracedReceipt.grant!==session)tracedReceipt=null;
+  if(tracedReceipt&&Array.from(document.querySelectorAll('[data-message-author-role="user"]')).some(node=>(node.innerText||"").trim()===tracedReceipt.text)){
+   const observed=tracedReceipt;tracedReceipt=null;
+   await send({op:"trace_chat_battery_receipt",trace:observed.trace});
+  }
   if(auto()&&session.kind==="task"){
    await queueOwnerBatteryCommand();
    if(await deliverBatteryReceipt())return;
