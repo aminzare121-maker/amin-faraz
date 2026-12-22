@@ -35,7 +35,7 @@ public final class BrowserActivity extends Activity {
  private boolean pageUiReady=false;
  private boolean initialPageLoaded=false;
  private void openInitialPage(GeckoView view){if(initialPageLoaded||isDestroyed()||session==null)return;initialPageLoaded=true;session.open(runtime);view.setSession(session);session.loadUri(getPackageName().endsWith(".emulatortest")?"about:blank":"https://chatgpt.com/");}
- private static final String EXT_VERSION="0.1.19";
+ private static final String EXT_VERSION="0.1.20";
  private boolean captureSafePage;
  private String pageUrl="";
  private String controlsRequest="",selfTestId="";
@@ -671,6 +671,12 @@ public final class BrowserActivity extends Activity {
         else if("task_session_bound".equals(s)&&isUnified()&&localReady&&unlocked()&&pairedUntil>SystemClock.elapsedRealtime()){
           String path=((JSONObject)msg).optString("path");
           if(path.equals(conversationPath(pageUrl))){taskAuthorization="";timer.removeCallbacks(taskAuthorizationTimeout);sendBroadcast(new Intent("com.amin.jarvis.TASK_SESSION_BOUND").setClassName(BrowserActivity.this.getPackageName(),"com.amin.v15.tunnelreview.GoalSessionReceiver").putExtra("conversation",path));status.setText("در انتظار آزمون واقعی باتری در همین گفتگو.");}
+         }
+         else if("chat_message_shape".equals(s)){
+          String trace=((JSONObject)msg).optString("trace");
+          String shape=((JSONObject)msg).optString("shape");
+          if(trace.matches("[0-9a-f-]{36}")&&shape.length()<=900&&shape.matches("[A-Z0-6a-z,=/]+"))
+           android.util.Log.i("JarvisBatteryTrace","stage=message_shape trace="+trace+" shape="+shape);
          }
          else if("chat_battery_trace".equals(s)){
           String stage=((JSONObject)msg).optString("stage");

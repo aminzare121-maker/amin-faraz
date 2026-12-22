@@ -291,6 +291,39 @@
   if(remaining>0){session={id:r.sessionId,path:before,until:r.until,deadline:performance.now()+remaining,kind:"task",lastOwnerMessage:ownerMessageId(latestOwnerMessage())};startLocalTrace();}
  }
  let tracedReceipt=null,localTrace=null,localTraceView=null;
+ function inspectOwnerMessageShape(){
+  if(!localTrace||localTrace.shapeSent||session?.kind!=="task"||!auto()||!visible()||!document.body||!document.createTreeWalker)return;
+  const walker=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);
+  let element=null;
+  while(walker.nextNode()){
+   const node=walker.currentNode;
+   if((node.nodeValue||"").trim().normalize("NFC")!=="باتری را بخوان")continue;
+   const parent=node.parentElement;
+   if(!parent||parent.closest("script,style,textarea,input,[contenteditable=true]")||
+      !parent.getClientRects().length)continue;
+   element=parent;
+  }
+  if(!element)return;
+  const tags=new Set(["ARTICLE","SECTION","MAIN","DIV","P","SPAN","LI","OL","UL","BUTTON","BLOCKQUOTE","BODY"]);
+  const attributes=["data-message-author-role","data-turn","data-turn-id","data-message-id","data-author-role","data-testid","role"];
+  const chain=[];
+  for(let n=element;n&&chain.length<10;n=n.parentElement){
+   const parts=[tags.has(n.tagName)?n.tagName:"OTHER"];
+   for(let i=0;i<attributes.length;i++){
+    const value=n.getAttribute(attributes[i]);
+    if(value===null)continue;
+    const known=value==="user"?"user":value==="assistant"?"assistant":/^conversation-turn-[0-9]+$/.test(value)?"turn":value==="article"?"article":"present";
+    parts.push(i+"="+known);
+   }
+   if(n.classList.contains("whitespace-pre-wrap"))parts.push("wrap");
+   chain.push(parts.join(","));
+  }
+  localTrace.shapeSent=true;
+  const shape=chain.join("/");
+  localTrace.shape=shape;
+  recordLocalTrace("message_shape_observed");
+  void send({op:"trace_message_shape",trace:localTrace.id,shape}).catch(()=>{});
+ }
  function startLocalTrace(){
   const last=latestOwnerMessage();
   localTrace={id:crypto.randomUUID(),last,lastId:ownerMessageId(last),events:[]};
@@ -299,7 +332,7 @@
  function recordLocalTrace(stage){
   if(!localTrace||localTrace.events.some(event=>event.stage===stage))return;
   localTrace.events.push({stage,time:new Date().toISOString()});
-  if(localTraceView)localTraceView.textContent=localTrace.events.map(event=>event.stage+" "+event.time+" "+localTrace.id).join("\n");
+  if(localTraceView)localTraceView.textContent=localTrace.events.map(event=>event.stage+" "+event.time+" "+localTrace.id).concat(localTrace.shape??[]).join("\n");
  }
  function observeLocalTrace(){
   if(!localTrace)return;
@@ -436,7 +469,7 @@
   return pollConnectionControls().then(()=>({ok:host.isConnected&&host.style.display==="block"&&controlsPath===path()}));
  });
  let timer=null,uiTimer=null,controlsTimer=null;
- function refreshUi(){observeLocalTrace();try{syncPluginEntry();}catch(e){status.textContent="نمایش افزونه در این صفحه تأیید نشد.";}try{brandConversationHeader();}catch(e){}}
+ function refreshUi(){observeLocalTrace();inspectOwnerMessageShape();try{syncPluginEntry();}catch(e){status.textContent="نمایش افزونه در این صفحه تأیید نشد.";}try{brandConversationHeader();}catch(e){}}
  function startTimers(){if(timer!==null)return;refreshUi();uiTimer=setInterval(refreshUi,800);controlsTimer=setInterval(pollConnectionControls,500);pollConnectionControls();timer=setInterval(()=>{if(tickRunning)return;tickRunning=true;tick().catch(()=>{status.textContent="خطای پل؛ ارسال خودکار متوقف شد.";stop();}).finally(()=>{tickRunning=false;});},1500);}
  startTimers();
  window.addEventListener("pagehide",()=>{pageActive=false;scopeGeneration++;clearInterval(timer);clearInterval(uiTimer);clearInterval(controlsTimer);timer=null;uiTimer=null;controlsTimer=null;entry?.remove();entry=null;hideControls();if(session?.kind!=="goal_project")stop(true);});
