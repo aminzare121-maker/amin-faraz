@@ -304,10 +304,10 @@
    element=parent;
   }
   if(!element)return;
-  const tags=new Set(["ARTICLE","SECTION","MAIN","DIV","P","SPAN","LI","OL","UL","BUTTON","BLOCKQUOTE","BODY"]);
+  const tags=new Set(["ARTICLE","SECTION","MAIN","DIV","P","SPAN","LI","OL","UL","BUTTON","BLOCKQUOTE","BODY","HTML"]);
   const attributes=["data-message-author-role","data-turn","data-turn-id","data-message-id","data-author-role","data-testid","role"];
   const chain=[];
-  for(let n=element;n&&chain.length<10;n=n.parentElement){
+  for(let n=element;n&&chain.length<32;n=n.parentElement){
    const parts=[tags.has(n.tagName)?n.tagName:"OTHER"];
    for(let i=0;i<attributes.length;i++){
     const value=n.getAttribute(attributes[i]);
