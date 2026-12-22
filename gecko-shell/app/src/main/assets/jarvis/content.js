@@ -286,11 +286,15 @@
   if(localTraceView)localTraceView.textContent=localTrace.events.map(event=>event.stage+" "+event.time+" "+localTrace.id).join("\n");
  }
  function observeLocalTrace(){
-  if(!localTrace||session?.kind!=="task"||!auto()||!visible())return;
+  if(!localTrace)return;
+  const gate=session?.kind!=="task"?"no_task_session":!auto()?"session_invalid":!visible()?"page_not_visible":"session_ready";
+  if(localTrace.gate!==gate){localTrace.gate=gate;recordLocalTrace(gate);}
+  if(gate!=="session_ready")return;
   const message=latestOwnerMessage();
-  if(!message||message===localTrace.last)return;
+  if(!message){recordLocalTrace("no_owner_message_element");return;}
+  if(message===localTrace.last){recordLocalTrace("unchanged_owner_element");return;}
   const id=ownerMessageId(message);
-  if(id&&id===localTrace.lastId)return;
+  if(id&&id===localTrace.lastId){recordLocalTrace("unchanged_owner_message_id");return;}
   localTrace.last=message;localTrace.lastId=id;
   recordLocalTrace("user_message_seen");
  }

@@ -127,7 +127,7 @@ console.log("JARVIS_SINGLE_PLUGIN_ENTRY_AND_LOCAL_MENU_SCOPE=PASS (source assert
 
 const currentExtension=JSON.parse(read("gecko-shell/app/src/main/assets/jarvis/manifest.json"));
 const previousExtension=JSON.parse(read("unified-shell/fixtures/previous-extension/jarvis-old/manifest.json"));
-assert.equal(currentExtension.version,"0.1.17");assert.equal(previousExtension.version,"0.1.2");
+assert.equal(currentExtension.version,"0.1.18");assert.equal(previousExtension.version,"0.1.2");
 assert.equal(currentExtension.browser_specific_settings.gecko.id,previousExtension.browser_specific_settings.gecko.id);
 assert.ok(browser.includes('!EXT_VERSION.equals(ext.metaData.version)'));
 assert.ok(browser.includes('boolean fallback=false;'));
