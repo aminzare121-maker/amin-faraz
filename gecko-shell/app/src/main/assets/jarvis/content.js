@@ -101,10 +101,26 @@
  }
  function valid(q){return q&&q.path===path()&&q.expires>Date.now();}
  function auto(){return session&&session.path===path()&&session.until>Date.now()&&session.deadline>performance.now();}
+ const ownerRole='[data-message-author-role="user"]';
+ const ownerTurn='[data-testid^="conversation-turn-"][data-turn="user"]';
  function latestOwnerMessage(){
-  return Array.from(document.querySelectorAll('[data-message-author-role="user"]')).at(-1)||null;
+  const candidates=document.querySelectorAll(ownerRole+","+ownerTurn);
+  return Array.from(candidates).at(-1)||null;
  }
- function ownerMessageId(node){return node?.closest("[data-message-id]")?.getAttribute("data-message-id")??null;}
+ function ownerMessageId(node){
+  const message=node?.closest("[data-message-id]")??node?.querySelector(ownerRole+"[data-message-id]");
+  if(message)return message.getAttribute("data-message-id");
+  return node?.closest(ownerTurn)?.getAttribute("data-turn-id")??null;
+ }
+ function ownerMessageText(node){
+  if(!node)return "";
+  if(node.matches(ownerRole))return node.innerText||"";
+  const bodies=node.querySelectorAll(ownerRole);
+  if(bodies.length===1)return bodies[0].innerText||"";
+  if(bodies.length>1)return "";
+  const text=node.querySelectorAll(".whitespace-pre-wrap");
+  return text.length===1?text[0].innerText||"":"";
+ }
  function latest(){return Array.from(document.querySelectorAll('[data-message-author-role="assistant"]')).at(-1)||null;}
  function generation(){return !!document.querySelector('[data-testid="stop-button"],[data-testid="stop-generating-button"]');}
  function composer(){const b=uiComposer();return b&&!b.disabled&&!b.readOnly?b:null;}
@@ -303,7 +319,7 @@
   const node=latestOwnerMessage(),id=ownerMessageId(node);
   if(!JarvisProtocol.validId(id)||id===session.lastOwnerMessage)return;
   session.lastOwnerMessage=id;
-  if((node.innerText||"").trim().normalize("NFC")!=="باتری را بخوان")return;
+  if(ownerMessageText(node).trim().normalize("NFC")!=="باتری را بخوان")return;
   recordLocalTrace("command_detected");
   const trace=localTrace?.id??crypto.randomUUID();
   const reply=await send({op:"request_chat_battery",messageId:id,trace});
@@ -337,7 +353,7 @@
   if(current&&!valid(current)){current=null;status.textContent="اعتبار پیام قبلی پایان یافته؛ وضعیت همان درخواست دوباره بررسی می‌شود.";}
   if(busy||!visible())return;
   if(tracedReceipt&&tracedReceipt.grant!==session)tracedReceipt=null;
-  if(tracedReceipt&&Array.from(document.querySelectorAll('[data-message-author-role="user"]')).some(node=>(node.innerText||"").trim()===tracedReceipt.text)){
+  if(tracedReceipt&&Array.from(document.querySelectorAll(ownerRole+","+ownerTurn)).some(node=>ownerMessageText(node).trim()===tracedReceipt.text)){
    const observed=tracedReceipt;tracedReceipt=null;
    await send({op:"trace_chat_battery_receipt",trace:observed.trace});
   }
