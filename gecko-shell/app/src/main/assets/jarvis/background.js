@@ -214,7 +214,7 @@ browser.runtime.onMessage.addListener(async(m,sender)=>{
      Date.now()>=bound.until||performance.now()>=bound.deadline||
      typeof m.trace!=="string"||!/^[a-f0-9-]{36}$/.test(m.trace)||
      typeof m.shape!=="string"||m.shape.length>900||
-     !/^(?:(?:ARTICLE|SECTION|MAIN|DIV|P|SPAN|LI|OL|UL|BUTTON|BLOCKQUOTE|BODY|OTHER)(?:,(?:[0-6]=(?:user|assistant|turn|article|present)|wrap))*)(?:\/(?:ARTICLE|SECTION|MAIN|DIV|P|SPAN|LI|OL|UL|BUTTON|BLOCKQUOTE|BODY|OTHER)(?:,(?:[0-6]=(?:user|assistant|turn|article|present)|wrap))*){0,9}$/.test(m.shape))return {ok:false};
+     !/^(?:(?:ARTICLE|SECTION|MAIN|DIV|P|SPAN|LI|OL|UL|BUTTON|BLOCKQUOTE|BODY|HTML|OTHER)(?:,(?:[0-6]=(?:user|assistant|turn|article|present)|wrap))*)(?:\/(?:ARTICLE|SECTION|MAIN|DIV|P|SPAN|LI|OL|UL|BUTTON|BLOCKQUOTE|BODY|HTML|OTHER)(?:,(?:[0-6]=(?:user|assistant|turn|article|present)|wrap))*){0,31}$/.test(m.shape))return {ok:false};
   try{native.postMessage({state:"chat_message_shape",trace:m.trace,shape:m.shape});}catch(e){return {ok:false};}
   return {ok:true};
  }
