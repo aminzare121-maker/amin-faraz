@@ -347,12 +347,54 @@
   localTrace.last=message;localTrace.lastId=id;
   recordLocalTrace("user_message_seen");
  }
+ const batteryCommand="باتری را بخوان";
+ let pendingOwnerBattery=null;
+ function visibleBatteryBubbles(){
+  return Array.from(document.querySelectorAll(".whitespace-pre-wrap")).filter(node=>
+   !node.closest('form,[contenteditable="true"],[data-message-author-role="assistant"],[data-turn="assistant"]')&&
+   node.getClientRects().length&&node.innerText?.trim().normalize("NFC")===batteryCommand);
+ }
+ window.addEventListener("click",event=>{
+  if(!event.isTrusted||!visible()||!auto()||session.kind!=="task"||generation())return;
+  const button=event.target?.closest?.('button[data-testid="send-button"],button[data-testid="composer-submit-button"]');
+  if(!button||button.disabled||button.getAttribute("aria-disabled")==="true")return;
+  pendingOwnerBattery=null;
+  const input=composer();
+  if(!input||draftText(input).normalize("NFC")!==batteryCommand)return;
+  const form=input.closest("form");
+  if(form&&!form.contains(button))return;
+  pendingOwnerBattery={grant:session,deadline:performance.now()+8000,previous:new Set(visibleBatteryBubbles())};
+ },true);
+ function takeSubmittedOwnerBatteryId(){
+  const pending=pendingOwnerBattery;
+  if(!pending)return null;
+  if(pending.grant!==session||performance.now()>=pending.deadline){
+   pendingOwnerBattery=null;
+   return null;
+  }
+  const input=composer();
+  if(!input||draftText(input))return null;
+  const bubbles=visibleBatteryBubbles();
+  if(bubbles.length!==pending.previous.size+1||bubbles.filter(node=>!pending.previous.has(node)).length!==1)return null;
+  pendingOwnerBattery=null;
+  recordLocalTrace("user_message_seen");
+  return crypto.randomUUID();
+ }
  async function queueOwnerBatteryCommand(){
-  if(session?.kind!=="task"||generation())return;
-  const node=latestOwnerMessage(),id=ownerMessageId(node);
-  if(!JarvisProtocol.validId(id)||id===session.lastOwnerMessage)return;
-  session.lastOwnerMessage=id;
-  if(ownerMessageText(node).trim().normalize("NFC")!=="باتری را بخوان")return;
+  if(session?.kind!=="task")return;
+  const node=latestOwnerMessage(),messageId=ownerMessageId(node);
+  let id;
+  if(JarvisProtocol.validId(messageId)){
+   if(generation())return;
+   pendingOwnerBattery=null;
+   if(messageId===session.lastOwnerMessage)return;
+   session.lastOwnerMessage=messageId;
+   if(ownerMessageText(node).trim().normalize("NFC")!==batteryCommand)return;
+   id=messageId;
+  }else{
+   id=takeSubmittedOwnerBatteryId();
+   if(!id)return;
+  }
   recordLocalTrace("command_detected");
   const trace=localTrace?.id??crypto.randomUUID();
   const reply=await send({op:"request_chat_battery",messageId:id,trace});
