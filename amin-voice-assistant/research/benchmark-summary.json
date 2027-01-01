@@ -1,0 +1,209 @@
+{
+  "tiny": {
+    "full": {
+      "count": 24,
+      "word_errors": 1008,
+      "words": 632,
+      "wer": 1.5949367088607596,
+      "char_errors": 2384,
+      "chars": 2355,
+      "cer": 1.0123142250530786,
+      "cloud_runtime_seconds": 446.0817942219999
+    },
+    "paired_stride_3": {
+      "count": 8,
+      "word_errors": 367,
+      "words": 241,
+      "wer": 1.5228215767634854,
+      "char_errors": 910,
+      "chars": 914,
+      "cer": 0.9956236323851203,
+      "cloud_runtime_seconds": 200.15779097299992
+    }
+  },
+  "fa": {
+    "full": {
+      "count": 24,
+      "word_errors": 305,
+      "words": 632,
+      "wer": 0.4825949367088608,
+      "char_errors": 380,
+      "chars": 2355,
+      "cer": 0.1613588110403397,
+      "cloud_runtime_seconds": 240.00508304599975
+    },
+    "paired_stride_3": {
+      "count": 8,
+      "word_errors": 119,
+      "words": 241,
+      "wer": 0.49377593360995853,
+      "char_errors": 168,
+      "chars": 914,
+      "cer": 0.1838074398249453,
+      "cloud_runtime_seconds": 94.59832190100002
+    }
+  },
+  "base": {
+    "full": {
+      "count": 8,
+      "word_errors": 47,
+      "words": 241,
+      "wer": 0.1950207468879668,
+      "char_errors": 80,
+      "chars": 914,
+      "cer": 0.087527352297593,
+      "cloud_runtime_seconds": 130.8147821099999
+    },
+    "paired_stride_3": {
+      "count": 8,
+      "word_errors": 47,
+      "words": 241,
+      "wer": 0.1950207468879668,
+      "char_errors": 80,
+      "chars": 914,
+      "cer": 0.087527352297593,
+      "cloud_runtime_seconds": 130.8147821099999
+    }
+  },
+  "selected": "C1Tech/whisper_base_persian",
+  "selected_revision": "8ee8dd547dedf089c872fed6cfed48f50450f766",
+  "fleurs_dataset_revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd",
+  "sample_selection": "first 24 complete matched WAV members from pinned Persian FLEURS test archive prefix; base stride 3, eight paired",
+  "sample_receipts": [
+    {
+      "file": "10039392309700583023.wav",
+      "sha256": "392a5bb8819cdc1c056ccd2e5d7edf19acdb6092fc6e2cd0a48b0843c21a619d",
+      "row_id": "1665"
+    },
+    {
+      "file": "10051486205118679596.wav",
+      "sha256": "41f59b02714adaedcf9f3dfb6fcb7ca6843df254c634762f718bba76f743c255",
+      "row_id": "1966"
+    },
+    {
+      "file": "1010306930168345338.wav",
+      "sha256": "a6440a41b640c7a5abbba6f5d2c94b91d64755d115b827114544900baa9600b3",
+      "row_id": "1903"
+    },
+    {
+      "file": "10124979281588232806.wav",
+      "sha256": "d2ec9a7f5317c6585b9672b58f7b05a3dfca8a514c2d8bb1cda35b29a93c3fe8",
+      "row_id": "1812"
+    },
+    {
+      "file": "10129388121687242275.wav",
+      "sha256": "67af315df27212c1494be0dfd1d194119de452011bd23c7c193f18cf38aeac57",
+      "row_id": "1943"
+    },
+    {
+      "file": "10130894543333251273.wav",
+      "sha256": "e7912420a56f285719600d6c13db1d0383cd42281a7b42f805ec51481e05e013",
+      "row_id": "1766"
+    },
+    {
+      "file": "10140044754665750794.wav",
+      "sha256": "5ec6835a8277096c58dcca8efb7afc9f29eb28ded87a7b0ab94d7837505d6ad3",
+      "row_id": "1822"
+    },
+    {
+      "file": "10197441927924455618.wav",
+      "sha256": "8b3efaac33a675033560a19db1de10a107876783e376042991710d9df1996f63",
+      "row_id": "1794"
+    },
+    {
+      "file": "10199698364975966614.wav",
+      "sha256": "02668b6f30dc712054f895dfd5cdcb04d9366f4a17e3acd7221a9d75bb8053eb",
+      "row_id": "1727"
+    },
+    {
+      "file": "10213981242266256621.wav",
+      "sha256": "ed023c4b1a9f64507a17853a08a5324a7327da0734836023373f0a34c6307409",
+      "row_id": "1897"
+    },
+    {
+      "file": "10215044488365209746.wav",
+      "sha256": "bafe077a98dc1d6171cb467bc6820c6f525a9f301487da3f053854ac1067c795",
+      "row_id": "1897"
+    },
+    {
+      "file": "10246451319961992387.wav",
+      "sha256": "590761c85fb2c1145f53740d9e9ac271a756a0eba5c3c7ae6a9868a768843e32",
+      "row_id": "1691"
+    },
+    {
+      "file": "10288654901284063861.wav",
+      "sha256": "5798a997dfe01b64615cd2236e9a45499211e3ab399773622b486922199aaf14",
+      "row_id": "1967"
+    },
+    {
+      "file": "10345519123649752593.wav",
+      "sha256": "73a6bb4adff97f1db8ea53d5175a6cf366ef7ddb057d2546e75ee0169bdb69bb",
+      "row_id": "1757"
+    },
+    {
+      "file": "10359103976365230699.wav",
+      "sha256": "1fdf0e7a9447cdea06daba90cfb5bf1a4160792a2be5c7555cd98aedc05958af",
+      "row_id": "1763"
+    },
+    {
+      "file": "10375540450909317904.wav",
+      "sha256": "9dab027289bc7fca7ba03f0cf03d51ded7fe91ed7a36cf60a8597e330125cbf6",
+      "row_id": "1948"
+    },
+    {
+      "file": "10379653614738102744.wav",
+      "sha256": "e5ded1764a310d4d8302ea4c593c48516a86629f82122cdd4e4bcf0e5a3bcef3",
+      "row_id": "1691"
+    },
+    {
+      "file": "10393579599779364314.wav",
+      "sha256": "44691653ad77e8a65d49fd1095da1c3817c6defc3d2294320d0d534ebcdc8bda",
+      "row_id": "1963"
+    },
+    {
+      "file": "10397079169480139333.wav",
+      "sha256": "5ef5d2562e86b5344cf83b094a46ecb22506a4cbf5cae9af252e2e91a8a53366",
+      "row_id": "1993"
+    },
+    {
+      "file": "10412172119370741351.wav",
+      "sha256": "3b7706ae28fabe751979491907d06d1fef793f78bac932fe2648cd64430aab87",
+      "row_id": "1782"
+    },
+    {
+      "file": "10420872632796282639.wav",
+      "sha256": "fd822ea0facdc6fec836a05391cd0c9755b9587b8eb67b82056dc7869a21dd39",
+      "row_id": "1704"
+    },
+    {
+      "file": "1045802484906718753.wav",
+      "sha256": "34626c08bd53b8d24a57c81f3366f59b9608629508e734496a461c1ca5da7dbd",
+      "row_id": "1936"
+    },
+    {
+      "file": "10473497408949423526.wav",
+      "sha256": "743dbe996d490a574f4145575416a39028849cb537ab423458756b21afd45639",
+      "row_id": "1971"
+    },
+    {
+      "file": "10571388579404636574.wav",
+      "sha256": "8125a8eda0e9f8e2a864c2c75627791b5f68d578ecb15566cbc3b008ebc68c69",
+      "row_id": "1948"
+    }
+  ],
+  "semantic": {
+    "top1": 36,
+    "top3": 41,
+    "test_count": 43,
+    "exact_previous_parser": 0,
+    "negative_examples": 14,
+    "negative_suggestions": 2,
+    "negative_auto_actions": 0,
+    "auto_readonly_battery": 3,
+    "tokenizer_exact": 119,
+    "tokenizer_count": 119,
+    "correction_policy_tests": 86,
+    "notes": "Synthetic written intent examples and actual model inference, not phone or owner voice. The domain grounding was refined on the same fixtures, so these are engineering regression checks, not blind generalization. No raw owner transcript in this report."
+  },
+  "limitations": "FLEURS read Persian speech, not Amin or phone mic. Custom base training datasets not fully disclosed, so no claim independently unseen by selected model. Runtime measured in cloud with varying concurrency, not phone latency. No 99% claim."
+}

@@ -25,17 +25,19 @@ public final class VoiceCommandService extends Service {
  private boolean audible(){PowerManager p=getSystemService(PowerManager.class);return p!=null&&p.isInteractive()&&setup(this)&&(!locked(this)||engine.enrolled());}
  private volatile long stateEpoch=0;
  private final BroadcastReceiver lockEvents=new BroadcastReceiver(){@Override public void onReceive(Context c,Intent i){stateEpoch++;clarification=null;MicGrant.clear();cancelUnlock();synchronized(lock){if(record!=null)try{record.stop();}catch(Exception ignored){}}if(executor!=null)executor.clear();ScreenControlService.cancelAll();}};
- private static volatile String clarification;private static volatile long clarificationUntil;
+ private static volatile String clarification;private static volatile long clarificationUntil;private static volatile List<SemanticRank.Candidate> clarificationChoices=Collections.emptyList();
  private static String unlockToken;private static long unlockUntil;
  static String pendingClarification(){return running&&SystemClock.elapsedRealtime()<clarificationUntil?clarification:null;}
- static void clearClarification(){clarification=null;clarificationUntil=0;VoiceCommandService s=live;if(s!=null)s.getSystemService(NotificationManager.class).cancel(307);}
- static boolean corrected(Context c,String text){VoiceCommandService s=live;String command=Conversation.command(text);if(s==null||!running||!owner(c)||pendingClarification()==null||!Conversation.clarificationSafe(command))return false;clearClarification();s.executor.dispatch(command,null);s.stage(VoiceDiagnostics.Phase.DISPATCHED);return true;}
+ static List<SemanticRank.Candidate> choices(){return clarificationChoices;}
+ static void clearClarification(){clarificationChoices=Collections.emptyList();clarification=null;clarificationUntil=0;VoiceCommandService s=live;if(s!=null)s.getSystemService(NotificationManager.class).cancel(307);}
+ static boolean corrected(Context c,String text){VoiceCommandService s=live;String command=Conversation.command(text);if(s==null||!running||!owner(c)||pendingClarification()==null||!Conversation.clarificationSafe(command))return false;String prior=pendingClarification();CorrectionMemory.remember(c,prior,command);clearClarification();s.executor.dispatch(command,null);s.stage(VoiceDiagnostics.Phase.DISPATCHED);return true;}
  static void clarify(String raw){VoiceCommandService s=live;if(s!=null)s.ask(raw);}
- private void ask(String raw){if(!owner(this)||!running||pendingClarification()!=null)return;
-  clarification=ScreenGate.sensitive(raw)?"":Command.normalize(raw);clarificationUntil=SystemClock.elapsedRealtime()+60000;stage(VoiceDiagnostics.Phase.CLARIFY);
+ private void ask(String raw){ask(raw,Collections.emptyList());}
+ private void ask(String raw,List<SemanticRank.Candidate> options){if(!owner(this)||!running||pendingClarification()!=null)return;
+  clarificationChoices=Collections.unmodifiableList(new ArrayList<>(options));clarification=ScreenGate.sensitive(raw)?"":Command.normalize(raw);clarificationUntil=SystemClock.elapsedRealtime()+120000;stage(VoiceDiagnostics.Phase.CLARIFY);
   // Even an empty transcript can be corrected; no transcript appears in notifications.
   PendingIntent pi=PendingIntent.getActivity(this,7,new Intent(this,MainActivity.class),PendingIntent.FLAG_UPDATE_CURRENT|PendingIntent.FLAG_IMMUTABLE);
-  getSystemService(NotificationManager.class).notify(307,new Notification.Builder(this,RESULTS).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("منظورت را توضیح بده").setContentText("برای اصلاح فرمان نامفهوم، لمس کن.").setContentIntent(pi).setAutoCancel(true).setTimeoutAfter(60000).setVisibility(Notification.VISIBILITY_SECRET).build());
+  getSystemService(NotificationManager.class).notify(307,new Notification.Builder(this,RESULTS).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("منظورت را توضیح بده").setContentText("برای اصلاح فرمان نامفهوم، لمس کن.").setContentIntent(pi).setAutoCancel(true).setTimeoutAfter(120000).setVisibility(Notification.VISIBILITY_SECRET).build());
  }
  private void cancelUnlock(){synchronized(VoiceCommandService.class){unlockToken=null;unlockUntil=0;}getSystemService(NotificationManager.class).cancel(308);}
  static synchronized boolean validUnlock(Context c,String token){return VoiceRoute.claim(running,setup(c),locked(c),token,unlockToken,SystemClock.elapsedRealtime(),unlockUntil);}
@@ -96,14 +98,21 @@ public final class VoiceCommandService extends Service {
     if(route==VoiceRoute.Action.ALREADY_UNLOCKED){main.post(()->Toast.makeText(this,"گوشی هم‌اکنون باز است.",Toast.LENGTH_SHORT).show());continue;}
     String recognized=Conversation.command(spoken);
     if(!Conversation.understood(recognized)){
-      // No background activity launch. Notify instead when another app is visible.
-      if(MainActivity.visible||Conversation.explicit(spoken)||!Command.normalize(spoken).isEmpty())main.post(()->{if(stateEpoch==epoch&&owner(this))ask(spoken);});continue;
+      // Understand contextual meaning using the offline transformer, never guessing
+      // a sensitive action. Explicit read-only battery queries may execute.
+      stage(VoiceDiagnostics.Phase.SEMANTIC);
+      SemanticRank.Candidate learned=CorrectionMemory.lookup(this,spoken);
+      List<SemanticRank.Candidate> options=learned==null?SemanticModel.suggest(this,spoken):Collections.singletonList(learned);
+      String direct=learned!=null?CorrectionPolicy.direct(learned):SemanticRank.direct(spoken,options);
+      if(direct==null){if(MainActivity.visible||Conversation.explicit(spoken)||!SemanticRank.domain(spoken).isEmpty())main.post(()->{if(stateEpoch==epoch&&owner(this))ask(spoken,options);});continue;}
+      recognized=direct;
     }
+    final String commandToExecute=recognized;
     stage(VoiceDiagnostics.Phase.DISPATCHING);
     final ScreenControlService.Ticket target=ticket;CountDownLatch receipt=new CountDownLatch(1);
     java.util.concurrent.atomic.AtomicBoolean completed=new java.util.concurrent.atomic.AtomicBoolean();
     java.util.concurrent.atomic.AtomicBoolean eligible=new java.util.concurrent.atomic.AtomicBoolean(true);
-    main.post(()->{try{if(eligible.compareAndSet(true,false)&&running&&!handoff&&owner(this)&&stateEpoch==epoch){executor.dispatch(recognized,target);completed.set(true);}}catch(RuntimeException e){stage(VoiceDiagnostics.Phase.DISPATCH_ERROR);}finally{receipt.countDown();}});
+    main.post(()->{try{if(eligible.compareAndSet(true,false)&&running&&!handoff&&owner(this)&&stateEpoch==epoch){executor.dispatch(commandToExecute,target);completed.set(true);}}catch(RuntimeException e){stage(VoiceDiagnostics.Phase.DISPATCH_ERROR);}finally{receipt.countDown();}});
     if(!receipt.await(5,TimeUnit.SECONDS)||!completed.get()){eligible.set(false);if(stateEpoch!=epoch||!owner(this))continue;stage(VoiceDiagnostics.Phase.DISPATCH_ERROR);handoff=true;break;}
     stage(VoiceDiagnostics.Phase.DISPATCHED);
    }finally{Arrays.fill(audio,0);if(vec!=null)Arrays.fill(vec,0);if(ref!=null)Arrays.fill(ref,0);ticket=null;}
@@ -111,5 +120,5 @@ public final class VoiceCommandService extends Service {
   finally{vad.reset();Arrays.fill(buf,(short)0);releaseMic();main.post(this::end);}
  }
  private void end(){if(stop)return;stop=true;running=false;clearClarification();cancelUnlock();if(phase!=VoiceDiagnostics.Phase.MIC_ERROR&&phase!=VoiceDiagnostics.Phase.BLOCKED&&phase!=VoiceDiagnostics.Phase.DISPATCH_ERROR)phase=VoiceDiagnostics.Phase.OFF;ScreenControlService.cancelAll();if(executor!=null)executor.clear();synchronized(lock){if(record!=null)try{record.stop();}catch(Exception ignored){}}stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
- @Override public void onDestroy(){running=false;stop=true;clearClarification();cancelUnlock();if(live==this)live=null;try{unregisterReceiver(lockEvents);}catch(Exception ignored){}if(phase!=VoiceDiagnostics.Phase.MIC_ERROR&&phase!=VoiceDiagnostics.Phase.BLOCKED&&phase!=VoiceDiagnostics.Phase.DISPATCH_ERROR)phase=VoiceDiagnostics.Phase.OFF;ScreenControlService.cancelAll();if(executor!=null)executor.clear();synchronized(lock){if(record!=null){try{record.stop();}catch(Exception ignored){}record.release();record=null;}}worker.execute(()->engine.close());worker.shutdown();super.onDestroy();}
+ @Override public void onDestroy(){running=false;stop=true;clearClarification();cancelUnlock();if(live==this)live=null;try{unregisterReceiver(lockEvents);}catch(Exception ignored){}if(phase!=VoiceDiagnostics.Phase.MIC_ERROR&&phase!=VoiceDiagnostics.Phase.BLOCKED&&phase!=VoiceDiagnostics.Phase.DISPATCH_ERROR)phase=VoiceDiagnostics.Phase.OFF;ScreenControlService.cancelAll();if(executor!=null)executor.clear();synchronized(lock){if(record!=null){try{record.stop();}catch(Exception ignored){}record.release();record=null;}}worker.execute(()->{engine.close();SemanticModel.close();});worker.shutdown();super.onDestroy();}
 }

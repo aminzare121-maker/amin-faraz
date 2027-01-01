@@ -27,9 +27,10 @@ final class Conversation {
   if(s.matches("(?:شماره|شماره تلفن) (?:روی|رو) صفحه (?:رو |را )?(?:بگو|بخوان|پیدا کن)"))return "شماره صفحه را بخوان";
   if(s.matches("(?:میکروفن|میکروفون|میکروفن برنامه|میکروفون برنامه) (?:رو |را )?(?:روشن کن|فعال کن|باز کن)"))return "میکروفون را فعال کن";
   // App names and commands with colloquial object marker.
-  s=s.replaceFirst(" (?:رو|را) بازش کن$"," را باز کن").replaceFirst(" رو باز کن$"," را باز کن");
+  s=s.replaceFirst(" (?:رو|را) بازش کن$"," را باز کن").replaceFirst(" رو باز کن$"," را باز کن").replaceFirst(" (?:رو|را) (?:بیار|بازش بکن)$"," را باز کن");
   if(s.matches(".* (?:نکن|نزن|نگیر|نفرست|نرو|نخوان|نخون|نباشه)$"))return "";
   if(s.matches("^برو (?:تو|داخل|توی) .{1,40}$"))s=s.replaceFirst("^برو (?:تو|داخل|توی) ","")+" را باز کن";
+  if(s.matches("^وارد .{1,40} شو$"))s=s.replaceFirst("^وارد ","").replaceFirst(" شو$"," را باز کن");
   if(s.matches("^(?:گوشی|قفل گوشی)(?: رو| را)? باز کن$"))return "";
   return s;
  }

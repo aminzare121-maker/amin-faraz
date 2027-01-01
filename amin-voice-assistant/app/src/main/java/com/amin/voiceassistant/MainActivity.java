@@ -36,7 +36,7 @@ public final class MainActivity extends Activity {
   state=new TextView(this);state.setTextSize(19);state.setGravity(Gravity.CENTER);state.setPadding(0,18,0,18);l.addView(state);
   toggle=button(l,"اتصال روشن",v->toggle());
   voiceStatus=new TextView(this);voiceStatus.setTextSize(15);voiceStatus.setGravity(Gravity.CENTER);voiceStatus.setPadding(0,6,0,14);l.addView(voiceStatus);
-  TextView hint=new TextView(this);hint.setText("در حالت روشن و گوشی باز، عادی حرف بزن: «شارژ گوشیم چقدره؟» یا «تلگرام رو باز کن». برای درخواست باز کردن قفل، صفحه را روشن کن و بگو «امین گوشی را باز کن». تطبیق صدا فقط برای قفل است؛ تأیید امن اندروید همچنان لازم است.");hint.setTextSize(15);l.addView(hint);
+  TextView hint=new TextView(this);hint.setText("گفتار را مدل تخصصی فارسی می‌شنود و مدل معنا جداگانه توضیح را می‌فهمد. در حالت روشن و گوشی باز عادی حرف بزن: «شارژ گوشیم چقدره؟» یا «تلگرام رو باز کن». برای درخواست باز کردن قفل، صفحه را روشن کن و بگو «امین گوشی را باز کن». تطبیق صدا فقط برای قفل است؛ تأیید امن اندروید همچنان لازم است.");hint.setTextSize(15);l.addView(hint);
   registerVoice=button(l,"ثبت صدای مخصوص قفل گوشی",v->{if(VoiceCommandService.running){note("ابتدا اتصال را خاموش کن و سپس ثبت صدا را بزن.");return;}if(!authenticated()||!essential()){note("ابتدا اتصال روشن را بزن تا اجازه‌های لازم از اندروید دریافت شود.");return;}setupRunning=true;recordEnrollment();});
   appName=new EditText(this);appName.setHint("نام برنامه نصب‌شده، مثلاً تلگرام");appName.setSingleLine(true);l.addView(appName);
   Button add=button(l,"افزودن نام برنامه",v->changeApp(true));add.setOnLongClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);changeApp(false);return true;});TextView hintRemove=new TextView(this);hintRemove.setText("برای حذف نام، همان نام را بنویس و دکمه افزودن را نگه دار.");hintRemove.setTextSize(12);l.addView(hintRemove);names=new TextView(this);l.addView(names);
@@ -52,15 +52,37 @@ public final class MainActivity extends Activity {
  private void showClarification(){String said=VoiceCommandService.pendingClarification();
   if(said==null){if(clarificationDialog!=null){clarificationDialog.dismiss();clarificationDialog=null;}return;}
   if(!visible||!authenticated()||clarificationDialog!=null)return;
-  EditText input=new EditText(this);input.setHint("مثلاً باتری را بخوان، یا تلگرام را باز کن");input.setSingleLine(false);
-  LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(24,12,24,12);TextView label=new TextView(this);label.setText(said.isEmpty()?"فرمان تشخیص داده نشد. منظورت چیست؟":"شنیدم: «"+said+"»\nمنظورت چه کاری بود؟");panel.addView(label);panel.addView(input);
-  AlertDialog d=new AlertDialog.Builder(this).setTitle("توضیح فرمان").setView(panel).setPositiveButton("انجام بده",null).setNegativeButton("لغو",(a,b)->VoiceCommandService.clearClarification()).create();
+  EditText input=new EditText(this);input.setHint("با زبان خودت توضیح بده چه می‌خواهی");input.setSingleLine(false);
+  LinearLayout panel=new LinearLayout(this);panel.setOrientation(LinearLayout.VERTICAL);panel.setPadding(24,12,24,12);TextView label=new TextView(this);label.setText(said.isEmpty()?"فرمان تشخیص داده نشد. منظورت چیست؟":"شنیدم: «"+said+"»\nمنظورت چه کاری بود؟ اصلاح کارهای ساده در خود گوشی یاد گرفته می‌شود.");panel.addView(label);panel.addView(input);
+  LinearLayout options=new LinearLayout(this);options.setOrientation(LinearLayout.VERTICAL);panel.addView(options);
+  ScrollView sc=new ScrollView(this);sc.addView(panel);
+  AlertDialog d=new AlertDialog.Builder(this).setTitle("توضیح فرمان").setView(sc).setPositiveButton("انجام بده",null).setNegativeButton("لغو",(a,b)->VoiceCommandService.clearClarification()).create();
   clarificationDialog=d;d.setOnDismissListener(x->{clarificationDialog=null;if(!submittingClarification)VoiceCommandService.clearClarification();});d.show();
-  d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{pressFeedback(v);String text=input.getText().toString();if(VoiceCommandService.corrected(this,text)){submittingClarification=true;d.dismiss();submittingClarification=false;}else input.setError("فرمان روشن و مجاز وارد کن. برای کنترل صفحه، دوباره داخل همان برنامه فرمان بده.");});
+  fillSuggestions(options,VoiceCommandService.choices(),d);
+  d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{pressFeedback(v);String text=input.getText().toString();
+   if(VoiceCommandService.corrected(this,text)){dismissCorrection(d);return;}
+   if(SemanticRank.prohibited(text)){input.setError("این کار مجاز نیست یا نیاز به فرمان روشن‌تری دارد.");return;}
+   v.setEnabled(false);label.setText("در حال فهم معنای توضیحت…");
+   worker.execute(()->{List<SemanticRank.Candidate> suggestions=SemanticModel.suggest(this,text);ui.post(()->{
+    if(clarificationDialog!=d||!visible||!authenticated()||VoiceCommandService.pendingClarification()==null)return;
+    v.setEnabled(true);String exact=SemanticRank.direct(text,suggestions);if(exact!=null&&VoiceCommandService.corrected(this,exact)){dismissCorrection(d);return;}label.setText(suggestions.isEmpty()?"هنوز منظور روشن نیست؛ دوباره توضیح بده یا از گزینه‌های مجاز انتخاب کن.":"منظورت یکی از این کارهاست؟");
+    // A typed correction was submitted explicitly. The suggested meaning is displayed before execution,
+    // rather than silently running a guessed action.
+    fillSuggestions(options,suggestions,d);
+   });});
+  });
+ }
+ private void dismissCorrection(AlertDialog d){submittingClarification=true;d.dismiss();submittingClarification=false;}
+ private void fillSuggestions(LinearLayout panel,List<SemanticRank.Candidate> values,AlertDialog d){
+  panel.removeAllViews();for(SemanticRank.Candidate candidate:values)button(panel,"منظورم: "+candidate.canonical,v->{if(VoiceCommandService.corrected(this,candidate.canonical))dismissCorrection(d);});
+  if(values.isEmpty()){
+   Button pick=button(panel,"انتخاب از کارهای ممکن",v->{String[] choices={"باتری را بخوان","چراغ قوه را روشن کن","چراغ قوه را خاموش کن","صدا را زیاد کن","صدا را کم کن","تنظیمات گوشی را باز کن","تنظیمات وای فای را باز کن","دوربین را باز کن"};
+     panel.removeAllViews();for(String choice:choices)button(panel,choice,x->{if(VoiceCommandService.corrected(this,choice))dismissCorrection(d);});});
+  }
  }
  private void note(String s){status.setText(s);}
  private boolean authenticated(){KeyguardManager k=getSystemService(KeyguardManager.class);return getPreferences(0).getBoolean(PREF,false)&&k!=null&&k.isDeviceSecure()&&!k.isDeviceLocked();}
- private void refresh(){boolean on=VoiceCommandService.running;state.setText(on?(VoiceCommandService.phase==VoiceDiagnostics.Phase.STARTING?"🟡 در حال راه‌اندازی":VoiceCommandService.phase==VoiceDiagnostics.Phase.CHECKING_OWNER||VoiceCommandService.phase==VoiceDiagnostics.Phase.DECODING||VoiceCommandService.phase==VoiceDiagnostics.Phase.DISPATCHING?"🟡 در حال پردازش":"🟢 متصل"):"⚪ قطع • شنیدن متوقف");voiceStatus.setText(VoiceCommandService.phase.label);toggle.setText(setupRunning?"لغو راه‌اندازی":on?"اتصال خاموش":"اتصال روشن");toggle.setEnabled(true);if(registerVoice!=null){registerVoice.setVisibility(engine.enrolled()?View.GONE:View.VISIBLE);registerVoice.setEnabled(!setupRunning&&!enrolling);}showClarification();if(disclosure!=null)disclosure.setVisibility(engine.enrolled()&&getPreferences(0).getBoolean(OPTIONAL,false)?View.GONE:View.VISIBLE);Set<String> allowed=new HashSet<>(getPreferences(0).getStringSet(APPS,Collections.emptySet()));List<String> appLabels=new ArrayList<>();for(ResolveInfo r:apps())if(allowed.contains(r.activityInfo.packageName))appLabels.add(r.loadLabel(getPackageManager()).toString());names.setText("برنامه‌های مجاز: "+String.join("، ",appLabels));}
+ private void refresh(){boolean on=VoiceCommandService.running;state.setText(on?(VoiceCommandService.phase==VoiceDiagnostics.Phase.STARTING?"🟡 در حال راه‌اندازی":VoiceCommandService.phase==VoiceDiagnostics.Phase.CHECKING_OWNER||VoiceCommandService.phase==VoiceDiagnostics.Phase.DECODING||VoiceCommandService.phase==VoiceDiagnostics.Phase.SEMANTIC||VoiceCommandService.phase==VoiceDiagnostics.Phase.DISPATCHING?"🟡 در حال پردازش":"🟢 متصل"):"⚪ قطع • شنیدن متوقف");voiceStatus.setText(VoiceCommandService.phase.label);toggle.setText(setupRunning?"لغو راه‌اندازی":on?"اتصال خاموش":"اتصال روشن");toggle.setEnabled(true);if(registerVoice!=null){registerVoice.setVisibility(engine.enrolled()?View.GONE:View.VISIBLE);registerVoice.setEnabled(!setupRunning&&!enrolling);}showClarification();if(disclosure!=null)disclosure.setVisibility(engine.enrolled()&&getPreferences(0).getBoolean(OPTIONAL,false)?View.GONE:View.VISIBLE);Set<String> allowed=new HashSet<>(getPreferences(0).getStringSet(APPS,Collections.emptySet()));List<String> appLabels=new ArrayList<>();for(ResolveInfo r:apps())if(allowed.contains(r.activityInfo.packageName))appLabels.add(r.loadLabel(getPackageManager()).toString());names.setText("برنامه‌های مجاز: "+String.join("، ",appLabels));}
  @Override protected void onResume(){super.onResume();visible=true;refresh();if(advancePending){advancePending=false;ui.post(this::advanceSetup);}ui.post(refreshTick);}
  @Override protected void onPause(){super.onPause();visible=false;if(clarificationDialog!=null)clarificationDialog.dismiss();ui.removeCallbacks(refreshTick);if(enrolling){generation++;enrolling=false;setupRunning=false;stopRecording();}}
  @Override protected void onDestroy(){destroyed=true;generation++;stopRecording();ui.removeCallbacksAndMessages(null);worker.execute(()->engine.close());worker.shutdown();super.onDestroy();}
@@ -107,5 +129,5 @@ public final class MainActivity extends Activity {
    }catch(Exception|LinkageError e){}finally{for(float[] v:samples)Arrays.fill(v,0);if(center!=null)Arrays.fill(center,0);if(test!=null)Arrays.fill(test,0);}
    final String result=outcome;final boolean passed=success;ui.post(()->{if(ticket==generation&&!destroyed){enrolling=false;if(passed){note(result);nextWhenVisible();}else{note(result+" فرمان‌های معمولی فعال می‌شوند؛ بعداً می‌توانی ثبت صدا را دوباره انجام دهی.");nextWhenVisible();}}});});}
  private void stopRecording(){synchronized(recordLock){if(activeRecord!=null)try{activeRecord.stop();}catch(Exception ignored){}}}
- private void resetOwner(){setupRunning=false;advancePending=false;waitingForSystem=false;MicGrant.clear();stopService(new Intent(this,VoiceCommandService.class));generation++;enrolling=false;stopRecording();getPreferences(0).edit().remove(PREF).remove(APPS).remove(ScreenControlService.OPT).remove(OPTIONAL).remove(SCREEN_TRIED).remove(ROLE_TRIED).remove(VOICE_TRIED).commit();ScreenControlService.cancelAll();ScreenControlService.updateScope();worker.execute(()->engine.erase());note("دستیار غیرفعال و نمونه صوتی داخلی پاک شد.");refresh();}
+ private void resetOwner(){setupRunning=false;advancePending=false;waitingForSystem=false;MicGrant.clear();stopService(new Intent(this,VoiceCommandService.class));generation++;enrolling=false;stopRecording();getPreferences(0).edit().remove(PREF).remove(APPS).remove(ScreenControlService.OPT).remove(OPTIONAL).remove(SCREEN_TRIED).remove(ROLE_TRIED).remove(VOICE_TRIED).commit();ScreenControlService.cancelAll();ScreenControlService.updateScope();CorrectionMemory.clear(this);worker.execute(()->engine.erase());note("دستیار غیرفعال و نمونه صوتی داخلی پاک شد.");refresh();}
 }
