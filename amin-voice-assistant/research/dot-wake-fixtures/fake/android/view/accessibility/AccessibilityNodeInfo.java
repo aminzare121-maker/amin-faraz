@@ -1,0 +1,6 @@
+package android.view.accessibility;import android.graphics.Rect;import java.util.*;public class AccessibilityNodeInfo{
+public static final int ACTION_CLICK=16;public static class AccessibilityAction{public static final AccessibilityAction ACTION_CLICK=new AccessibilityAction();}
+public String pkg,label;public Rect r;public boolean clickable,enabled=true,visible=true,clickResult=true;public int clicks;public Runnable onClick;public List<AccessibilityNodeInfo> children=new ArrayList<>();
+public AccessibilityNodeInfo(String p,String l,Rect r,boolean c){pkg=p;label=l;this.r=r;clickable=c;}
+public CharSequence getPackageName(){return pkg;}public CharSequence getContentDescription(){return label;}public CharSequence getText(){return null;}public boolean isVisibleToUser(){return visible;}public boolean isEnabled(){return enabled;}public boolean isClickable(){return clickable;}public List<AccessibilityAction> getActionList(){return clickable?Collections.singletonList(AccessibilityAction.ACTION_CLICK):Collections.emptyList();}public void getBoundsInScreen(Rect b){b.left=r.left;b.top=r.top;b.right=r.right;b.bottom=r.bottom;}public int getChildCount(){return children.size();}public AccessibilityNodeInfo getChild(int k){return children.get(k);}public boolean performAction(int i){clicks++;if(clickResult&&onClick!=null)onClick.run();return clickResult;}
+}

@@ -18,11 +18,18 @@ public final class ScreenControlService extends AccessibilityService {
  private volatile Job pending;
  private static final class Job {final Ticket ticket;final Command command;final long deadline;Job(Ticket t,Command c){ticket=t;command=c;deadline=SystemClock.elapsedRealtime()+6000;}}
  private final Handler h=new Handler(Looper.getMainLooper());
+ private final DotHandoffController dotHandoff=new DotHandoffController(this,h);
  
  private Set<String> allowed(){return new HashSet<>(getSharedPreferences(PREF,0).getStringSet("allowed_app_packages",Collections.emptySet()));}
  private boolean authorized(){KeyguardManager k=getSystemService(KeyguardManager.class);SharedPreferences p=getSharedPreferences(PREF,0);return ScreenGate.ownerScreenAllowed(p.getBoolean("owner_setup",false),p.getBoolean(OPT,false),k!=null&&k.isDeviceSecure(),k!=null&&!k.isDeviceLocked());}
  static String status(Context c){ScreenControlService s=live;return s!=null&&s.authorized()?"کنترل صفحه: فعال • "+lastResult:"کنترل صفحه: غیرفعال یا مجوز مالک ثبت نشده؛ برای تنظیم لمس کن.";}
  static String lastStatus(){return lastResult;}
+ static boolean dotReady(){ScreenControlService s=live;return s!=null&&s.authorized()&&ScreenGate.safePackage(DotWakePolicy.PACKAGE,s.allowed(),s.getPackageName());}
+ static boolean dotCanListen(){ScreenControlService s=live;return dotReady()&&s!=null&&s.dotHandoff.canListen();}
+ static String dotStatus(){ScreenControlService s=live;return s==null?"کنترل صفحه فعال نیست.":s.dotHandoff.status;}
+ static boolean requestDotHandoff(){ScreenControlService s=live;return dotReady()&&s!=null&&s.dotHandoff.request();}
+ static void cancelDotHandoff(){ScreenControlService s=live;if(s!=null)s.h.post(s.dotHandoff::cancel);}
+
  private static boolean reject(String reason){lastResult=reason;return false;}
  @Override public InputMethod onCreateInputMethod(){return new InputMethod(this){
  @Override public void onStartInput(EditorInfo info,boolean restarting){super.onStartInput(info,restarting);editorEpoch++;currentEditor=info==null?null:new EditorTicket(editorEpoch,info);}
@@ -45,8 +52,8 @@ public final class ScreenControlService extends AccessibilityService {
  }
  static boolean targetActive(String pkg){ScreenControlService s=live;if(s==null||!s.authorized()||pkg==null||!ScreenGate.safePackage(pkg,s.allowed(),s.getPackageName()))return false;try{AccessibilityNodeInfo root=s.getRootInActiveWindow();return root!=null&&root.getPackageName()!=null&&pkg.contentEquals(root.getPackageName());}catch(RuntimeException e){return false;}}
  static void cancelAll(){ScreenControlService s=live;if(s!=null){s.pending=null;s.h.removeCallbacksAndMessages(null);}}
- @Override public void onAccessibilityEvent(AccessibilityEvent e){if(pending!=null)h.postDelayed(this::attempt,250);}
- @Override public void onInterrupt(){pending=null;h.removeCallbacksAndMessages(null);}
+ @Override public void onAccessibilityEvent(AccessibilityEvent e){dotHandoff.event();if(pending!=null)h.postDelayed(this::attempt,250);}
+ @Override public void onInterrupt(){dotHandoff.interrupt();pending=null;h.removeCallbacksAndMessages(null);}
  @Override public void onDestroy(){onInterrupt();if(live==this)live=null;super.onDestroy();}
  private void attempt(){Job j=pending;if(j==null)return;if(!authorized()||!VoiceCommandService.running||SystemClock.elapsedRealtime()>=j.deadline){pending=null;say("فرمان صفحه لغو شد؛ نشست یا اجازه معتبر نبود.");return;}
   AccessibilityNodeInfo root=getRootInActiveWindow();if(root==null||root.getPackageName()==null||!j.ticket.pkg.contentEquals(root.getPackageName())||root.getWindowId()!=j.ticket.window){if(j.command.kind==Command.Kind.SCREEN_MIC){pending=null;say("صفحه تغییر کرده؛ میکروفون اپ فعال نشد.");return;}h.postDelayed(this::attempt,300);return;}

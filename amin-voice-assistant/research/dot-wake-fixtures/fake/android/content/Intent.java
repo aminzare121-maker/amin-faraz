@@ -1,0 +1,1 @@
+package android.content;public class Intent{public static int FLAG_ACTIVITY_NEW_TASK=0x10000000;public String pkg;public Intent setPackage(String p){pkg=p;return this;}public Intent addFlags(int f){return this;}}
