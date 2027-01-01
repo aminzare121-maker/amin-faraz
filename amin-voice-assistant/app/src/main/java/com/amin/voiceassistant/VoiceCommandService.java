@@ -86,6 +86,10 @@ public final class VoiceCommandService extends Service {
     try{spoken=engine.transcribe(audio);}catch(Exception|LinkageError e){if(!nowLocked)stage(VoiceDiagnostics.Phase.ASR_ERROR);continue;}
     if(!running||!audible()||stateEpoch!=epoch||locked(this)!=nowLocked)continue;
     if(!SpeechTextGate.plausible(spoken)){if(!nowLocked)stage(VoiceDiagnostics.Phase.LISTENING);continue;}
+    if(!nowLocked&&MainActivity.visible&&OwnerChatDraft.active(SystemClock.elapsedRealtime())){
+      if(!SpeechTextGate.ambientOnly(spoken))OwnerChatDraft.capture(owner(this),MainActivity.visible,true,SystemClock.elapsedRealtime(),spoken);
+      stage(VoiceDiagnostics.Phase.LISTENING);continue;
+    }
     VoiceRoute.Action route=VoiceRoute.route(nowLocked,spoken);
     if(route==VoiceRoute.Action.IGNORE)continue;
     if(route==VoiceRoute.Action.CHECK_UNLOCK_VOICE){
@@ -123,3 +127,4 @@ public final class VoiceCommandService extends Service {
  private void end(){if(stop)return;stop=true;running=false;clearClarification();cancelUnlock();if(phase!=VoiceDiagnostics.Phase.MIC_ERROR&&phase!=VoiceDiagnostics.Phase.BLOCKED&&phase!=VoiceDiagnostics.Phase.DISPATCH_ERROR)phase=VoiceDiagnostics.Phase.OFF;ScreenControlService.cancelAll();if(executor!=null)executor.clear();synchronized(lock){if(record!=null)try{record.stop();}catch(Exception ignored){}}stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
  @Override public void onDestroy(){running=false;stop=true;clearClarification();cancelUnlock();if(live==this)live=null;try{unregisterReceiver(lockEvents);}catch(Exception ignored){}if(phase!=VoiceDiagnostics.Phase.MIC_ERROR&&phase!=VoiceDiagnostics.Phase.BLOCKED&&phase!=VoiceDiagnostics.Phase.DISPATCH_ERROR)phase=VoiceDiagnostics.Phase.OFF;ScreenControlService.cancelAll();if(executor!=null)executor.clear();synchronized(lock){if(record!=null){try{record.stop();}catch(Exception ignored){}record.release();record=null;}}worker.execute(()->{engine.close();SemanticModel.close();});worker.shutdown();super.onDestroy();}
 }
+
