@@ -4,7 +4,7 @@ import java.util.regex.*;
 import java.util.Locale;
 
 public final class Command {
- public enum Kind { BATTERY,TORCH_ON,TORCH_OFF,VOLUME_UP,VOLUME_DOWN,MUTE,UNMUTE,SETTINGS,WIFI,BLUETOOTH,DISPLAY,SOUND,CAMERA,CLOCK,OPEN_APP,SEARCH,MAP,TIMER,ALARM,DIAL,SMS,SMS_DIRECT,SMS_APPROVE,SMS_CANCEL,CONTACT,SCREEN_UP,SCREEN_DOWN,SCREEN_BACK,SCREEN_HOME,SCREEN_CLICK,SCREEN_NUMBER,HELP,BLOCKED,UNKNOWN }
+ public enum Kind { BATTERY,TORCH_ON,TORCH_OFF,VOLUME_UP,VOLUME_DOWN,MUTE,UNMUTE,SETTINGS,WIFI,BLUETOOTH,DISPLAY,SOUND,CAMERA,CLOCK,OPEN_APP,SEARCH,MAP,TIMER,ALARM,DIAL,SMS,SMS_DIRECT,SMS_APPROVE,SMS_CANCEL,CONTACT,SCREEN_UP,SCREEN_DOWN,SCREEN_BACK,SCREEN_HOME,SCREEN_CLICK,SCREEN_NUMBER,SCREEN_DICTATE,SCREEN_MIC,HELP,BLOCKED,UNKNOWN }
  public final Kind kind; public final String value,extra; public final int number;
  private Command(Kind k,String v,String e,int n){kind=k;value=v;extra=e;number=n;}
  static Command c(Kind k){return new Command(k,"","",0);}
@@ -27,6 +27,8 @@ public final class Command {
   if(s.equals("صفحه را پایین ببر")||s.equals("پایین برو"))return c(Kind.SCREEN_DOWN);
   if(s.equals("برگرد")||s.equals("برگشت"))return c(Kind.SCREEN_BACK);
   if(s.equals("برو خانه")||s.equals("صفحه اصلی"))return c(Kind.SCREEN_HOME);
+  if(s.matches("(?:میکروفون|میکروفن)(?: برنامه| این برنامه)?(?: را)? (?:روشن|فعال|باز)(?: کن)?"))return c(Kind.SCREEN_MIC);
+  if(s.startsWith("بنویس ")){String body=raw==null?"":raw.trim();Matcher dict=Pattern.compile("^بنویس\\s+(.{1,200})$",Pattern.UNICODE_CASE).matcher(body);if(!dict.matches())return c(Kind.UNKNOWN);String content=dict.group(1);return ScreenGate.safeDictation(content)?v(Kind.SCREEN_DICTATE,content):c(Kind.BLOCKED);}
   if(s.equals("شماره صفحه را بخوان")||s.equals("شماره تلفن صفحه را پیدا کن"))return c(Kind.SCREEN_NUMBER);
   if(s.startsWith("دکمه ")&&s.endsWith(" را بزن")){String label=s.substring(5,s.length()-7).trim();return ScreenGate.safeLabel(label)?v(Kind.SCREEN_CLICK,label):c(Kind.BLOCKED);}
   if(s.contains(" و بعد ")||s.contains(" سپس ")||s.contains(" بعدش ")||s.contains(";")||s.contains("؛"))return c(Kind.UNKNOWN);

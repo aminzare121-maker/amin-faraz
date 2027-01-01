@@ -15,5 +15,6 @@ final class VoiceFrameGate {
   quiet=voiced?0:quiet+1;if(quiet<END_FRAMES)return null;
   float[] result=len>=RATE?Arrays.copyOf(speech,len):null;reset();return result;
  }
+ float[] finish(){float[] out=active&&len>=RATE&&!drop?Arrays.copyOf(speech,len):null;reset();return out;}
  void reset(){Arrays.fill(pre,0);Arrays.fill(speech,0);cursor=count=len=loud=quiet=0;active=drop=false;}
 }

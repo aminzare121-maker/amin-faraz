@@ -2,6 +2,7 @@ package com.amin.voiceassistant;
 
 import android.Manifest;
 import android.app.*;
+import android.app.role.RoleManager;
 import android.content.*;
 import android.content.pm.*;
 import android.graphics.Color;
@@ -16,7 +17,7 @@ import java.util.concurrent.*;
 public final class MainActivity extends Activity {
  static volatile boolean visible=false;
  private static final String PREF="owner_setup",APPS="allowed_app_packages";
- private static final int OWNER=81,PERMISSIONS=82,ENROLL_OWNER=83;
+ private static final int OWNER=81,PERMISSIONS=82,ENROLL_OWNER=83,ASSISTANT_ROLE=84;
  private VoiceEngine engine;private TextView state,status,names;private Button toggle;private EditText appName;private LinearLayout setup;
  private final Handler ui=new Handler(Looper.getMainLooper());private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private volatile boolean destroyed=false,enrolling=false;private boolean pendingEnrollment=false;private volatile int generation=0;private volatile AudioRecord activeRecord;private final Object recordLock=new Object();
@@ -35,7 +36,8 @@ public final class MainActivity extends Activity {
   button(setup,"تأیید یک‌باره مالک",v->authenticate(OWNER));
   button(setup,"درخواست مجوزهای موردنیاز",v->requestAll());
   button(setup,"ثبت صدای من (چهار نمونه، یک‌بار)",v->startEnrollmentRequest());
-  button(setup,"فعال‌سازی کنترل محدود صفحه",v->screenConsent());
+  button(setup,"فعال‌سازی کنترل صفحه و نوشتن چت",v->screenConsent());
+  button(setup,"انتخاب دستیار پیش‌فرض اندروید (اختیاری)",v->requestAssistantRole());
   button(setup,"پاک کردن نمونه صدا و غیرفعال کردن",v->resetOwner());
   setup.setVisibility(View.GONE);setContentView(scroll);refresh();}
  private Button button(LinearLayout l,String s,View.OnClickListener f){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setOnClickListener(f);l.addView(b);return b;}
@@ -48,12 +50,13 @@ public final class MainActivity extends Activity {
  private void toggle(){if(VoiceCommandService.running){stopService(new Intent(this,VoiceCommandService.class));note("دستیار خاموش شد.");refresh();return;}
   if(!authenticated()||!engine.enrolled()||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED||!getSystemService(NotificationManager.class).areNotificationsEnabled()){setup.setVisibility(View.VISIBLE);note("راه‌اندازی یک‌باره و ثبت صدا را کامل کن. اعلان روشن بودن لازم است.");return;}
   try{startForegroundService(new Intent(this,VoiceCommandService.class).setAction(VoiceCommandService.ON));setup.setVisibility(View.GONE);note("درخواست فعال‌سازی ارسال شد؛ وضعیت روشن باید تأیید شود.");}catch(RuntimeException e){note("اندروید شروع دستیار را نپذیرفت.");}}
+ private void requestAssistantRole(){if(!authenticated()){note("ابتدا مالک را تأیید کن.");return;}if(Build.VERSION.SDK_INT<29){note("نقش دستیار در این نسخه پشتیبانی نشده است.");return;}RoleManager r=getSystemService(RoleManager.class);if(r==null||!r.isRoleAvailable(RoleManager.ROLE_ASSISTANT)){note("نقش دستیار در گوشی موجود نیست.");return;}if(r.isRoleHeld(RoleManager.ROLE_ASSISTANT)){note("دستیار پیش‌فرض قبلاً انتخاب شده است.");return;}new AlertDialog.Builder(this).setTitle("انتخاب دستیار پیش‌فرض").setMessage("برای باز کردن اپ با فرمان از پس‌زمینه، می‌توانی دستیار امین را در گزینه رسمی اندروید جایگزین دستیار پیش‌فرض فعلی کنی؛ قابل لغو است. هیچ داده صفحه یا اسکرین‌شات به این نقش درخواست نمی‌شود.").setPositiveButton("انتخاب از اندروید",(d,w)->startActivityForResult(r.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),ASSISTANT_ROLE)).setNegativeButton("لغو",null).show();}
  private void authenticate(int code){if(VoiceCommandService.running){note("برای تغییر تنظیمات مالک ابتدا اتصال را خاموش کن.");return;}KeyguardManager k=getSystemService(KeyguardManager.class);if(k==null||!k.isDeviceSecure()){note("ابتدا قفل امن گوشی را فعال کن.");return;}Intent i=k.createConfirmDeviceCredentialIntent("مالک دستیار امین","تأیید رسمی قفل گوشی");if(i!=null)startActivityForResult(i,code);}
- @Override protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(res!=RESULT_OK){note("تأیید انجام نشد.");return;}if(req==OWNER){getPreferences(0).edit().putBoolean(PREF,true).apply();note("مالک تأیید شد.");}if(req==ENROLL_OWNER&&authenticated()){pendingEnrollment=true;if(visible){pendingEnrollment=false;ui.post(this::recordEnrollment);}}}
+ @Override protected void onActivityResult(int req,int res,Intent data){super.onActivityResult(req,res,data);if(res!=RESULT_OK){note("تأیید انجام نشد.");return;}if(req==ASSISTANT_ROLE){note("نقش دستیار توسط اندروید تأیید شد؛ عملکرد باز کردن از بیرون نیازمند آزمون است.");return;}if(req==OWNER){getPreferences(0).edit().putBoolean(PREF,true).apply();note("مالک تأیید شد.");}if(req==ENROLL_OWNER&&authenticated()){pendingEnrollment=true;if(visible){pendingEnrollment=false;ui.post(this::recordEnrollment);}}}
  private void requestAll(){if(!authenticated()){note("ابتدا مالک را تأیید کن.");return;}List<String> p=new ArrayList<>();for(String s:new String[]{Manifest.permission.RECORD_AUDIO,Manifest.permission.CAMERA,Manifest.permission.READ_CONTACTS,Manifest.permission.SEND_SMS,"android.permission.POST_NOTIFICATIONS"})if(!s.equals("android.permission.POST_NOTIFICATIONS")||Build.VERSION.SDK_INT>=33)if(checkSelfPermission(s)!=PackageManager.PERMISSION_GRANTED)p.add(s);
   if(p.isEmpty()){note("مجوزهای موردنیاز قبلاً تأیید شده‌اند.");return;}requestPermissions(p.toArray(new String[0]),PERMISSIONS);}
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] grants){super.onRequestPermissionsResult(r,p,grants);int n=0;for(int x:grants)if(x==PackageManager.PERMISSION_GRANTED)n++;note(n+" مجوز صادر شد؛ قابلیت‌های مجوزنداشته غیرفعال می‌مانند.");}
- private void screenConsent(){if(!authenticated()){note("ابتدا مالک را تأیید کن.");return;}new AlertDialog.Builder(this).setTitle("اجازه کنترل محدود صفحه").setMessage("در حالت روشن و پس از شنیدن فرمان خودت، فقط صفحه برنامه‌ای که انتخاب کرده‌ای بررسی می‌شود. پیمایش و دکمه‌های ناوبری مجاز و خواندن شماره موبایل متنی قابل مشاهده. صفحه حساس، رمز، پرداخت و مجوزهای امنیتی ممنوع؛ داده‌ای خارج گوشی نمی‌رود. هر زمان می‌توانی سرویس را لغو کنی.")
+ private void screenConsent(){if(!authenticated()){note("ابتدا مالک را تأیید کن.");return;}new AlertDialog.Builder(this).setTitle("اجازه کنترل محدود صفحه").setMessage("در حالت روشن و پس از شنیدن فرمان خودت، فقط صفحه برنامه‌ای که انتخاب کرده‌ای بررسی می‌شود. پیمایش، نوشتن متن در کادر گفت‌وگوی فعال، دکمه‌های ناوبری مجاز، کنترل میکروفون آشکار و خواندن شماره موبایل متنی قابل مشاهده. هیچ پیام چتی خودکار ارسال نمی‌شود. صفحه حساس، رمز، پرداخت و مجوزهای امنیتی ممنوع؛ داده‌ای خارج گوشی نمی‌رود. هر زمان می‌توانی سرویس را لغو کنی.")
   .setPositiveButton("موافقم، فعال‌سازی رسمی",(d,w)->{getPreferences(0).edit().putBoolean(ScreenControlService.OPT,true).apply();startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));})
   .setNegativeButton("لغو",null).setNeutralButton("غیرفعال کردن",(d,w)->{getPreferences(0).edit().remove(ScreenControlService.OPT).apply();ScreenControlService.updateScope();}).show();}
  private List<ResolveInfo> apps(){List<ResolveInfo> list=new ArrayList<>();PackageManager pm=getPackageManager();for(ResolveInfo r:pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0))if(r.activityInfo!=null&&!r.activityInfo.packageName.equals(getPackageName())&&!Command.financial(Command.normalize(r.loadLabel(pm).toString()+" "+r.activityInfo.packageName)))list.add(r);return list;}
@@ -69,5 +72,5 @@ public final class MainActivity extends Activity {
    }catch(Exception|LinkageError e){}finally{for(float[] v:samples)Arrays.fill(v,0);if(center!=null)Arrays.fill(center,0);if(test!=null)Arrays.fill(test,0);}
    final String result=outcome;ui.post(()->{if(ticket==generation&&!destroyed){enrolling=false;note(result);refresh();}});});}
  private void stopRecording(){synchronized(recordLock){if(activeRecord!=null)try{activeRecord.stop();}catch(Exception ignored){}}}
- private void resetOwner(){stopService(new Intent(this,VoiceCommandService.class));generation++;enrolling=false;stopRecording();getPreferences(0).edit().remove(PREF).remove(APPS).remove(ScreenControlService.OPT).commit();ScreenControlService.cancelAll();ScreenControlService.updateScope();worker.execute(()->engine.erase());note("دستیار غیرفعال و نمونه صوتی داخلی پاک شد.");refresh();}
+ private void resetOwner(){MicGrant.clear();stopService(new Intent(this,VoiceCommandService.class));generation++;enrolling=false;stopRecording();getPreferences(0).edit().remove(PREF).remove(APPS).remove(ScreenControlService.OPT).commit();ScreenControlService.cancelAll();ScreenControlService.updateScope();worker.execute(()->engine.erase());note("دستیار غیرفعال و نمونه صوتی داخلی پاک شد.");refresh();}
 }

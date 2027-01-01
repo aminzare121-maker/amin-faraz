@@ -16,14 +16,14 @@ import java.util.*;
 final class DeviceExecutor {
  private final Context ctx;private final SmsGate sms=new SmsGate();
  DeviceExecutor(Context c){ctx=c;}
- void clear(){sms.clear();NotificationManager m=ctx.getSystemService(NotificationManager.class);if(m!=null){m.cancel(304);m.cancel(305);m.cancel(306);}}
+ void clear(){sms.clear();AminVoiceInteraction.cancel();NotificationManager m=ctx.getSystemService(NotificationManager.class);if(m!=null){m.cancel(304);m.cancel(305);m.cancel(306);}}
  private boolean valid(){return VoiceCommandService.running&&VoiceCommandService.owner(ctx);}
  private boolean has(String p){return ctx.checkSelfPermission(p)==PackageManager.PERMISSION_GRANTED;}
  private void report(String result,boolean privateData){if(!valid())return;
   if(!privateData)Toast.makeText(ctx,result,Toast.LENGTH_SHORT).show();
   NotificationManager n=ctx.getSystemService(NotificationManager.class);n.notify(privateData?305:304,new Notification.Builder(ctx,VoiceCommandService.RESULTS).setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("نتیجه دستیار امین").setContentText(result).setStyle(new Notification.BigTextStyle().bigText(result)).setVisibility(Notification.VISIBILITY_SECRET).setAutoCancel(true).setTimeoutAfter(60000).build());}
  void dispatch(String raw,ScreenControlService.Ticket target){if(!valid())return;Command c=Command.parse(raw);if(c.kind!=Command.Kind.SMS_APPROVE)sms.clear();
-  if(ScreenGate.screenCommand(c.kind)){if(!ScreenControlService.queueLive(target,c))report("صفحه مجاز یا نشست معتبر نیست؛ عملی انجام نشد.",false);return;}
+  if(ScreenGate.screenCommand(c.kind)){if(c.kind==Command.Kind.SCREEN_MIC){VoiceCommandService.handoff=true;if(!ScreenControlService.queueLive(target,c))report("کنترل میکروفون یکتا و مجاز نیست؛ عملی انجام نشد.",false);else Toast.makeText(ctx,"شنیدن دستیار برای واگذاری میکروفون متوقف می‌شود.",Toast.LENGTH_LONG).show();return;}if(!ScreenControlService.queueLive(target,c))report("صفحه یا کادر چت مجاز و نشست معتبر نیست؛ عملی انجام نشد.",false);return;}
   List<Command> plan=RoutinePlan.parse(raw);if(!plan.isEmpty()){routine(plan);return;}
   try{switch(c.kind){
    case BATTERY:case TORCH_ON:case TORCH_OFF:case VOLUME_UP:case VOLUME_DOWN:case MUTE:case UNMUTE:report(local(c).text,false);break;
@@ -51,6 +51,7 @@ final class DeviceExecutor {
  }
  private void open(Intent i,String label){if(!valid())return;i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
   if(MainActivity.visible){try{ctx.startActivity(i);report(label+"؛ درخواست به اندروید تحویل شد.",false);}catch(ActivityNotFoundException|SecurityException e){report("برنامه یا اجازه مناسب موجود نیست.",false);}return;}
+  if(AminVoiceInteraction.launch(ctx,i)){report("درخواست باز کردن اپ به دستیار رسمی اندروید ارسال شد؛ باز شدن هنوز باید تأیید شود.",false);return;}
   // No background activity launch bypass: owner can open official intent through system notification.
   PendingIntent pi=PendingIntent.getActivity(ctx,0,i,PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_ONE_SHOT|PendingIntent.FLAG_UPDATE_CURRENT);
   ctx.getSystemService(NotificationManager.class).notify(306,new Notification.Builder(ctx,VoiceCommandService.RESULTS).setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle(label).setContentText("برای باز کردن در پس‌زمینه از اعلان رسمی اندروید استفاده کن.").setContentIntent(pi).setAutoCancel(true).setTimeoutAfter(30000).setVisibility(Notification.VISIBILITY_SECRET).build());}

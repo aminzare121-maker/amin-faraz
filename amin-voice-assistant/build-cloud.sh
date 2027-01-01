@@ -28,6 +28,7 @@ java -cp "$OUT/tests" com.amin.voiceassistant.CommandTest
 java -cp "$OUT/tests" com.amin.voiceassistant.SpeakerMathTest
 java -cp "$OUT/tests" com.amin.voiceassistant.AdvancedTest
 java -cp "$OUT/tests" com.amin.voiceassistant.ListenTest
+java -cp "$OUT/tests" com.amin.voiceassistant.ChatVoiceTest
 java -jar "$ECJ" -source 8 -target 8 -proc:none -classpath "$AND:$D/sherpa/classes.jar:$D/kotlin-stdlib.jar" -d "$OUT/classes" "$SRC"/*.java
 cp "$D/speaker.onnx" "$W"/tiny-{encoder.int8.onnx,decoder.int8.onnx,tokens.txt} "$OUT/assets/models/"
 cp "$D/sherpa/jni/arm64-v8a/libsherpa-onnx-jni.so" "$OUT/pkg/lib/arm64-v8a/"
