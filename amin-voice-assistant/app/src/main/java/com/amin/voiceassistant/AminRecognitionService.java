@@ -14,7 +14,7 @@ public final class AminRecognitionService extends RecognitionService {
  private final ExecutorService worker=Executors.newSingleThreadExecutor();private final Handler main=new Handler(Looper.getMainLooper());
  private volatile AudioRecord recorder;private volatile boolean cancelled,stopRequested;private volatile boolean busy;private Callback current;
  @Override protected void onStartListening(Intent intent,Callback callback){
-  if(busy||(VoiceCommandService.running&&!VoiceCommandService.handoff)||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED ){safeError(callback,SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);return;}
+  if(busy||RemoteArmService.running||(VoiceCommandService.running&&!VoiceCommandService.handoff)||checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED ){safeError(callback,SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);return;}
   String target=MicGrant.consume(this,callback.getCallingUid());if(target==null){safeError(callback,SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS);return;}busy=true;cancelled=stopRequested=false;current=callback;worker.execute(()->run(callback,target));
  }
  private void run(Callback cb,String target){VoiceEngine e=new VoiceEngine(this);short[] buf=new short[VoiceFrameGate.FRAME];NeuralSpeechGate vad=null;float[] audio=null,emb=null,ref=null;String out=null;int error=SpeechRecognizer.ERROR_NO_MATCH;AudioRecord r=null;
