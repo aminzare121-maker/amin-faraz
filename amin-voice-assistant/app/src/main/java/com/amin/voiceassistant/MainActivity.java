@@ -6,6 +6,9 @@ import android.app.role.RoleManager;
 import android.content.*;
 import android.content.pm.*;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.content.res.ColorStateList;
 import android.media.AudioRecord;
 import android.os.*;
 import android.provider.Settings;
@@ -21,7 +24,7 @@ public final class MainActivity extends Activity {
  static volatile boolean visible=false;
  private static final String PREF="owner_setup",APPS="allowed_app_packages";
  private static final int OWNER=81,PERMISSIONS=82,ASSISTANT_ROLE=84,SCREEN_SETTINGS=85;
- private VoiceEngine engine;private TextView state,status,names;private Button toggle;private EditText appName;private TextView disclosure;
+ private VoiceEngine engine;private TextView state,status,names,voiceStatus;private Button toggle;private EditText appName;private TextView disclosure;
  private boolean setupRunning=false,permissionAttempted=false,advancePending=false,waitingForSystem=false;
  private static final String OPTIONAL="setup_permissions_once_v6",SCREEN_TRIED="setup_screen_once_v6",ROLE_TRIED="setup_role_once_v6";
  private final Handler ui=new Handler(Looper.getMainLooper());private final ExecutorService worker=Executors.newSingleThreadExecutor();
@@ -31,24 +34,26 @@ public final class MainActivity extends Activity {
   TextView title=new TextView(this);title.setText("دستیار صوتی امین");title.setTextSize(27);title.setTextColor(Color.rgb(13,57,112));title.setGravity(Gravity.CENTER);l.addView(title);
   state=new TextView(this);state.setTextSize(19);state.setGravity(Gravity.CENTER);state.setPadding(0,18,0,18);l.addView(state);
   toggle=button(l,"اتصال روشن",v->toggle());
+  voiceStatus=new TextView(this);voiceStatus.setTextSize(15);voiceStatus.setGravity(Gravity.CENTER);voiceStatus.setPadding(0,6,0,14);l.addView(voiceStatus);
   TextView hint=new TextView(this);hint.setText("در حالت روشن بگو: «دستیار امین، باتری را بخوان». شنیدن فقط با اعلان روشن و دستگاه باز، محلی و بدون ذخیره صدا.");hint.setTextSize(15);l.addView(hint);
   appName=new EditText(this);appName.setHint("نام برنامه نصب‌شده، مثلاً تلگرام");appName.setSingleLine(true);l.addView(appName);
-  Button add=button(l,"افزودن نام برنامه",v->changeApp(true));add.setOnLongClickListener(v->{changeApp(false);return true;});TextView hintRemove=new TextView(this);hintRemove.setText("برای حذف نام، همان نام را بنویس و دکمه افزودن را نگه دار.");hintRemove.setTextSize(12);l.addView(hintRemove);names=new TextView(this);l.addView(names);
+  Button add=button(l,"افزودن نام برنامه",v->changeApp(true));add.setOnLongClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);changeApp(false);return true;});TextView hintRemove=new TextView(this);hintRemove.setText("برای حذف نام، همان نام را بنویس و دکمه افزودن را نگه دار.");hintRemove.setTextSize(12);l.addView(hintRemove);names=new TextView(this);l.addView(names);
   status=new TextView(this);status.setTextSize(15);status.setPadding(0,15,0,15);l.addView(status);
   disclosure=new TextView(this);disclosure.setText("راه‌اندازی فقط بار اول با همین کلید انجام می‌شود: قفل گوشی، مجوز میکروفون و اعلان؛ مجوز مخاطبان، پیامک و چراغ‌قوه اختیاری است. ثبت چهار نمونه صدا خودکار پیش می‌رود. کنترل صفحه فقط اپ‌های انتخابی و فرمان صریح مالک، بدون ارسال داده یا دورزدن صفحه امن؛ نقش دستیار پیش‌فرض اندروید اختیاری است و جایگزین دستیار فعلی می‌شود. برای این دو اجازه فقط پنجره رسمی سیستم باز خواهد شد. عملیات مالی ممنوع است. تشخیص گوینده آزمایشی است.");disclosure.setTextSize(13);disclosure.setPadding(0,8,0,8);l.addView(disclosure);
-  TextView reset=new TextView(this);reset.setText("بازنشانی اطلاعات مالک");reset.setTextColor(Color.rgb(13,57,112));reset.setPadding(0,18,0,18);reset.setOnClickListener(v->new AlertDialog.Builder(this).setTitle("پاک کردن صدای ثبت‌شده و مجوز داخلی؟").setPositiveButton("پاک کردن",(d,w)->resetOwner()).setNegativeButton("لغو",null).show());l.addView(reset);
+  TextView reset=new TextView(this);reset.setText("بازنشانی اطلاعات مالک");reset.setTextColor(Color.rgb(13,57,112));reset.setPadding(0,18,0,18);reset.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);new AlertDialog.Builder(this).setTitle("پاک کردن صدای ثبت‌شده و مجوز داخلی؟").setPositiveButton("پاک کردن",(d,w)->resetOwner()).setNegativeButton("لغو",null).show();});l.addView(reset);
   setContentView(scroll);refresh();}
- private Button button(LinearLayout l,String s,View.OnClickListener f){Button b=new Button(this);b.setAllCaps(false);b.setText(s);b.setOnClickListener(f);l.addView(b);return b;}
+ private GradientDrawable buttonFill(int color){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(8*getResources().getDisplayMetrics().density);return d;}
+ private Button button(LinearLayout l,String s,View.OnClickListener f){Button b=new Button(this);b.setAllCaps(false);b.setText(s);int[][] states={{-android.R.attr.state_enabled},{android.R.attr.state_pressed},{android.R.attr.state_focused},{}};StateListDrawable bg=new StateListDrawable();for(int i=0;i<states.length;i++)bg.addState(states[i],buttonFill(new int[]{0xffe2e4e8,0xff24529b,0xffd1e2ff,0xffdde7f6}[i]));b.setBackground(bg);b.setTextColor(new ColorStateList(states,new int[]{0xff626a77,Color.WHITE,0xff102b57,0xff102b57}));b.setHapticFeedbackEnabled(true);b.setOnClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);f.onClick(v);});LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,8,0,8);l.addView(b,lp);return b;}
  private void note(String s){status.setText(s);}
  private boolean authenticated(){KeyguardManager k=getSystemService(KeyguardManager.class);return getPreferences(0).getBoolean(PREF,false)&&k!=null&&k.isDeviceSecure()&&!k.isDeviceLocked();}
- private void refresh(){boolean on=VoiceCommandService.running;state.setText(on?"🟢 متصل • شنیدن فعال":"⚪ قطع • شنیدن متوقف");toggle.setText(setupRunning?"لغو راه‌اندازی":on?"اتصال خاموش":"اتصال روشن");toggle.setEnabled(true);if(disclosure!=null)disclosure.setVisibility(engine.enrolled()&&getPreferences(0).getBoolean(OPTIONAL,false)?View.GONE:View.VISIBLE);Set<String> allowed=new HashSet<>(getPreferences(0).getStringSet(APPS,Collections.emptySet()));List<String> appLabels=new ArrayList<>();for(ResolveInfo r:apps())if(allowed.contains(r.activityInfo.packageName))appLabels.add(r.loadLabel(getPackageManager()).toString());names.setText("برنامه‌های مجاز: "+String.join("، ",appLabels));}
+ private void refresh(){boolean on=VoiceCommandService.running;state.setText(on?(VoiceCommandService.phase==VoiceDiagnostics.Phase.STARTING?"🟡 در حال راه‌اندازی":VoiceCommandService.phase==VoiceDiagnostics.Phase.CHECKING_OWNER||VoiceCommandService.phase==VoiceDiagnostics.Phase.DECODING||VoiceCommandService.phase==VoiceDiagnostics.Phase.DISPATCHING?"🟡 در حال پردازش":"🟢 متصل"):"⚪ قطع • شنیدن متوقف");voiceStatus.setText(VoiceCommandService.phase.label);toggle.setText(setupRunning?"لغو راه‌اندازی":on?"اتصال خاموش":"اتصال روشن");toggle.setEnabled(true);if(disclosure!=null)disclosure.setVisibility(engine.enrolled()&&getPreferences(0).getBoolean(OPTIONAL,false)?View.GONE:View.VISIBLE);Set<String> allowed=new HashSet<>(getPreferences(0).getStringSet(APPS,Collections.emptySet()));List<String> appLabels=new ArrayList<>();for(ResolveInfo r:apps())if(allowed.contains(r.activityInfo.packageName))appLabels.add(r.loadLabel(getPackageManager()).toString());names.setText("برنامه‌های مجاز: "+String.join("، ",appLabels));}
  @Override protected void onResume(){super.onResume();visible=true;refresh();if(advancePending){advancePending=false;ui.post(this::advanceSetup);}ui.post(refreshTick);}
  @Override protected void onPause(){super.onPause();visible=false;ui.removeCallbacks(refreshTick);if(enrolling){generation++;enrolling=false;setupRunning=false;stopRecording();}}
  @Override protected void onDestroy(){destroyed=true;generation++;stopRecording();ui.removeCallbacksAndMessages(null);worker.execute(()->engine.close());worker.shutdown();super.onDestroy();}
  private boolean essential(){return checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED&&getSystemService(NotificationManager.class).areNotificationsEnabled()&&(Build.VERSION.SDK_INT<33||checkSelfPermission("android.permission.POST_NOTIFICATIONS")==PackageManager.PERMISSION_GRANTED);}
  private boolean screenEnabled(){AccessibilityManager m=getSystemService(AccessibilityManager.class);if(m==null)return false;String ours=getPackageName()+"/.ScreenControlService";String full=getPackageName()+"/"+ScreenControlService.class.getName();for(AccessibilityServiceInfo i:m.getEnabledAccessibilityServiceList(AccessibilityServiceInfo.FEEDBACK_ALL_MASK)){if(ours.equals(i.getId())||full.equals(i.getId()))return true;}return false;}
  private RoleManager role(){return Build.VERSION.SDK_INT>=29?getSystemService(RoleManager.class):null;}
- private void toggle(){if(VoiceCommandService.running){stopService(new Intent(this,VoiceCommandService.class));note("دستیار خاموش شد.");refresh();return;}
+ private void toggle(){if(VoiceCommandService.running){VoiceCommandService.phase=VoiceDiagnostics.Phase.OFF;stopService(new Intent(this,VoiceCommandService.class));note("دستیار خاموش شد.");refresh();return;}
   if(setupRunning){generation++;enrolling=false;stopRecording();failSetup("راه‌اندازی لغو شد.");return;}setupRunning=true;permissionAttempted=false;refresh();advanceSetup();}
  private void failSetup(String reason){setupRunning=false;waitingForSystem=false;advancePending=false;note(reason);refresh();}
  private void nextWhenVisible(){waitingForSystem=false;if(visible)ui.post(this::advanceSetup);else advancePending=true;}
