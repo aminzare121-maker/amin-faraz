@@ -40,6 +40,7 @@ public final class ScreenControlService extends AccessibilityService {
    conn.commitText(value,1,new TextAttribute.Builder().build());say("متن به کادر فعال تحویل شد؛ پیام ارسال نشده است.");return true;
   }catch(RuntimeException e){return false;}
  }
+ static boolean targetActive(String pkg){ScreenControlService s=live;if(s==null||!s.authorized()||pkg==null||!ScreenGate.safePackage(pkg,s.allowed(),s.getPackageName()))return false;try{AccessibilityNodeInfo root=s.getRootInActiveWindow();return root!=null&&root.getPackageName()!=null&&pkg.contentEquals(root.getPackageName());}catch(RuntimeException e){return false;}}
  static void cancelAll(){ScreenControlService s=live;if(s!=null){s.pending=null;s.h.removeCallbacksAndMessages(null);}}
  @Override public void onAccessibilityEvent(AccessibilityEvent e){if(pending!=null)h.postDelayed(this::attempt,250);}
  @Override public void onInterrupt(){pending=null;h.removeCallbacksAndMessages(null);}
