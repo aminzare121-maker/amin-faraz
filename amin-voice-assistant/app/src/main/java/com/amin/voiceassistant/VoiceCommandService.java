@@ -69,15 +69,15 @@ public final class VoiceCommandService extends Service {
 
  private void releaseMic(){synchronized(lock){if(record!=null){try{record.stop();}catch(Exception ignored){}record.release();record=null;}}}
  private void loop(){NeuralSpeechGate vad=null;short[] buf=new short[VoiceFrameGate.FRAME];ScreenControlService.Ticket ticket=null;boolean lastLocked=locked(this);long previousEpoch=stateEpoch;
-  try{vad=new NeuralSpeechGate(this);while(running&&!handoff&&!stop&&setup(this)){
+  try{vad=new NeuralSpeechGate(this,!lastLocked);while(running&&!handoff&&!stop&&setup(this)){
    boolean nowLocked=locked(this);long epoch=stateEpoch;
-   if(nowLocked!=lastLocked||epoch!=previousEpoch){vad.reset();ticket=null;releaseMic();lastLocked=nowLocked;previousEpoch=epoch;main.post(()->{if(executor!=null)executor.clear();clearClarification();ScreenControlService.cancelAll();});}
+   if(nowLocked!=lastLocked||epoch!=previousEpoch){if(nowLocked!=lastLocked){vad.close();vad=new NeuralSpeechGate(this,!nowLocked);}else vad.reset();ticket=null;releaseMic();lastLocked=nowLocked;previousEpoch=epoch;main.post(()->{if(executor!=null)executor.clear();clearClarification();ScreenControlService.cancelAll();});}
    if(!audible()||(!nowLocked&&pendingClarification()!=null)){releaseMic();vad.reset();ticket=null;if(nowLocked)stage(VoiceDiagnostics.Phase.LOCK_WAIT);Thread.sleep(250);continue;}
    synchronized(lock){if(record==null){record=VoiceEngine.newRecorder();record.startRecording();if(record.getRecordingState()!=AudioRecord.RECORDSTATE_RECORDING)throw new IllegalStateException("mic");stage(nowLocked?VoiceDiagnostics.Phase.LOCK_WAIT:VoiceDiagnostics.Phase.LISTENING);}}
    AudioRecord r=record;if(r==null)break;int n=0;while(n<buf.length&&running&&!stop&&audible()&&locked(this)==nowLocked&&stateEpoch==epoch){int k=r.read(buf,n,buf.length-n,AudioRecord.READ_BLOCKING);if(k<=0){if(stateEpoch!=epoch||!audible()||stop||locked(this)!=nowLocked)break;throw new IllegalStateException("audio");}n+=k;}
    if(n!=buf.length||stateEpoch!=epoch||locked(this)!=nowLocked){vad.reset();ticket=null;releaseMic();continue;}
    boolean before=vad.isActive();float[] audio=vad.consume(buf);if(!before&&vad.isActive()){if(!nowLocked){stage(VoiceDiagnostics.Phase.HEARD);ticket=ScreenControlService.captureLive();}}
-   if(audio==null)continue;releaseMic();
+   if(audio==null)continue;releaseMic();if(!nowLocked)vad.reset();
    float[] vec=null,ref=null;
    try{
     if(!running||!audible()||stateEpoch!=epoch||locked(this)!=nowLocked)continue;
@@ -105,7 +105,7 @@ public final class VoiceCommandService extends Service {
       SemanticRank.Candidate learned=CorrectionMemory.lookup(this,spoken);
       List<SemanticRank.Candidate> options=learned==null?SemanticModel.suggest(this,spoken):Collections.singletonList(learned);
       String direct=learned!=null?CorrectionPolicy.direct(learned):SemanticRank.direct(spoken,options);
-      if(direct==null){if(SpeechTextGate.mayClarify(spoken,MainActivity.visible)||!options.isEmpty())main.post(()->{if(stateEpoch==epoch&&owner(this))ask(spoken,options);});continue;}
+      if(direct==null){if(SpeechTextGate.mayClarify(spoken,MainActivity.visible))main.post(()->{if(stateEpoch==epoch&&owner(this))ask(spoken,options);});continue;}
       recognized=direct;
     }
     final String commandToExecute=recognized;

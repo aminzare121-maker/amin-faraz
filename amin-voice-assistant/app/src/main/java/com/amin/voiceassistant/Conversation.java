@@ -13,6 +13,7 @@ final class Conversation {
   s=s.replaceFirst("^(?:دستیار امین|امین)[ ،,]+","").replaceFirst("^لطفا[ ،,]+","").replaceFirst("^لطفاً[ ،,]+","");
   if(s.isEmpty()||Command.financial(s))return s;
   // Preserve payload text and avoid changing meaning inside dictated/SMS text.
+  if(s.startsWith("تایپ کن "))return "بنویس "+s.substring("تایپ کن ".length());
   if(s.matches("^(?:بنویس|پیامک|ارسال پیامک|جستجو کن|گوگل کن|نقشه|مسیر) .*"))return s;
   if(s.matches("(?:(?:بهم|به من) بگو )?(?:چند درصد شارژ (?:دارم|داره|مونده)|شارژ(?: گوشی| گوشیم)? (?:چقدره|چنده|چند درصده|چند درصد مونده|چقدر مونده)|باتری(?: گوشی| گوشیم)? (?:چقدره|چنده|چند درصده|چقدر شارژ داره))"))return "باتری را بخوان";
   if(s.matches("(?:بگو|ببین) (?:شارژ|باتری)(?: گوشی| گوشیم)? (?:چقدره|چنده|چند درصده|چقدر مونده)"))return "باتری را بخوان";
