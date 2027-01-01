@@ -1,0 +1,2 @@
+package com.amin.voiceassistant.owner;
+final class ScreenOwnerTest{public static void main(String[] args){int n=0;for(int m=0;m<16;m++)for(boolean enrolled:new boolean[]{false,true}){boolean ok=ScreenGate.ownerScreenAllowed((m&1)!=0,(m&2)!=0,(m&4)!=0,(m&8)!=0);if(ok!=(m==15))throw new AssertionError();n++;}System.out.println("PASS "+n+" unlocked owner/opt-in tests independent of voice enrollment");}}

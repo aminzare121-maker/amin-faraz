@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.amin.voiceassistant.owner" android:versionCode="8" android:versionName="1.2.5-response">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.amin.voiceassistant.owner" android:versionCode="9" android:versionName="1.2.6-typing">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>
  <uses-permission android:name="android.permission.CAMERA"/>
  <uses-permission android:name="android.permission.VIBRATE"/>
@@ -28,4 +28,5 @@
   <receiver android:name=".SmsReceiptReceiver" android:exported="false"/>
  </application>
 </manifest>
+
 

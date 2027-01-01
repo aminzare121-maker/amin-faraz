@@ -43,7 +43,7 @@ final class FolderBridge {
   catch(Exception e){return "Drive مجوز ماندگار خواندن و نوشتن همین فایل را نپذیرفت؛ اتصال برقرار نشده.";}
  }
  private static void clearPending(Context c){p(c).edit().remove("id").remove("challenge").remove("created").remove("executed").remove("status").commit();}
- static String status(Context c){return p(c).getString("status",selected(c)?"فایل مشترک انتخاب شده؛ آزمون هنوز انجام نشده.":"اتصال دوطرفه هنوز فایل اختصاصی را ندارد.");}
+ static String status(Context c){SharedPreferences prefs=p(c);long now=System.currentTimeMillis(),created=prefs.getLong("created",0);if(prefs.contains("id")&&!prefs.getBoolean("executed",false)&&(created<=0||now<created||now-created>=BridgeProbePolicy.TTL))return "مهلت درخواست پایان یافت؛ پاسخ تأیید نشد. برای آزمون تازه دکمه را بزن.";return prefs.getString("status",selected(c)?"فایل مشترک انتخاب شده؛ آزمون هنوز انجام نشده.":"اتصال دوطرفه هنوز فایل اختصاصی را ندارد.");}
  static boolean pending(Context c){long now=System.currentTimeMillis(),created=p(c).getLong("created",0);return p(c).contains("id")&&!p(c).getBoolean("executed",false)&&now>=created&&now-created<BridgeProbePolicy.TTL;}
  static synchronized String start(Context c){
   if(!VoiceCommandService.owner(c)||!VoiceCommandService.running)return "ابتدا اتصال دستیار روشن باشد.";
@@ -72,3 +72,4 @@ final class FolderBridge {
  }
  static synchronized void clear(Context c){Uri u=doc(c);if(u!=null)try{c.getContentResolver().releasePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception ignored){}p(c).edit().clear().commit();}
 }
+

@@ -2,6 +2,7 @@ package com.amin.voiceassistant.owner;
 import java.util.*;
 import java.util.regex.*;
 final class ScreenGate {
+ static boolean ownerScreenAllowed(boolean setup,boolean optIn,boolean secure,boolean unlocked){return setup&&optIn&&secure&&unlocked;}
  static boolean safePackage(String pkg,Set<String> approved,String self) {
   if(pkg==null||pkg.equals(self)||pkg.equals("com.amin.voiceassistant")||!approved.contains(pkg)||Command.financial(pkg))return false;
   String p=pkg.toLowerCase(Locale.ROOT);
@@ -24,3 +25,4 @@ final class ScreenGate {
   return result.size()==1?result.iterator().next():null;
  }
 }
+

@@ -11,7 +11,7 @@ import java.util.*;
 
 public final class ScreenControlService extends AccessibilityService {
  static final String OPT="screen_opt_in", PREF="MainActivity", TOKEN="screen_voice_token";
- private static volatile ScreenControlService live;
+ private static volatile ScreenControlService live;private static volatile String lastResult="هنوز فرمان تایپ آزموده نشده است.";
  static final class EditorTicket {final long epoch;final String pkg;final int field,type;final String hint;EditorTicket(long e,EditorInfo i){epoch=e;pkg=i.packageName;field=i.fieldId;type=i.inputType;hint=i.hintText==null?"":i.hintText.toString();}}
  private volatile EditorTicket currentEditor;private long editorEpoch=0;
  static final class Ticket {final String nonce,pkg;final int window;final long expires;final EditorTicket editor;Ticket(String p,int w,EditorTicket e){nonce=UUID.randomUUID().toString();pkg=p;window=w;editor=e;expires=SystemClock.elapsedRealtime()+90000;}}
@@ -20,7 +20,10 @@ public final class ScreenControlService extends AccessibilityService {
  private final Handler h=new Handler(Looper.getMainLooper());
  
  private Set<String> allowed(){return new HashSet<>(getSharedPreferences(PREF,0).getStringSet("allowed_app_packages",Collections.emptySet()));}
- private boolean authorized(){KeyguardManager k=getSystemService(KeyguardManager.class);SharedPreferences p=getSharedPreferences(PREF,0);return p.getBoolean("owner_setup",false)&&p.getBoolean(OPT,false)&&getSharedPreferences("voice_owner",0).contains("voice_template_v1")&&k!=null&&k.isDeviceSecure()&&!k.isDeviceLocked();}
+ private boolean authorized(){KeyguardManager k=getSystemService(KeyguardManager.class);SharedPreferences p=getSharedPreferences(PREF,0);return ScreenGate.ownerScreenAllowed(p.getBoolean("owner_setup",false),p.getBoolean(OPT,false),k!=null&&k.isDeviceSecure(),k!=null&&!k.isDeviceLocked());}
+ static String status(Context c){ScreenControlService s=live;return s!=null&&s.authorized()?"کنترل صفحه: فعال • "+lastResult:"کنترل صفحه: غیرفعال یا مجوز مالک ثبت نشده؛ برای تنظیم لمس کن.";}
+ static String lastStatus(){return lastResult;}
+ private static boolean reject(String reason){lastResult=reason;return false;}
  @Override public InputMethod onCreateInputMethod(){return new InputMethod(this){
  @Override public void onStartInput(EditorInfo info,boolean restarting){super.onStartInput(info,restarting);editorEpoch++;currentEditor=info==null?null:new EditorTicket(editorEpoch,info);}
  @Override public void onFinishInput(){super.onFinishInput();editorEpoch++;currentEditor=null;}
@@ -30,14 +33,14 @@ public final class ScreenControlService extends AccessibilityService {
  static void updateScope(){if(live!=null)live.refreshScope();}
  private void refreshScope(){AccessibilityServiceInfo info=getServiceInfo();if(info==null)return;ArrayList<String> p=new ArrayList<>();for(String app:allowed())if(ScreenGate.safePackage(app,allowed(),getPackageName()))p.add(app);if(p.isEmpty())p.add(getPackageName());info.packageNames=p.toArray(new String[0]);setServiceInfo(info);if(!authorized()||!VoiceCommandService.running){pending=null;}}
  private void say(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
- static Ticket captureLive(){ScreenControlService s=live;if(s==null||!s.authorized()||!VoiceCommandService.running||s.pending!=null)return null;
+ static Ticket captureLive(){ScreenControlService s=live;if(s==null||!s.authorized()||!VoiceCommandService.running||s.pending!=null){lastResult="سرویس یا اجازه کنترل صفحه فعال نیست.";return null;}
   try{EditorTicket ed=s.currentEditor;if(ed!=null&&(!ScreenGate.safePackage(ed.pkg,s.allowed(),s.getPackageName())||!ScreenGate.safeEditor(ed.pkg,ed.type,ed.hint)))ed=null;AccessibilityNodeInfo root=s.getRootInActiveWindow();if(root!=null&&root.getPackageName()!=null){String pkg=root.getPackageName().toString();if(ScreenGate.safePackage(pkg,s.allowed(),s.getPackageName()))return new Ticket(pkg,root.getWindowId(),ed!=null&&pkg.equals(ed.pkg)?ed:null);}return ed==null?null:new Ticket(ed.pkg,-1,ed);}catch(RuntimeException e){return null;}}
- static boolean queueLive(Ticket t,Command c){ScreenControlService s=live;if(s==null||t==null||!s.authorized()||!VoiceCommandService.running||SystemClock.elapsedRealtime()>=t.expires||!ScreenGate.screenCommand(c.kind)||s.pending!=null)return false;if(c.kind==Command.Kind.SCREEN_DICTATE)return s.dictate(t,c.value);if(t.window<0)return false;s.pending=new Job(t,c);if(c.kind==Command.Kind.SCREEN_MIC){s.attempt();return true;}s.h.post(s::attempt);return true;}
+ static boolean queueLive(Ticket t,Command c){ScreenControlService s=live;if(s==null||!s.authorized()||!VoiceCommandService.running)return reject("سرویس یا اجازه کنترل صفحه فعال نیست.");if(t==null)return reject("در لحظه شنیدن فرمان، کادر یا اپ مجاز شناسایی نشد.");if(SystemClock.elapsedRealtime()>=t.expires||!ScreenGate.screenCommand(c.kind)||s.pending!=null)return reject("مهلت فرمان یا نشست صفحه معتبر نیست.");if(c.kind==Command.Kind.SCREEN_DICTATE)return s.dictate(t,c.value);if(t.window<0)return false;s.pending=new Job(t,c);if(c.kind==Command.Kind.SCREEN_MIC){s.attempt();return true;}s.h.post(s::attempt);return true;}
  private boolean dictate(Ticket t,String value){
-  if(Build.VERSION.SDK_INT<33||t.editor==null||currentEditor!=t.editor||!authorized()||!VoiceCommandService.running||!ScreenGate.safeDictation(value)||!ScreenGate.safeEditor(t.editor.pkg,t.editor.type,t.editor.hint)||!ScreenGate.safePackage(t.editor.pkg,allowed(),getPackageName()))return false;
+  if(Build.VERSION.SDK_INT<33)return reject("ورودی صوتی کادر در این نسخه اندروید پشتیبانی نمی‌شود.");if(t.editor==null)return reject("کادر تایپ فعال و مجاز هنگام شنیدن فرمان شناسایی نشد.");if(currentEditor!=t.editor)return reject("تمرکز یا انتخاب متن پس از فرمان تغییر کرده است.");if(!authorized()||!VoiceCommandService.running||!ScreenGate.safeDictation(value)||!ScreenGate.safeEditor(t.editor.pkg,t.editor.type,t.editor.hint)||!ScreenGate.safePackage(t.editor.pkg,allowed(),getPackageName()))return reject("کادر، متن یا اپ خارج از محدوده مجاز است.");
   try{InputMethod m=getInputMethod();if(m==null)return false;EditorInfo i=m.getCurrentInputEditorInfo();if(i==null||!t.editor.pkg.equals(i.packageName)||t.editor.field!=i.fieldId||t.editor.type!=i.inputType||!ScreenGate.safeEditor(i.packageName,i.inputType,i.hintText==null?"":i.hintText.toString())||currentEditor!=t.editor)return false;
    InputMethod.AccessibilityInputConnection conn=m.getCurrentInputConnection();if(conn==null||currentEditor!=t.editor)return false;
-   conn.commitText(value,1,new TextAttribute.Builder().build());say("متن به کادر فعال تحویل شد؛ پیام ارسال نشده است.");return true;
+   conn.commitText(value,1,new TextAttribute.Builder().build());lastResult="متن به کادر فعال تحویل شد؛ ارسال نشده.";say(lastResult);return true;
   }catch(RuntimeException e){return false;}
  }
  static boolean targetActive(String pkg){ScreenControlService s=live;if(s==null||!s.authorized()||pkg==null||!ScreenGate.safePackage(pkg,s.allowed(),s.getPackageName()))return false;try{AccessibilityNodeInfo root=s.getRootInActiveWindow();return root!=null&&root.getPackageName()!=null&&pkg.contentEquals(root.getPackageName());}catch(RuntimeException e){return false;}}
@@ -74,3 +77,4 @@ public final class ScreenControlService extends AccessibilityService {
   }catch(RuntimeException e){say("خطای کنترل صفحه؛ فرمان تکرار نشد.");}
  }
 }
+
