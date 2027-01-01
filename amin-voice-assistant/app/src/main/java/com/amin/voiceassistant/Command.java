@@ -4,7 +4,7 @@ import java.util.regex.*;
 import java.util.Locale;
 
 public final class Command {
- public enum Kind { BATTERY,TORCH_ON,TORCH_OFF,VOLUME_UP,VOLUME_DOWN,MUTE,UNMUTE,SETTINGS,WIFI,BLUETOOTH,DISPLAY,SOUND,CAMERA,CLOCK,OPEN_APP,SEARCH,MAP,TIMER,ALARM,DIAL,SMS,SMS_DIRECT,SMS_APPROVE,SMS_CANCEL,CONTACT,SCREEN_UP,SCREEN_DOWN,SCREEN_BACK,SCREEN_HOME,SCREEN_CLICK,SCREEN_NUMBER,SCREEN_DICTATE,SCREEN_MIC,HELP,BLOCKED,UNKNOWN }
+ public enum Kind { BATTERY,TORCH_ON,TORCH_OFF,VOLUME_UP,VOLUME_DOWN,MUTE,UNMUTE,SETTINGS,WIFI,BLUETOOTH,DISPLAY,SOUND,CAMERA,CLOCK,OPEN_APP,SEARCH,MAP,TIMER,ALARM,DIAL,SMS,SMS_DIRECT,SMS_APPROVE,SMS_CANCEL,CONTACT,SCREEN_UP,SCREEN_DOWN,SCREEN_BACK,SCREEN_HOME,SCREEN_CLICK,SCREEN_NUMBER,SCREEN_DICTATE,SCREEN_MIC,SHARED_REPOSITORY,HELP,BLOCKED,UNKNOWN }
  public final Kind kind; public final String value,extra; public final int number;
  private Command(Kind k,String v,String e,int n){kind=k;value=v;extra=e;number=n;}
  static Command c(Kind k){return new Command(k,"","",0);}
@@ -21,6 +21,7 @@ public final class Command {
  public static Command parse(String raw){
   String s=normalize(raw);if(s.isEmpty())return c(Kind.UNKNOWN);
   if(financial(s))return c(Kind.BLOCKED);
+  if(s.matches("(?:مخزن|پوشه|فضای|فایل های) مشترک(?: دستیار| امین)?(?: را| رو)?(?: باز کن| نشون بده| نشان بده| بیار)?"))return c(Kind.SHARED_REPOSITORY);
   if(s.equals("ارسال را تایید کن")||s.equals("ارسال را تأیید کن"))return c(Kind.SMS_APPROVE);
   if(s.equals("ارسال را لغو کن"))return c(Kind.SMS_CANCEL);
   if(s.equals("صفحه را بالا ببر")||s.equals("بالا برو"))return c(Kind.SCREEN_UP);

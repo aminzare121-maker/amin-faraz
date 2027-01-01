@@ -1,0 +1,94 @@
+{
+  "selected_threshold": 0.5,
+  "selected_calibration": {
+    "tp": 36,
+    "pos": 36,
+    "fp": 0,
+    "neg": 26,
+    "old_energy_candidates": 24
+  },
+  "selected_heldout": {
+    "tp": 36,
+    "pos": 36,
+    "fp": 0,
+    "neg": 26,
+    "old_energy_candidates": 24
+  },
+  "sources": [
+    "Silero VAD from k2-fsa/sherpa-onnx/asr-models release",
+    "ESC-50 20 real environmental sounds (CC BY-NC 3.0 research evaluation only)",
+    "synthetic fan, crinkle, silence, hum",
+    "24 FLEURS Persian speech excerpts with clean/+10/0dB mixtures"
+  ],
+  "thresholds": [
+    {
+      "threshold": 0.5,
+      "calibration": {
+        "tp": 36,
+        "pos": 36,
+        "fp": 0,
+        "neg": 26,
+        "old_energy_candidates": 24
+      },
+      "heldout": {
+        "tp": 36,
+        "pos": 36,
+        "fp": 0,
+        "neg": 26,
+        "old_energy_candidates": 24
+      }
+    },
+    {
+      "threshold": 0.6,
+      "calibration": {
+        "tp": 36,
+        "pos": 36,
+        "fp": 0,
+        "neg": 26,
+        "old_energy_candidates": 24
+      },
+      "heldout": {
+        "tp": 36,
+        "pos": 36,
+        "fp": 0,
+        "neg": 26,
+        "old_energy_candidates": 24
+      }
+    },
+    {
+      "threshold": 0.7,
+      "calibration": {
+        "tp": 36,
+        "pos": 36,
+        "fp": 0,
+        "neg": 26,
+        "old_energy_candidates": 24
+      },
+      "heldout": {
+        "tp": 36,
+        "pos": 36,
+        "fp": 0,
+        "neg": 26,
+        "old_energy_candidates": 24
+      }
+    },
+    {
+      "threshold": 0.8,
+      "calibration": {
+        "tp": 36,
+        "pos": 36,
+        "fp": 0,
+        "neg": 26,
+        "old_energy_candidates": 24
+      },
+      "heldout": {
+        "tp": 36,
+        "pos": 36,
+        "fp": 0,
+        "neg": 26,
+        "old_energy_candidates": 24
+      }
+    }
+  ],
+  "limitations": "No actual Amin phone mic, fan or plastic captured; detector distinguishes speech from environmental sound on controlled tests, not a universal guarantee. Samples not shipped."
+}

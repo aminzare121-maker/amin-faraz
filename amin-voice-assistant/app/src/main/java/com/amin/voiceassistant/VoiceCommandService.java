@@ -68,8 +68,8 @@ public final class VoiceCommandService extends Service {
  private void stage(VoiceDiagnostics.Phase next){if(next==null||phase==next||!running||stop)return;phase=next;main.post(()->{if(running&&!stop)try{getSystemService(NotificationManager.class).notify(301,notification());}catch(RuntimeException ignored){}});}
 
  private void releaseMic(){synchronized(lock){if(record!=null){try{record.stop();}catch(Exception ignored){}record.release();record=null;}}}
- private void loop(){VoiceFrameGate vad=new VoiceFrameGate();short[] buf=new short[VoiceFrameGate.FRAME];ScreenControlService.Ticket ticket=null;boolean lastLocked=locked(this);long previousEpoch=stateEpoch;
-  try{while(running&&!handoff&&!stop&&setup(this)){
+ private void loop(){NeuralSpeechGate vad=null;short[] buf=new short[VoiceFrameGate.FRAME];ScreenControlService.Ticket ticket=null;boolean lastLocked=locked(this);long previousEpoch=stateEpoch;
+  try{vad=new NeuralSpeechGate(this);while(running&&!handoff&&!stop&&setup(this)){
    boolean nowLocked=locked(this);long epoch=stateEpoch;
    if(nowLocked!=lastLocked||epoch!=previousEpoch){vad.reset();ticket=null;releaseMic();lastLocked=nowLocked;previousEpoch=epoch;main.post(()->{if(executor!=null)executor.clear();clearClarification();ScreenControlService.cancelAll();});}
    if(!audible()||(!nowLocked&&pendingClarification()!=null)){releaseMic();vad.reset();ticket=null;if(nowLocked)stage(VoiceDiagnostics.Phase.LOCK_WAIT);Thread.sleep(250);continue;}
@@ -77,15 +77,15 @@ public final class VoiceCommandService extends Service {
    AudioRecord r=record;if(r==null)break;int n=0;while(n<buf.length&&running&&!stop&&audible()&&locked(this)==nowLocked&&stateEpoch==epoch){int k=r.read(buf,n,buf.length-n,AudioRecord.READ_BLOCKING);if(k<=0){if(stateEpoch!=epoch||!audible()||stop||locked(this)!=nowLocked)break;throw new IllegalStateException("audio");}n+=k;}
    if(n!=buf.length||stateEpoch!=epoch||locked(this)!=nowLocked){vad.reset();ticket=null;releaseMic();continue;}
    boolean before=vad.isActive();float[] audio=vad.consume(buf);if(!before&&vad.isActive()){if(!nowLocked){stage(VoiceDiagnostics.Phase.HEARD);ticket=ScreenControlService.captureLive();}}
-   VoiceDiagnostics.Phase rejected=VoiceDiagnostics.rejection(vad.takeRejection());if(rejected!=null){if(!nowLocked)stage(rejected);ticket=null;}
    if(audio==null)continue;releaseMic();
    float[] vec=null,ref=null;
    try{
     if(!running||!audible()||stateEpoch!=epoch||locked(this)!=nowLocked)continue;
     if(!nowLocked)stage(VoiceDiagnostics.Phase.DECODING);
     String spoken;
-    try{spoken=engine.transcribe(audio);}catch(Exception|LinkageError e){if(!nowLocked){stage(VoiceDiagnostics.Phase.ASR_ERROR);main.post(()->{if(stateEpoch==epoch&&owner(this))ask("");});}continue;}
+    try{spoken=engine.transcribe(audio);}catch(Exception|LinkageError e){if(!nowLocked)stage(VoiceDiagnostics.Phase.ASR_ERROR);continue;}
     if(!running||!audible()||stateEpoch!=epoch||locked(this)!=nowLocked)continue;
+    if(!SpeechTextGate.plausible(spoken)){if(!nowLocked)stage(VoiceDiagnostics.Phase.LISTENING);continue;}
     VoiceRoute.Action route=VoiceRoute.route(nowLocked,spoken);
     if(route==VoiceRoute.Action.IGNORE)continue;
     if(route==VoiceRoute.Action.CHECK_UNLOCK_VOICE){
@@ -98,13 +98,14 @@ public final class VoiceCommandService extends Service {
     if(route==VoiceRoute.Action.ALREADY_UNLOCKED){main.post(()->Toast.makeText(this,"گوشی هم‌اکنون باز است.",Toast.LENGTH_SHORT).show());continue;}
     String recognized=Conversation.command(spoken);
     if(!Conversation.understood(recognized)){
+      if(SpeechTextGate.ambientOnly(spoken)){stage(VoiceDiagnostics.Phase.LISTENING);continue;}
       // Understand contextual meaning using the offline transformer, never guessing
       // a sensitive action. Explicit read-only battery queries may execute.
       stage(VoiceDiagnostics.Phase.SEMANTIC);
       SemanticRank.Candidate learned=CorrectionMemory.lookup(this,spoken);
       List<SemanticRank.Candidate> options=learned==null?SemanticModel.suggest(this,spoken):Collections.singletonList(learned);
       String direct=learned!=null?CorrectionPolicy.direct(learned):SemanticRank.direct(spoken,options);
-      if(direct==null){if(MainActivity.visible||Conversation.explicit(spoken)||!SemanticRank.domain(spoken).isEmpty())main.post(()->{if(stateEpoch==epoch&&owner(this))ask(spoken,options);});continue;}
+      if(direct==null){if(SpeechTextGate.mayClarify(spoken,MainActivity.visible)||!options.isEmpty())main.post(()->{if(stateEpoch==epoch&&owner(this))ask(spoken,options);});continue;}
       recognized=direct;
     }
     final String commandToExecute=recognized;
@@ -117,7 +118,7 @@ public final class VoiceCommandService extends Service {
     stage(VoiceDiagnostics.Phase.DISPATCHED);
    }finally{Arrays.fill(audio,0);if(vec!=null)Arrays.fill(vec,0);if(ref!=null)Arrays.fill(ref,0);ticket=null;}
   }}catch(Exception|LinkageError e){if(running&&!stop){stage(VoiceDiagnostics.Phase.MIC_ERROR);main.post(()->Toast.makeText(this,"میکروفون یا مدل متوقف شد؛ دستیار خاموش است.",Toast.LENGTH_LONG).show());}}
-  finally{vad.reset();Arrays.fill(buf,(short)0);releaseMic();main.post(this::end);}
+  finally{if(vad!=null)vad.close();Arrays.fill(buf,(short)0);releaseMic();main.post(this::end);}
  }
  private void end(){if(stop)return;stop=true;running=false;clearClarification();cancelUnlock();if(phase!=VoiceDiagnostics.Phase.MIC_ERROR&&phase!=VoiceDiagnostics.Phase.BLOCKED&&phase!=VoiceDiagnostics.Phase.DISPATCH_ERROR)phase=VoiceDiagnostics.Phase.OFF;ScreenControlService.cancelAll();if(executor!=null)executor.clear();synchronized(lock){if(record!=null)try{record.stop();}catch(Exception ignored){}}stopForeground(STOP_FOREGROUND_REMOVE);stopSelf();}
  @Override public void onDestroy(){running=false;stop=true;clearClarification();cancelUnlock();if(live==this)live=null;try{unregisterReceiver(lockEvents);}catch(Exception ignored){}if(phase!=VoiceDiagnostics.Phase.MIC_ERROR&&phase!=VoiceDiagnostics.Phase.BLOCKED&&phase!=VoiceDiagnostics.Phase.DISPATCH_ERROR)phase=VoiceDiagnostics.Phase.OFF;ScreenControlService.cancelAll();if(executor!=null)executor.clear();synchronized(lock){if(record!=null){try{record.stop();}catch(Exception ignored){}record.release();record=null;}}worker.execute(()->{engine.close();SemanticModel.close();});worker.shutdown();super.onDestroy();}

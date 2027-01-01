@@ -28,6 +28,7 @@ final class DeviceExecutor {
   try{switch(c.kind){
    case BATTERY:case TORCH_ON:case TORCH_OFF:case VOLUME_UP:case VOLUME_DOWN:case MUTE:case UNMUTE:report(local(c).text,false);break;
    case CONTACT:report(contact(c.value),true);break;
+   case SHARED_REPOSITORY:Intent folder=SharedRepository.intent(ctx);if(folder==null){report("مخزن مشترک مالک هنوز تنظیم نشده است.",false);break;}open(folder,"مخزن مشترک دستیار");break;
    case SETTINGS:open(new Intent(Settings.ACTION_SETTINGS),"تنظیمات");break;
    case WIFI:open(new Intent(Settings.ACTION_WIFI_SETTINGS),"وای فای");break;
    case BLUETOOTH:open(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS),"بلوتوث");break;

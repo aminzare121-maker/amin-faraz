@@ -13,12 +13,13 @@ check 0a8a733aeec4da28f0a22375606ee1c7d8b9c7125babd707a9a0d4e3a3975087 "$D/sherp
 check 263bdc679e1f62012db7b091796279b6d71cf36f4797a98ff1ace05835f201c8 "$D/kotlin.jar"
 check 04a4617a9c797cf49225595e45b5546081cb34c86ac817581141577d3b7dbfe2 "$D/ort.aar"
 (cd "$ROOT"; sha256sum -c research/model-hashes.txt)
-java -jar "$ECJ" -source 8 -target 8 -proc:none -d "$OUT/tests" "$SRC/Command.java" "$SRC/SpeakerMath.java" "$SRC/ScreenGate.java" "$SRC/RoutinePlan.java" "$SRC/SmsGate.java" "$SRC/VoiceFrameGate.java" "$SRC/AppNames.java" "$SRC/SetupFlow.java" "$SRC/VoiceDiagnostics.java" "$SRC/Conversation.java" "$SRC/VoiceRoute.java" "$SRC/PersianTokenizer.java" "$SRC/SemanticRank.java" "$SRC/CorrectionPolicy.java" tests/*.java
-for c in CommandTest SpeakerMathTest AdvancedTest ListenTest ChatVoiceTest SetupFlowTest VoiceDiagnosticsTest ConversationTest VoiceRouteTest CorrectionPolicyTest; do java -cp "$OUT/tests" com.amin.voiceassistant.owner."$c"; done
+java -jar "$ECJ" -source 8 -target 8 -proc:none -d "$OUT/tests" "$SRC/Command.java" "$SRC/SpeakerMath.java" "$SRC/ScreenGate.java" "$SRC/RoutinePlan.java" "$SRC/SmsGate.java" "$SRC/VoiceFrameGate.java" "$SRC/AppNames.java" "$SRC/SetupFlow.java" "$SRC/VoiceDiagnostics.java" "$SRC/Conversation.java" "$SRC/VoiceRoute.java" "$SRC/PersianTokenizer.java" "$SRC/SemanticRank.java" "$SRC/CorrectionPolicy.java" "$SRC/SpeechTextGate.java" "$SRC/BridgeProbePolicy.java" tests/*.java
+for c in CommandTest SpeakerMathTest AdvancedTest ListenTest ChatVoiceTest SetupFlowTest VoiceDiagnosticsTest ConversationTest VoiceRouteTest CorrectionPolicyTest SpeechTextGateTest SharedRepositoryTest BridgeProbePolicyTest; do java -cp "$OUT/tests" com.amin.voiceassistant.owner."$c"; done
 java -cp "$OUT/tests" com.amin.voiceassistant.owner.PersianTokenizerTest "$A/vocab.tsv" "$ROOT/research/semantic-tokenizer-fixtures.tsv"
 java -cp "$OUT/tests" com.amin.voiceassistant.owner.SemanticRankTest "$A/bank.tsv" "$ROOT/research/semantic-rank-fixtures.tsv"
 java -jar "$ECJ" -source 8 -target 8 -proc:none -classpath "$AND:$D/sherpa/classes.jar:$D/kotlin.jar:$D/ort/classes.jar" -d "$OUT/classes" "$SRC"/*.java
-cp "$M/selected"/fa-{encoder.int8.onnx,decoder.int8.onnx,tokens.txt} "$M/speaker.onnx" "$OUT/pkg/assets/models/"
+cp "$M/selected"/fa-{encoder.int8.onnx,decoder.int8.onnx,tokens.txt} "$M/speaker.onnx" "$M/vad/silero_vad.onnx" "$OUT/pkg/assets/models/"
+cp "$ROOT/private-owner-config/owner-shared-repository.txt" "$OUT/pkg/assets/"
 cp "$A"/{vocab,bank}.tsv "$A/NOTICE.txt" "$A/APACHE-2.0.txt" "$A/WHISPER-MIT.txt" "$M/semantic/model_qint8_arm64.onnx" "$OUT/pkg/assets/semantic/"
 cp "$D/sherpa/jni/arm64-v8a/libsherpa-onnx-jni.so" "$D/ort/jni/arm64-v8a/"*.so "$OUT/pkg/lib/arm64-v8a/"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"

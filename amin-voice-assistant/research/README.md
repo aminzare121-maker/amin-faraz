@@ -7,3 +7,5 @@
 - Android build: official platform33 and build-tools33.0.2, ECJ3.42.0, Kotlin2.1.21, Sherpa2.0.4 AAR, ONNX Runtime Android1.22.0 AAR. build-cloud.sh produces unsigned only; sign with the original private owner signer after verification. Never create a new signer for update.
 
 Selected ASR after comparison: C1Tech/whisper_base_persian (Apache-2.0), revision 8ee8dd547dedf089c872fed6cfed48f50450f766; use convert_base.py and export-base.py --model base, then copy base encoder/decoder/tokens to models/selected/fa-* as locked by model-hashes.txt. The original aictsharif variant remains a benchmark comparator only. Full numerical comparison is in benchmark-summary.json. Explicit correction learning uses salted hashes and only finite local actions, with no stored raw transcript.
+
+1.2.1 uses streaming Silero VAD (model SHA256 recorded in model-hashes.txt) before any ASR. See noise_vad_benchmark.py and noise-filter-summary.json. ESC-50 (CC BY-NC 3.0) and FLEURS samples used for internal evaluation, not distributed. Only actual plausible speech/command intent may cause a clarification.

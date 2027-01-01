@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.amin.voiceassistant.owner" android:versionCode="3" android:versionName="1.2.0-persian-semantic">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.amin.voiceassistant.owner" android:versionCode="6" android:versionName="1.2.3-bridge-probe">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>
  <uses-permission android:name="android.permission.CAMERA"/>
  <uses-permission android:name="android.permission.VIBRATE"/>
@@ -14,6 +14,7 @@
  <uses-permission android:name="com.android.alarm.permission.SET_ALARM"/>
  <uses-feature android:name="android.hardware.camera.flash" android:required="false"/>
  <queries>
+  <package android:name="com.google.android.apps.docs"/>
   <intent><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent>
  </queries>
  <application android:allowBackup="false" android:label="دستیار صوتی امین جدید" android:supportsRtl="true" android:theme="@android:style/Theme.Material.Light.NoActionBar" android:usesCleartextTraffic="false" android:extractNativeLibs="true">
