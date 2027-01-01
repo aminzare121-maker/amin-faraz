@@ -14,7 +14,7 @@ final class VoiceEngine implements AutoCloseable {
  private static final String ALIAS="amin.voice.owner.template.v1", STORE="voice_template_v1";
  private final Context context; private SpeakerEmbeddingExtractor speaker; private OfflineRecognizer asr;
  VoiceEngine(Context c){context=c.getApplicationContext();}
- static final int RATE=16000, SECONDS=5;
+ static final int RATE=16000, SECONDS=8;
  static float[] recordStarted(AudioRecord r,java.util.function.BooleanSupplier active) {
   short[] buf=new short[1024];float[] audio=new float[RATE*SECONDS];int n=0;
   try{while(n<audio.length){if(!active.getAsBoolean())throw new IllegalStateException("cancelled");int read=r.read(buf,0,Math.min(buf.length,audio.length-n),AudioRecord.READ_BLOCKING);if(read<=0)throw new IllegalStateException("audio");for(int j=0;j<read;j++)audio[n++]=buf[j]/32768f;}}catch(RuntimeException e){Arrays.fill(audio,0);throw e;}finally{Arrays.fill(buf,(short)0);try{r.stop();}catch(Exception ignored){}}

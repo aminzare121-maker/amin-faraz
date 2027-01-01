@@ -23,13 +23,15 @@ OUT="$(mktemp -d "$ROOT/build-output.XXXXXX")"
 mkdir -p "$OUT/tests" "$OUT/classes" "$OUT/dex" "$OUT/assets/models" "$OUT/pkg/lib/arm64-v8a"
 SRC=app/src/main/java/com/amin/voiceassistant
 AND="$ANDROID_SDK_DIR/platform/android-13/android.jar"; BT="$ANDROID_SDK_DIR/tools/android-13"
-java -jar "$ECJ" -source 8 -target 8 -proc:none -d "$OUT/tests" "$SRC/Command.java" "$SRC/SpeakerMath.java" tests/*.java
+java -jar "$ECJ" -source 8 -target 8 -proc:none -d "$OUT/tests" "$SRC/Command.java" "$SRC/SpeakerMath.java" "$SRC/ScreenGate.java" "$SRC/RoutinePlan.java" "$SRC/SmsGate.java" tests/*.java
 java -cp "$OUT/tests" com.amin.voiceassistant.CommandTest
 java -cp "$OUT/tests" com.amin.voiceassistant.SpeakerMathTest
+java -cp "$OUT/tests" com.amin.voiceassistant.AdvancedTest
 java -jar "$ECJ" -source 8 -target 8 -proc:none -classpath "$AND:$D/sherpa/classes.jar:$D/kotlin-stdlib.jar" -d "$OUT/classes" "$SRC"/*.java
 cp "$D/speaker.onnx" "$W"/tiny-{encoder.int8.onnx,decoder.int8.onnx,tokens.txt} "$OUT/assets/models/"
 cp "$D/sherpa/jni/arm64-v8a/libsherpa-onnx-jni.so" "$OUT/pkg/lib/arm64-v8a/"
-"$BT/aapt2" link -I "$AND" --manifest app/src/main/AndroidManifest.xml -A "$OUT/assets" -o "$OUT/base.apk"
+"$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
+"$BT/aapt2" link -I "$AND" --manifest app/src/main/AndroidManifest.xml -A "$OUT/assets" -o "$OUT/base.apk" "$OUT/res.zip"
 mapfile -t classes < <(find "$OUT/classes" -name '*.class' -type f)
 "$BT/d8" --min-api 26 --lib "$AND" --output "$OUT/dex" "${classes[@]}" "$D/sherpa/classes.jar" "$D/kotlin-stdlib.jar"
 cp "$OUT"/dex/classes*.dex "$OUT/pkg/"

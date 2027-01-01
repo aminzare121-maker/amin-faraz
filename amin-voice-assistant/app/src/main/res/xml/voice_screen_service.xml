@@ -1,0 +1,10 @@
+<accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
+ android:accessibilityEventTypes="typeWindowStateChanged|typeWindowsChanged"
+ android:accessibilityFeedbackType="feedbackGeneric"
+ android:notificationTimeout="150"
+ android:accessibilityFlags="flagRequestAccessibilityButton"
+ android:canRetrieveWindowContent="true"
+ android:canPerformGestures="false"
+ android:isAccessibilityTool="false"
+ android:packageNames="com.amin.voiceassistant"
+ android:description="@string/screen_service_description"/>
