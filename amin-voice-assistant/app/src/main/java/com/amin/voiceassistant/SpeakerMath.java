@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import java.util.*;
 final class SpeakerMath {
  // Experimental conservative threshold, NOT a calibrated identity/password replacement.

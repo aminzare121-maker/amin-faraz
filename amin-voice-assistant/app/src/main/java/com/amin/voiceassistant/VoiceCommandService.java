@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import android.Manifest;
 import android.app.*;
 import android.content.*;
@@ -10,7 +10,7 @@ import java.util.*;
 import java.util.concurrent.*;
 
 public final class VoiceCommandService extends Service {
- static final String ON="com.amin.voiceassistant.ON", OFF="com.amin.voiceassistant.OFF";
+ static final String ON="com.amin.voiceassistant.owner.ON", OFF="com.amin.voiceassistant.owner.OFF";
  static final String CHANNEL="amin_voice_on", RESULTS="amin_voice_results";
  static volatile boolean running=false;static volatile boolean handoff=false;
  static volatile VoiceDiagnostics.Phase phase=VoiceDiagnostics.Phase.OFF;

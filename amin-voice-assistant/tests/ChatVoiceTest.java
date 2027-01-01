@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 public class ChatVoiceTest {
  static int n; static void check(boolean b){if(!b)throw new AssertionError("check "+n);n++;}
  public static void main(String[] args){

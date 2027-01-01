@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import android.content.*;
 import android.os.SystemClock;
 import java.util.*;

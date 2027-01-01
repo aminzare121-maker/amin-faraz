@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import java.util.*;
 final class RoutinePlan {
  static List<Command> parse(String raw){String s=Command.normalize(raw);if(!s.contains(" سپس ")||Command.financial(s))return Collections.emptyList();String[] words=s.split(" سپس ",-1);if(words.length<2||words.length>4)return Collections.emptyList();

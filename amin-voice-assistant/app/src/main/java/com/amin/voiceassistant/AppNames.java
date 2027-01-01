@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 final class AppNames {
  static boolean matches(String label,String pkg,String requested){
   String q=Command.normalize(requested);if(q.isEmpty()||Command.financial(q)||Command.financial(label+" "+pkg))return false;

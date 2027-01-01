@@ -1,9 +1,9 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import java.util.*;
 import java.util.regex.*;
 final class ScreenGate {
  static boolean safePackage(String pkg,Set<String> approved,String self) {
-  if(pkg==null||pkg.equals(self)||!approved.contains(pkg)||Command.financial(pkg))return false;
+  if(pkg==null||pkg.equals(self)||pkg.equals("com.amin.voiceassistant")||!approved.contains(pkg)||Command.financial(pkg))return false;
   String p=pkg.toLowerCase(Locale.ROOT);
   return !(p.equals("android")||p.startsWith("com.android.")||p.equals("com.google.android.permissioncontroller")||p.contains("permissioncontroller")||p.contains("packageinstaller")||p.contains("systemui")||p.contains("settings")||p.contains("authenticator")||p.contains("password")||p.contains("biometric")||p.contains("security")||p.contains("knox")||p.contains("telephony")||p.contains("incallui"));
  }

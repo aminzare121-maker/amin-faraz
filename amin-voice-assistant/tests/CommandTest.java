@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 public class CommandTest {
  static int n;
  static void check(String s,Command.Kind k){Command c=Command.parse(s);if(c.kind!=k)throw new AssertionError(s+": "+c.kind+" != "+k);n++;}

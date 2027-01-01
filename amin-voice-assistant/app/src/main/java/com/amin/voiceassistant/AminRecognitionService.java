@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import android.Manifest;
 import android.content.*;
 import android.content.pm.PackageManager;

@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import android.accessibilityservice.*;
 import android.app.KeyguardManager;
 import android.content.*;

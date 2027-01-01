@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import android.app.role.RoleManager;
 import android.content.*;
 import android.os.*;

@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import java.util.*;
 public class AdvancedTest {
  static int n; static void check(boolean b){if(!b)throw new AssertionError("check "+n);n++;}
@@ -15,10 +15,10 @@ public class AdvancedTest {
   kind("برگرد",Command.Kind.SCREEN_BACK);kind("برو خانه",Command.Kind.SCREEN_HOME);
   kind("دکمه بعدی را بزن",Command.Kind.SCREEN_CLICK);kind("دکمه اجازه را بزن",Command.Kind.BLOCKED);
   kind("دکمه ارسال را بزن",Command.Kind.BLOCKED);kind("دکمه حذف را بزن",Command.Kind.BLOCKED);
-  check(ScreenGate.safePackage("org.example.reader",new HashSet<>(Arrays.asList("org.example.reader")),"com.amin.voiceassistant"));
-  check(!ScreenGate.safePackage("com.android.settings",new HashSet<>(Arrays.asList("com.android.settings")),"com.amin.voiceassistant"));
-  check(!ScreenGate.safePackage("org.example.bank",new HashSet<>(Arrays.asList("org.example.bank")),"com.amin.voiceassistant"));
-  check(!ScreenGate.safePackage("org.example.other",Collections.singleton("org.example.reader"),"com.amin.voiceassistant"));
+  check(ScreenGate.safePackage("org.example.reader",new HashSet<>(Arrays.asList("org.example.reader")),"com.amin.voiceassistant.owner"));
+  check(!ScreenGate.safePackage("com.android.settings",new HashSet<>(Arrays.asList("com.android.settings")),"com.amin.voiceassistant.owner"));
+  check(!ScreenGate.safePackage("org.example.bank",new HashSet<>(Arrays.asList("org.example.bank")),"com.amin.voiceassistant.owner"));
+  check(!ScreenGate.safePackage("org.example.other",Collections.singleton("org.example.reader"),"com.amin.voiceassistant.owner"));
   check("09123456789".equals(ScreenGate.onePhone(Arrays.asList("تماس ۰۹۱۲ ۳۴۵ ۶۷۸۹"))));
   check("09123456789".equals(ScreenGate.onePhone(Arrays.asList("+98 912 345 6789","09123456789"))));
   check(ScreenGate.onePhone(Arrays.asList("09123456789","09131112233"))==null);

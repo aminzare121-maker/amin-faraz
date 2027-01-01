@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 public class SetupFlowTest {
  static int n; static void check(SetupFlow.Step actual,SetupFlow.Step expected){if(actual!=expected)throw new AssertionError(actual+" != "+expected);n++;}
  public static void main(String[] a){

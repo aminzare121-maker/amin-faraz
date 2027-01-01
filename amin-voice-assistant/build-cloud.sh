@@ -24,13 +24,13 @@ mkdir -p "$OUT/tests" "$OUT/classes" "$OUT/dex" "$OUT/assets/models" "$OUT/pkg/l
 SRC=app/src/main/java/com/amin/voiceassistant
 AND="$ANDROID_SDK_DIR/platform/android-13/android.jar"; BT="$ANDROID_SDK_DIR/tools/android-13"
 java -jar "$ECJ" -source 8 -target 8 -proc:none -d "$OUT/tests" "$SRC/Command.java" "$SRC/SpeakerMath.java" "$SRC/ScreenGate.java" "$SRC/RoutinePlan.java" "$SRC/SmsGate.java" "$SRC/VoiceFrameGate.java" "$SRC/AppNames.java" "$SRC/SetupFlow.java" "$SRC/VoiceDiagnostics.java" tests/*.java
-java -cp "$OUT/tests" com.amin.voiceassistant.CommandTest
-java -cp "$OUT/tests" com.amin.voiceassistant.SpeakerMathTest
-java -cp "$OUT/tests" com.amin.voiceassistant.AdvancedTest
-java -cp "$OUT/tests" com.amin.voiceassistant.ListenTest
-java -cp "$OUT/tests" com.amin.voiceassistant.ChatVoiceTest
-java -cp "$OUT/tests" com.amin.voiceassistant.SetupFlowTest
-java -cp "$OUT/tests" com.amin.voiceassistant.VoiceDiagnosticsTest
+java -cp "$OUT/tests" com.amin.voiceassistant.owner.CommandTest
+java -cp "$OUT/tests" com.amin.voiceassistant.owner.SpeakerMathTest
+java -cp "$OUT/tests" com.amin.voiceassistant.owner.AdvancedTest
+java -cp "$OUT/tests" com.amin.voiceassistant.owner.ListenTest
+java -cp "$OUT/tests" com.amin.voiceassistant.owner.ChatVoiceTest
+java -cp "$OUT/tests" com.amin.voiceassistant.owner.SetupFlowTest
+java -cp "$OUT/tests" com.amin.voiceassistant.owner.VoiceDiagnosticsTest
 java -jar "$ECJ" -source 8 -target 8 -proc:none -classpath "$AND:$D/sherpa/classes.jar:$D/kotlin-stdlib.jar" -d "$OUT/classes" "$SRC"/*.java
 cp "$D/speaker.onnx" "$W"/tiny-{encoder.int8.onnx,decoder.int8.onnx,tokens.txt} "$OUT/assets/models/"
 cp "$D/sherpa/jni/arm64-v8a/libsherpa-onnx-jni.so" "$OUT/pkg/lib/arm64-v8a/"

@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 final class SetupFlow {
  enum Step { OWNER, PERMISSIONS, VOICE, SCREEN, ASSISTANT, START, BLOCKED }
  static Step next(boolean owner,boolean essential,boolean optionalAttempted,boolean permissionAttempted,boolean voice,boolean screenAvailable,boolean screenAttempted,boolean roleAvailable,boolean roleAttempted){

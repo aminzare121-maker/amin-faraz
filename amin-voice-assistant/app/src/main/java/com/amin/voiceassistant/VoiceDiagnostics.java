@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 /** Ephemeral, content-free status. Never stores a transcript, recording or biometric score. */
 final class VoiceDiagnostics {
  enum Phase {

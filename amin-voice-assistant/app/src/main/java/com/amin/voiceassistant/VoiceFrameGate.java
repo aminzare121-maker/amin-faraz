@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import java.util.*;
 final class VoiceFrameGate {
  static final int FRAME=320, RATE=16000, MAX=8*RATE, END_FRAMES=25, START_FRAMES=3;
@@ -7,6 +7,21 @@ final class VoiceFrameGate {
  Rejection takeRejection(){Rejection value=rejection;rejection=Rejection.NONE;return value;}
  private final float[] pre=new float[FRAME*10], speech=new float[MAX];private int cursor=0,count=0,len=0,loud=0,quiet=0;private boolean active=false,drop=false;
  static String wakeCommand(String raw){String s=Command.normalize(raw);String wake="دستیار امین";if(!s.startsWith(wake)||s.length()==wake.length())return null;char sep=s.charAt(wake.length());if(sep!=' '&&sep!='،'&&sep!=',')return null;String command=s.substring(wake.length()+1).trim();return command.isEmpty()?null:command;}
+ /** Same segmentation for the one-time owner samples and normal command listening.
+     Reject ambiguous multi-utterance enrolment; never keep source audio. */
+ static float[] uniqueSegment(float[] sample){
+  if(sample==null||sample.length!=MAX)throw new IllegalArgumentException("length");
+  VoiceFrameGate gate=new VoiceFrameGate();short[] frame=new short[FRAME];float[] result=null;
+  boolean accepted=false;try{for(int start=0;start<sample.length;start+=FRAME){
+    for(int j=0;j<FRAME;j++){float f=sample[start+j];if(!Float.isFinite(f)||Math.abs(f)>1f)throw new IllegalArgumentException("invalid");frame[j]=(short)Math.max(-32768,Math.min(32767,Math.round(f*32768f)));}
+    float[] segment=gate.consume(frame);Rejection rejected=gate.takeRejection();
+    if(rejected!=Rejection.NONE){if(segment!=null)Arrays.fill(segment,0);throw new IllegalArgumentException("segment_rejected");}
+    if(segment!=null){if(result!=null){Arrays.fill(segment,0);throw new IllegalArgumentException("multiple_segments");}result=segment;}
+   }
+   if(gate.isActive()||result==null)throw new IllegalArgumentException("incomplete_or_missing");
+   accepted=true;return result;
+  }finally{gate.reset();Arrays.fill(frame,(short)0);if(!accepted&&result!=null)Arrays.fill(result,0);}
+ }
  boolean isActive(){return active;}
  float[] consume(short[] pcm){
   if(pcm.length!=FRAME)throw new IllegalArgumentException();

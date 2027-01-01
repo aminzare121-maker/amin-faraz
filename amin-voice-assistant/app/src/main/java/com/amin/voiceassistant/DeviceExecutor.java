@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 import android.Manifest;
 import android.app.*;
 import android.content.*;
@@ -72,5 +72,5 @@ final class DeviceExecutor {
   NotificationManager n=ctx.getSystemService(NotificationManager.class);n.notify(306,new Notification.Builder(ctx,VoiceCommandService.RESULTS).setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle("پیامک آماده است؛ هنوز ارسال نشده").setContentText("شماره: "+c.value).setStyle(new Notification.BigTextStyle().bigText("شماره: "+c.value+"\nمتن: "+c.extra+"\nبگو: دستیار امین ارسال را تایید کن")).setVisibility(Notification.VISIBILITY_SECRET).setTimeoutAfter(SmsGate.TTL).build());}
  private void send(){ctx.getSystemService(NotificationManager.class).cancel(306);if(!has(Manifest.permission.SEND_SMS)){sms.clear();report("مجوز ارسال وجود ندارد.",false);return;}SmsGate.Request p=sms.take(SystemClock.elapsedRealtime(),true,valid());if(p==null){report("پیام تأییدشده و تازه وجود ندارد؛ ارسال نشد.",false);return;}
   int sub=SubscriptionManager.getDefaultSmsSubscriptionId();if(!SubscriptionManager.isValidSubscriptionId(sub)){report("سیم کارت پیش‌فرض پیامک مشخص نیست.",false);return;}try{SmsManager sm=Build.VERSION.SDK_INT>=31?ctx.getSystemService(SmsManager.class).createForSubscriptionId(sub):SmsManager.getSmsManagerForSubscriptionId(sub);if(sm==null||sm.divideMessage(p.body).size()!=1){report("پیام بیش از یک بخش است یا سرویس موجود نیست؛ ارسال نشد.",false);return;}
-  Intent i=new Intent(ctx,SmsReceiptReceiver.class).setAction("com.amin.voiceassistant.SMS_SENT").setData(Uri.parse("aminvoice://receipt/"+UUID.randomUUID()));PendingIntent sent=PendingIntent.getBroadcast(ctx,0,i,PendingIntent.FLAG_ONE_SHOT|PendingIntent.FLAG_IMMUTABLE);sm.sendTextMessage(p.number,null,p.body,sent,null);report("پیامک تحویل سرویس اپراتور؛ در انتظار رسید ارسال.",false);}catch(RuntimeException e){report("ارسال پیام تأیید نشد؛ تکرار خودکار ندارد.",false);}}
+  Intent i=new Intent(ctx,SmsReceiptReceiver.class).setAction("com.amin.voiceassistant.owner.SMS_SENT").setData(Uri.parse("aminvoice://receipt/"+UUID.randomUUID()));PendingIntent sent=PendingIntent.getBroadcast(ctx,0,i,PendingIntent.FLAG_ONE_SHOT|PendingIntent.FLAG_IMMUTABLE);sm.sendTextMessage(p.number,null,p.body,sent,null);report("پیامک تحویل سرویس اپراتور؛ در انتظار رسید ارسال.",false);}catch(RuntimeException e){report("ارسال پیام تأیید نشد؛ تکرار خودکار ندارد.",false);}}
 }

@@ -1,4 +1,4 @@
-package com.amin.voiceassistant;
+package com.amin.voiceassistant.owner;
 final class SmsGate {
  static final long TTL=45000,COOLDOWN=30000;
  static final class Request {final String number,body;final long deadline;Request(String n,String b,long d){number=n;body=b;deadline=d;}}
