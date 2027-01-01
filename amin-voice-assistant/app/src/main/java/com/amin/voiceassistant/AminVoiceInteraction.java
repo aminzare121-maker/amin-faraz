@@ -25,5 +25,13 @@ public final class AminVoiceInteraction extends VoiceInteractionService {
   try{service.showSession(args,0);MAIN.postDelayed(()->{if(pending==p)pending=null;},5000);return true;}catch(RuntimeException e){pending=null;return false;}
  }
  static Intent claim(Context c,String nonce){Pending p=pending;pending=null;if(p==null||nonce==null||!p.token.equals(nonce)||SystemClock.elapsedRealtime()>=p.deadline||!allowed(c,p.launch))return null;return p.launch;}
+ static boolean unlockRole(Context c){
+  if(Build.VERSION.SDK_INT>=29){RoleManager rm=c.getSystemService(RoleManager.class);if(rm==null||!rm.isRoleAvailable(RoleManager.ROLE_ASSISTANT)||!rm.isRoleHeld(RoleManager.ROLE_ASSISTANT))return false;}
+  return VoiceInteractionService.isActiveService(c,new ComponentName(c,AminVoiceInteraction.class));
+ }
+ static void requestSecureUnlock(Context c,String token){AminVoiceInteraction svc=ready;if(svc==null||!unlockRole(c)||!VoiceCommandService.validUnlock(c,token))return;
+  Bundle args=new Bundle();args.putString("amin_secure_unlock_token",token);try{svc.showSession(args,0);}catch(RuntimeException ignored){} // notification remains if the OS declines
+ }
+ static Intent secureUnlockIntent(Context c,String token){return unlockRole(c)&&VoiceCommandService.validUnlock(c,token)?new Intent(c,UnlockActivity.class).putExtra("token",token):null;}
  static void cancel(){pending=null;}
 }
