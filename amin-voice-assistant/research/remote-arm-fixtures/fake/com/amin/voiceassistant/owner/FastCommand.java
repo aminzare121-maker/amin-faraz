@@ -1,0 +1,2 @@
+package com.amin.voiceassistant.owner;import android.content.*;import org.json.*;import java.io.*;
+class FastCommand {static String status="fake";static JSONObject value;static boolean fail;static boolean selected(Context c){return value!=null||fail;}static JSONObject read(Context c,String b)throws IOException{if(fail)throw new IOException("fake");if(value!=null&&!b.equals(value.optString("mailbox_id")))throw new IOException("identity");return value;}static void clear(Context c){value=null;fail=false;}}

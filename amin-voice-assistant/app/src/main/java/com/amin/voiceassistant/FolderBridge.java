@@ -18,7 +18,7 @@ final class FolderBridge {
  static Intent picker(){return new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);}
  static boolean selected(Context c){return p(c).contains("document");}
  private static Uri doc(Context c){String s=p(c).getString("document",null);return s==null?null:Uri.parse(s);}
- private static String mailbox(Context c)throws IOException{
+ static String mailbox(Context c)throws IOException{
   try(BufferedReader r=new BufferedReader(new InputStreamReader(c.getAssets().open("owner-shared-mailbox.txt"),StandardCharsets.UTF_8))){String s=r.readLine();if(!BridgeProbePolicy.id(s)||r.readLine()!=null)throw new IOException("config");return s;}
  }
  private static boolean sameName(Context c,Uri u){
@@ -76,7 +76,12 @@ final class FolderBridge {
   if(!selected(c))return "فایل اختصاصی مخزن را یک‌بار انتخاب کن.";
   Uri u=doc(c);SharedPreferences prefs=p(c);long now=System.currentTimeMillis();
   try{
-   JSONObject j=verified(c,u);String kind=j.optString("kind");long expires=j.optLong("expires_ms",0);
+   JSONObject raw=verified(c,u);JSONObject j=raw;boolean fast=false;
+   String rawKind=raw.optString("kind");long rawExpiry=raw.optLong("expires_ms",0);
+   if(!"dot_request".equals(rawKind)&&RemoteArmPolicy.idle(rawKind,rawExpiry,now)&&FastCommand.selected(c)){
+    try{JSONObject z=FastCommand.read(c,mailbox(c));if(z!=null&&"dot_request".equals(z.optString("kind"))&&RemoteArmPolicy.fresh(session,challenge,started,prefs.getLong("arm_last_issued",0),System.currentTimeMillis(),z.optString("session_id"),z.optString("session_challenge"),z.optString("request_id"),z.optString("action"),z.optLong("issued_ms",-1),z.optLong("expires_ms",0))){j=z;fast=true;now=System.currentTimeMillis();}}catch(Exception ignored){}
+   }
+   String kind=j.optString("kind");long expires=j.optLong("expires_ms",0);
    String currentSession=j.optString("session_id"),currentChallenge=j.optString("session_challenge");
    if("dot_request".equals(kind)){
     if(!RemoteArmPolicy.fresh(session,challenge,started,prefs.getLong("arm_last_issued",0),now,currentSession,currentChallenge,j.optString("request_id"),j.optString("action"),j.optLong("issued_ms",-1),expires)){
@@ -84,28 +89,28 @@ final class FolderBridge {
     }else{
      Set<String> keys=new HashSet<>();Iterator<String> it=j.keys();while(it.hasNext())keys.add(it.next());
      if(!keys.equals(new HashSet<>(Arrays.asList("protocol","mailbox_id","kind","session_id","session_challenge","request_id","action","issued_ms","expires_ms")))||!(j.opt("issued_ms") instanceof Long)||!(j.opt("expires_ms") instanceof Long))return "محتوای اضافی فرمان رد شد.";
-     if(!active.getAsBoolean()||!RemoteArmService.owner(c)||!j.toString().equals(verified(c,u).toString()))return "فرمان یا نشست تغییر کرد؛ اجرا نشد.";
+     if(!active.getAsBoolean()||!RemoteArmService.owner(c)||!raw.toString().equals(verified(c,u).toString())||(fast&&!j.toString().equals(FastCommand.read(c,mailbox(c)).toString())))return "فرمان یا نشست تغییر کرد؛ اجرا نشد.";
      long issued=j.optLong("issued_ms");
      if(!RemoteArmPolicy.fresh(session,challenge,started,prefs.getLong("arm_last_issued",0),System.currentTimeMillis(),currentSession,currentChallenge,j.optString("request_id"),j.optString("action"),issued,expires))return "مهلت یا نشست تغییر کرد؛ اجرا نشد.";
      if(!prefs.edit().putLong("arm_last_issued",issued).commit())return "ثبت مصرف فرمان ناموفق؛ اجرا نشد.";
      if(!active.getAsBoolean()||!RemoteArmService.owner(c))return "بازو خاموش شد؛ اجرا نشد.";
      BatteryManager b=c.getSystemService(BatteryManager.class);int percent=b==null?-1:b.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
      long observed=System.currentTimeMillis();JSONObject receipt=new JSONObject();
-     receipt.put("protocol",BridgeProbePolicy.PROTOCOL);receipt.put("mailbox_id",mailbox(c));receipt.put("kind","dot_receipt");receipt.put("session_id",session);receipt.put("session_challenge",challenge);receipt.put("request_id",j.optString("request_id"));receipt.put("action",RemoteArmPolicy.ACTION);receipt.put("issued_ms",issued);receipt.put("observed_ms",observed);receipt.put("expires_ms",expires);receipt.put("ok",percent>=0&&percent<=100);if(percent>=0&&percent<=100)receipt.put("battery_percent",percent);
-     if(!active.getAsBoolean()||!RemoteArmService.owner(c)||observed>=expires||!j.toString().equals(verified(c,u).toString()))return "رسید به علت تغییر نشست یا پایان مهلت ثبت نشد.";
+     receipt.put("protocol",BridgeProbePolicy.PROTOCOL);receipt.put("mailbox_id",mailbox(c));receipt.put("kind","dot_receipt");receipt.put("session_id",session);receipt.put("session_challenge",challenge);receipt.put("request_id",j.optString("request_id"));receipt.put("action",RemoteArmPolicy.ACTION);receipt.put("issued_ms",issued);receipt.put("observed_ms",observed);receipt.put("expires_ms",expires);receipt.put("ok",percent>=0&&percent<=100);if(percent>=0&&percent<=100)receipt.put("battery_percent",percent);if(fast)receipt.put("transport","fast_doc");
+     if(!active.getAsBoolean()||!RemoteArmService.owner(c)||observed>=expires||!raw.toString().equals(verified(c,u).toString()))return "رسید به علت تغییر نشست یا پایان مهلت ثبت نشد.";
      overwrite(c,u,receipt);return percent>=0&&percent<=100?"فرمان مستقیم Dot انجام شد؛ باتری "+percent+"٪.":"باتری در دسترس نبود.";
     }
    }
    // Preserve a receipt for five minutes. Do not replace an unexpired request.
    boolean same=session.equals(currentSession)&&challenge.equals(currentChallenge);
-   if(same&&"dot_receipt".equals(kind)&&now-j.optLong("observed_ms",0)<RemoteArmPolicy.PRESENCE)return "بازوی Dot متصل؛ آخرین رسید ثبت شد.";
-   if(same&&"dot_ready".equals(kind)&&now-j.optLong("advertised_ms",0)<RemoteArmPolicy.PRESENCE)return "بازوی Dot متصل؛ منتظر فرمان مستقیم.";
+   if(same&&"dot_receipt".equals(kind)&&now-j.optLong("observed_ms",0)<RemoteArmPolicy.PRESENCE)return FastCommand.selected(c)?FastCommand.status:"بازوی Dot متصل؛ آخرین رسید ثبت شد.";
+   if(same&&"dot_ready".equals(kind)&&now-j.optLong("advertised_ms",0)<RemoteArmPolicy.PRESENCE)return FastCommand.selected(c)?FastCommand.status:"بازوی Dot متصل؛ منتظر فرمان مستقیم.";
    if(!RemoteArmPolicy.idle(kind,expires,now))return "مخزن درگیر آزمون قبلی است؛ فرمان جدید پذیرفته نشد.";
    if(!active.getAsBoolean()||!RemoteArmService.owner(c)||!j.toString().equals(verified(c,u).toString()))return "نشست تغییر کرد.";
    JSONObject ready=new JSONObject();ready.put("protocol",BridgeProbePolicy.PROTOCOL);ready.put("mailbox_id",mailbox(c));ready.put("kind","dot_ready");ready.put("session_id",session);ready.put("session_challenge",challenge);ready.put("advertised_ms",now);ready.put("session_started_ms",started);ready.put("expires_ms",now+RemoteArmPolicy.PRESENCE);ready.put("scope",RemoteArmPolicy.ACTION);
-   overwrite(c,u,ready);return "بازوی Dot متصل؛ منتظر فرمان مستقیم.";
+   overwrite(c,u,ready);return FastCommand.selected(c)?FastCommand.status:"بازوی Dot متصل؛ منتظر فرمان مستقیم.";
   }catch(Exception e){return "ارتباط فایل مشترک ناموفق؛ فرمان تکرار نمی‌شود.";}
  }
- static synchronized void clear(Context c){Uri u=doc(c);if(u!=null)try{c.getContentResolver().releasePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception ignored){}p(c).edit().clear().commit();}
+ static synchronized void clear(Context c){FastCommand.clear(c);Uri u=doc(c);if(u!=null)try{c.getContentResolver().releasePersistableUriPermission(u,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception ignored){}p(c).edit().clear().commit();}
 }
 
