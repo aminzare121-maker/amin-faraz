@@ -19,7 +19,7 @@ java -cp "$OUT/tests" com.amin.voiceassistant.owner.PersianTokenizerTest "$A/voc
 java -cp "$OUT/tests" com.amin.voiceassistant.owner.SemanticRankTest "$A/bank.tsv" "$ROOT/research/semantic-rank-fixtures.tsv"
 java -jar "$ECJ" -source 8 -target 8 -proc:none -classpath "$AND:$D/sherpa/classes.jar:$D/kotlin.jar:$D/ort/classes.jar" -d "$OUT/classes" "$SRC"/*.java
 cp "$M/selected"/fa-{encoder.int8.onnx,decoder.int8.onnx,tokens.txt} "$M/speaker.onnx" "$M/vad/silero_vad.onnx" "$OUT/pkg/assets/models/"
-cp "$ROOT/private-owner-config/owner-shared-repository.txt" "$OUT/pkg/assets/"
+cp "$ROOT/private-owner-config/owner-shared-repository.txt" "$ROOT/private-owner-config/owner-shared-mailbox.txt" "$OUT/pkg/assets/"
 cp "$A"/{vocab,bank}.tsv "$A/NOTICE.txt" "$A/APACHE-2.0.txt" "$A/WHISPER-MIT.txt" "$M/semantic/model_qint8_arm64.onnx" "$OUT/pkg/assets/semantic/"
 cp "$D/sherpa/jni/arm64-v8a/libsherpa-onnx-jni.so" "$D/ort/jni/arm64-v8a/"*.so "$OUT/pkg/lib/arm64-v8a/"
 "$BT/aapt2" compile --dir app/src/main/res -o "$OUT/res.zip"
